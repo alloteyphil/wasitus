@@ -28,6 +28,12 @@ All notable changes to this project are documented here. The format follows
   `account` or `dependency`. A bare status, or the word with no provider
   address, now counts as external only when the same window also has a call
   where a third party itself failed that way; otherwise it is our own code.
+- `AccessDenied` right after we changed our own permissions (an IAM policy, a
+  role, a rotated key) gave `EXTERNAL / account` with high confidence and the
+  change "not blamed". When most account errors are `AccessDenied` and a
+  recent change scores high enough, the verdict is now `OUR_SIDE / change`
+  (medium); with no such change it stays `EXTERNAL / account` but at most
+  medium, and says the denial may be ours.
 
 ## [0.1.1] - 2026-12-01
 

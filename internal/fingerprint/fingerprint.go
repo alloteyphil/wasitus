@@ -40,6 +40,11 @@ const (
 	FallbackUncorroborated = "fallback-uncorroborated"
 )
 
+// RuleAccessDenied is the built-in rule for AccessDenied errors. They are
+// account class, but usually follow a change to our own permissions, so the
+// verdict treats them differently from a suspended account.
+const RuleAccessDenied = "account-access-denied"
+
 // Sample is one error seen in telemetry: an error span or an error log record.
 type Sample struct {
 	Time          time.Time         `json:"time"`
