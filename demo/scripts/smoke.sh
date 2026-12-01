@@ -41,6 +41,17 @@ restore() {
 trap restore EXIT
 start=$(date -u +%s)
 
+# Prometheus (ADR-0012): storefront's 502 counter, read before the test so a
+# lab that already holds 502s from earlier runs cannot pass on old data.
+prom=${PROMETHEUS_URL:-http://localhost:9090}
+prom_value() {
+  curl -fsS --data-urlencode "query=$1" "$prom/api/v1/query" |
+    sed -n 's/.*"value":\[[^,]*,"\([^"]*\)"\].*/\1/p' | head -n1
+}
+storefront_502s='sum(http_server_request_duration_seconds_count{job="storefront",http_response_status_code="502"})'
+before_502=$(prom_value "$storefront_502s")
+before_502=${before_502:-0}
+
 for i in 1 2 3 4 5; do
   code=$(checkout)
   [[ "$code" == 201 ]] || fail "healthy checkout $i returned $code, want 201 (000 means storefront is unreachable)"
@@ -67,11 +78,28 @@ for _ in $(seq 1 30); do
                   WHERE timestamp >= toDateTime($start) AND serviceName = 'wallet-service'
                     AND attributes_string['payment.provider.error_code'] = 'AccountSuspended'")
   if [[ "$services" -ge 3 && "$healthy" -ge 5 && "$suspended" -ge 3 ]]; then
-    echo "SMOKE OK: spans from $services services; $healthy healthy checkouts stored;" \
+    echo "SigNoz OK: spans from $services services; $healthy healthy checkouts stored;" \
       "$suspended wallet-service spans carry AccountSuspended"
-    exit 0
+    break
   fi
   sleep 3
 done
-fail "after 90s SigNoz has spans from $services services, $healthy healthy checkouts and" \
-  "$suspended AccountSuspended spans (want at least 3, 5 and 3)"
+if [[ "$services" -lt 3 || "$healthy" -lt 5 || "$suspended" -lt 3 ]]; then
+  fail "after 90s SigNoz has spans from $services services, $healthy healthy checkouts and" \
+    "$suspended AccountSuspended spans (want at least 3, 5 and 3)"
+fi
+
+# The services push metrics every 15s, so allow a few intervals.
+echo "Waiting for the failed checkouts in Prometheus..."
+new_502=0
+for _ in $(seq 1 20); do
+  now_502=$(prom_value "$storefront_502s")
+  new_502=$(awk -v a="${now_502:-0}" -v b="$before_502" 'BEGIN { printf "%d", a - b }')
+  [[ "$new_502" -ge 3 ]] && break
+  sleep 3
+done
+[[ "$new_502" -ge 3 ]] || fail "after 60s Prometheus counts $new_502 new storefront 502s, want at least 3"
+rules=$(curl -fsS "$prom/api/v1/rules" | grep -o '"health":"ok"' | wc -l | tr -d ' ')
+[[ "$rules" -ge 2 ]] || fail "Prometheus has $rules healthy alert rules, want 2 (see demo/prometheus/rules.yml)"
+echo "Prometheus OK: $new_502 new storefront 502s counted; $rules alert rules healthy"
+echo "SMOKE OK"

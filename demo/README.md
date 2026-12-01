@@ -32,6 +32,8 @@ database was created with a password the lab no longer uses.
 | Switch mockpay's failure mode | `curl -X PUT localhost:8090/admin/mode -d '{"mode":"suspended"}'` |
 | Change the customers' rate (S4 x3, S6 x10) | `curl -X PUT localhost:8091/admin/rate -d '{"multiplier": 10}'` |
 | SigNoz (traces, logs) | http://localhost:8080 |
+| Prometheus (HTTP metrics, ALERTS) | http://localhost:9090 |
+| wasitus through Prometheus only | `wasitus timeline --config demo/wasitus.lab-prometheus.yaml --from -30m` |
 | A staged bad deploy (S1) | `ORDERS_VERSION=1.4.0 ORDERS_BUG_EVERY=5 docker compose -f demo/compose.yaml up -d orders-service` |
 
 A fresh SigNoz stores nothing until its first admin account exists, so
@@ -41,11 +43,18 @@ are generated into `demo/.env` (`LAB_SIGNOZ_EMAIL`, `LAB_SIGNOZ_PASSWORD`,
 `SIGNOZ_API_KEY`), which git ignores. Details, and where SigNoz's own files
 come from: [signoz/README.md](signoz/README.md).
 
+The services also push their HTTP server metrics to Prometheus (v3.16.0, its
+OTLP receiver, no authentication, this machine only), where the same two alert
+rules run from `prometheus/rules.yml`. That lets you try wasitus without SigNoz
+(ADR-0012). On a fresh lab, let traffic run for an hour before expecting a
+traffic verdict: the baseline needs at least that much history.
+
 ```
 demo/
 ├── compose.yaml         # the lab: SigNoz + lab services        (done)
 ├── Dockerfile           # one image recipe for every program    (done)
 ├── signoz/              # SigNoz, pinned (from Foundry)         (done)
+├── prometheus/          # Prometheus config + alert rules       (done)
 ├── scripts/smoke.sh     # end-to-end check of a running lab     (done)
 ├── internal/lab/        # shared: OpenTelemetry, HTTP, errors   (done)
 ├── services/            # the lab's own services                (done)
@@ -55,7 +64,8 @@ demo/
 ├── mockpay/             # fake external payment provider        (done)
 ├── trafficgen/          # the customers: steady checkouts         (done)
 ├── scenarios/           # S1..S8 stage/reset script               (done)
-└── wasitus.lab.yaml     # wasitus config for the local lab        (done)
+├── wasitus.lab.yaml     # wasitus config for the local lab        (done)
+└── wasitus.lab-prometheus.yaml # the same lab via Prometheus only (done)
 ```
 
 ## Staged scenarios

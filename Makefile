@@ -56,7 +56,7 @@ LAB := docker compose -f demo/compose.yaml
 lab-up:
 	$(LAB) up -d --build --wait --wait-timeout 300
 	demo/signoz/setup.sh
-	@echo "Lab is up: storefront http://localhost:8000  mockpay http://localhost:8090  SigNoz http://localhost:8080"
+	@echo "Lab is up: storefront http://localhost:8000  mockpay http://localhost:8090  SigNoz http://localhost:8080  Prometheus http://localhost:9090"
 
 lab-down:
 	$(LAB) down

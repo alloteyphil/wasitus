@@ -1,0 +1,184 @@
+{
+ "status": "success",
+ "data": {
+  "resultType": "matrix",
+  "result": [
+   {
+    "metric": {
+     "__name__": "ALERTS",
+     "alertname": "LabServiceErrorRateHigh",
+     "alertstate": "firing",
+     "job": "orders-service",
+     "severity": "critical",
+     "source": "wasitus-lab"
+    },
+    "values": [
+     [
+      1796121240,
+      "1"
+     ],
+     [
+      1796121300,
+      "1"
+     ],
+     [
+      1796121360,
+      "1"
+     ],
+     [
+      1796121420,
+      "1"
+     ],
+     [
+      1796121480,
+      "1"
+     ],
+     [
+      1796121540,
+      "1"
+     ],
+     [
+      1796121600,
+      "1"
+     ],
+     [
+      1796121660,
+      "1"
+     ]
+    ]
+   },
+   {
+    "metric": {
+     "__name__": "ALERTS",
+     "alertname": "LabServiceErrorRateHigh",
+     "alertstate": "firing",
+     "job": "storefront",
+     "severity": "critical",
+     "source": "wasitus-lab"
+    },
+    "values": [
+     [
+      1796121240,
+      "1"
+     ],
+     [
+      1796121300,
+      "1"
+     ],
+     [
+      1796121360,
+      "1"
+     ],
+     [
+      1796121420,
+      "1"
+     ],
+     [
+      1796121480,
+      "1"
+     ],
+     [
+      1796121540,
+      "1"
+     ],
+     [
+      1796121600,
+      "1"
+     ],
+     [
+      1796121660,
+      "1"
+     ]
+    ]
+   },
+   {
+    "metric": {
+     "__name__": "ALERTS",
+     "alertname": "LabServiceErrorRateHigh",
+     "alertstate": "firing",
+     "job": "wallet-service",
+     "severity": "critical",
+     "source": "wasitus-lab"
+    },
+    "values": [
+     [
+      1796121240,
+      "1"
+     ],
+     [
+      1796121300,
+      "1"
+     ],
+     [
+      1796121360,
+      "1"
+     ],
+     [
+      1796121420,
+      "1"
+     ],
+     [
+      1796121480,
+      "1"
+     ],
+     [
+      1796121540,
+      "1"
+     ],
+     [
+      1796121600,
+      "1"
+     ],
+     [
+      1796121660,
+      "1"
+     ]
+    ]
+   },
+   {
+    "metric": {
+     "__name__": "ALERTS",
+     "alertname": "StorefrontCheckoutSlow",
+     "alertstate": "firing",
+     "job": "storefront",
+     "severity": "warning",
+     "source": "wasitus-lab"
+    },
+    "values": [
+     [
+      1796121240,
+      "1"
+     ],
+     [
+      1796121300,
+      "1"
+     ],
+     [
+      1796121360,
+      "1"
+     ],
+     [
+      1796121420,
+      "1"
+     ],
+     [
+      1796121480,
+      "1"
+     ],
+     [
+      1796121540,
+      "1"
+     ],
+     [
+      1796121600,
+      "1"
+     ],
+     [
+      1796121660,
+      "1"
+     ]
+    ]
+   }
+  ]
+ }
+}

@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Demo lab: Prometheus v3.16.0 receives the services' HTTP metrics over OTLP
+  and runs the lab's two alert rules, with `demo/wasitus.lab-prometheus.yaml`
+  to try wasitus without SigNoz; `make lab-smoke` checks it too.
 - `sources.prometheus`: read traffic and alert history from any server with
   the Prometheus HTTP API (Prometheus, Thanos, Mimir, Grafana Cloud,
   VictoriaMetrics). Alerts come from the `ALERTS` series; traffic from two
