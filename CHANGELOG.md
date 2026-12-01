@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-01
+
 ### Added
 - `internal_hosts` config: extra hosts (or `.domain`s) of our own systems.
 
@@ -126,5 +128,6 @@ All notable changes to this project are documented here. The format follows
   scenario test suite (`testdata/scenarios/S1`–`S8`) verifying 8/8 staged
   incidents in CI.
 
-[Unreleased]: https://github.com/alloteyphil/wasitus/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/alloteyphil/wasitus/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/alloteyphil/wasitus/releases/tag/v0.1.1
 [0.1.0]: https://github.com/alloteyphil/wasitus/releases/tag/v0.1.0
