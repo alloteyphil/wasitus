@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alloteyphil/wasitus/internal/collector"
 	"github.com/alloteyphil/wasitus/internal/event"
 	"github.com/alloteyphil/wasitus/internal/redact"
 )
@@ -23,23 +24,9 @@ const (
 	errorLogsFilter  = "severity_number >= 17 OR severity_text = 'ERROR'"
 )
 
-// ErrorSample is one error span or error log read from SigNoz. Its fields
-// mirror fingerprint.Sample so callers can feed it directly to the
-// fingerprinting stage without this package importing internal/fingerprint.
-type ErrorSample struct {
-	ID            string            `json:"id,omitempty"` // span_id for traces, id for logs
-	TraceID       string            `json:"trace_id,omitempty"`
-	SpanID        string            `json:"span_id,omitempty"`
-	Signal        string            `json:"signal"` // "traces" or "logs"
-	Time          time.Time         `json:"time"`   // UTC
-	Service       string            `json:"service"`
-	Outbound      bool              `json:"outbound,omitempty"`
-	HTTPStatus    int               `json:"http_status,omitempty"`
-	ServerAddress string            `json:"server_address,omitempty"`
-	ExceptionType string            `json:"exception_type,omitempty"`
-	Message       string            `json:"message,omitempty"`
-	Attrs         map[string]string `json:"attrs,omitempty"`
-}
+// ErrorSample is one error span or error log read from SigNoz. It is the
+// shared collector.ErrorSample, so the analysis reads it from any backend.
+type ErrorSample = collector.ErrorSample
 
 // ErrorSpans fetches all error spans (has_error = true) in w via
 // POST /api/v5/query_range, splitting the time range whenever a page fills up

@@ -108,6 +108,10 @@ func NewClient(baseURL, apiKey string, httpClient *http.Client) (*Client, error)
 	}, nil
 }
 
+// Name returns the source name, so the client can serve as a
+// collector.ErrorSource and collector.TrafficSource.
+func (c *Client) Name() string { return Source }
+
 // Version calls GET /api/v1/version without authentication.
 func (c *Client) Version(ctx context.Context) (VersionInfo, error) {
 	u := c.endpoint(nil, "api", "v1", "version")

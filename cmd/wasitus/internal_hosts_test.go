@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/alloteyphil/wasitus/internal/collector/signoz"
+	"github.com/alloteyphil/wasitus/internal/collector"
 	"github.com/alloteyphil/wasitus/internal/config"
 	"github.com/alloteyphil/wasitus/internal/event"
 )
@@ -19,7 +19,7 @@ func TestCollectInternalHosts(t *testing.T) {
 		{Kind: event.KindExternal, Service: "mockpay"},  // external notes never make a host ours
 		{Kind: event.KindChange, Service: ".evil.test"}, // event data may not add a domain
 	}
-	samples := []signoz.ErrorSample{{Service: "storefront"}}
+	samples := []collector.ErrorSample{{Service: "storefront"}}
 
 	got := collectInternalHosts(cfg, events, samples, nil, nil)
 	for _, want := range []string{"billing-db", ".corp.example", "orders-service", "wallet-service", "storefront", "localhost"} {
