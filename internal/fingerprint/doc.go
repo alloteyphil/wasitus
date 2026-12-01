@@ -133,8 +133,10 @@
 //     them as account, limit or dependency; only Group corrects them. A
 //     third party's other 4xx (400, 401, 422) means it rejected what we sent,
 //     so it counts as code, not dependency.
-//   - AccessDenied from a cloud provider after our own permissions change is
-//     a known misread; a user rule can override it.
+//   - AccessDenied is classified account (rule RuleAccessDenied) even when our
+//     own permissions change caused it. The verdict package compensates: when
+//     most account errors are AccessDenied and a recent change scores high
+//     enough, it blames the change, and otherwise it caps confidence.
 //   - Specific words without a peer. The account words (AccountSuspended) and
 //     limit words (RateLimited, quota exceeded) match whichever service
 //     reports them and need no corroboration: our own code rarely says them.
