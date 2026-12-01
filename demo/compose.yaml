@@ -36,7 +36,9 @@ services:
       MOCKPAY_TLS_HOSTS: "mockpay,localhost,127.0.0.1"
       MOCKPAY_CA_OUT: /run/lab-ca/ca.pem
     volumes: [lab-ca:/run/lab-ca]
-    ports: ["127.0.0.1:8090:8090"] # this machine only: /admin/mode has no auth
+    # This machine only: /admin/mode has no auth. 8443 is the HTTPS port,
+    # published so wasitus's expiry check can read its certificate.
+    ports: ["127.0.0.1:8090:8090", "127.0.0.1:8443:8443"]
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8090/healthz"]
       interval: 10s

@@ -82,11 +82,15 @@ type timelineJSON struct {
 
 func runPrometheusTimeline(t *testing.T, cfgYAML string) (int, timelineJSON, string) {
 	t.Helper()
+	return runTimelineWindow(t, cfgYAML, "2026-11-26T09:00:00Z", "2026-11-26T09:15:00Z")
+}
+
+func runTimelineWindow(t *testing.T, cfgYAML, from, to string) (int, timelineJSON, string) {
+	t.Helper()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "wasitus.yaml")
 	write(t, path, cfgYAML)
-	code, out, errOut := runCLI("timeline", "--config", path,
-		"--from", "2026-11-26T09:00:00Z", "--to", "2026-11-26T09:15:00Z", "--format", "json")
+	code, out, errOut := runCLI("timeline", "--config", path, "--from", from, "--to", to, "--format", "json")
 	var got timelineJSON
 	if code != exitError {
 		if err := json.Unmarshal([]byte(out), &got); err != nil {

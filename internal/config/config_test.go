@@ -86,6 +86,21 @@ func TestParsePrometheus(t *testing.T) {
 	}
 }
 
+func TestParseExpiry(t *testing.T) {
+	c, err := Parse([]byte("sources:\n  changes_file: c.yaml\nexpiry:\n  certificates: [api.mockpay.example, \"localhost:8443\"]\n  domains: [mockpay.example]\n  credentials:\n    - {name: mockpay API key, expires: 2026-12-05}\n    - {name: token, expires: \"2026-12-05T10:00:00Z\"}\n"), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := c.Expiry
+	if len(e.Certificates) != 2 || e.Domains[0] != "mockpay.example" || len(e.Credentials) != 2 {
+		t.Fatalf("Expiry = %+v", e)
+	}
+	if !e.Credentials[0].ExpiresAt.Equal(time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)) ||
+		!e.Credentials[1].ExpiresAt.Equal(time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)) {
+		t.Errorf("credential dates = %v, %v", e.Credentials[0].ExpiresAt, e.Credentials[1].ExpiresAt)
+	}
+}
+
 func TestParseDefaults(t *testing.T) {
 	// "/abs/changes.yaml" is absolute on Linux and macOS but not on Windows,
 	// which needs a drive letter. t.TempDir() is absolute on every OS.
@@ -148,6 +163,10 @@ func TestParseErrors(t *testing.T) {
 		{"status page user info", "sources:\n  status_pages:\n    - {provider: x, url: \"https://u:hunter2@status.x\"}\n", []string{"must not contain user info"}},
 		{"status page twice", "sources:\n  status_pages:\n    - {provider: X, url: \"https://a\"}\n    - {provider: x, url: \"https://b\"}\n", []string{`provider "x" is listed twice`}},
 		{"status page bad host", "sources:\n  status_pages:\n    - {provider: x, url: \"https://a\", hosts: [\"api.x/v1\"]}\n", []string{"is not a host name"}},
+		{"expiry bad certificate", ok + "expiry:\n  certificates: [\"https://api.x/\"]\n", []string{"expiry.certificates"}},
+		{"expiry bad domain", ok + "expiry:\n  domains: [localhost]\n", []string{"expiry.domains: \"localhost\""}},
+		{"expiry credential incomplete", ok + "expiry:\n  credentials:\n    - name: \"\"\n", []string{"credentials[0].name is required", `credentials[0].expires "" must be a date`}},
+		{"expiry credential bad date", ok + "expiry:\n  credentials:\n    - {name: k, expires: soon}\n", []string{`expiry.credentials[0].expires "soon" must be a date`}},
 		{"github without token", "sources:\n  github:\n    repos: [a/b]\n", []string{"sources.github.token_env is required"}},
 		{"github without repos", "sources:\n  github:\n    token_env: T\n", []string{"must list at least one repository"}},
 		{"github bad repo", "sources:\n  github:\n    token_env: T\n    repos: [wasitus]\n", []string{`"wasitus" is not in owner/name form`}},

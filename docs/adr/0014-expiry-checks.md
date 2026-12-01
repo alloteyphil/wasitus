@@ -1,6 +1,12 @@
 # ADR-0014: Certificate, domain and credential expiry checks
 
-Date: 1 Dec 2026 · Status: proposed
+Date: 1 Dec 2026 · Status: accepted
+
+Implementation notes: "the window reaches now" means it ends at most 10
+minutes before the run. Items that are fine are not mentioned at all (the
+planned "valid until" note was left out: it adds noise to every verdict and
+says nothing about the incident). Credential dates are `2026-12-05`
+(midnight UTC) or RFC 3339.
 
 ## Context
 

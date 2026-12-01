@@ -185,6 +185,7 @@ The verdict combines two kinds of evidence:
 | ≥ 60% of errors are `code` and a change scores ≥ 0.6 | `OUR_SIDE / change` |
 | ≥ 60% of errors are `dependency` / `account` / `limit` / `expiry` | `EXTERNAL / <class>`, even if a deploy happened |
 | ≥ 60% are `account`, mostly `AccessDenied`, and a change scores ≥ 0.6 | `OUR_SIDE / change`, medium: denials usually follow our own permissions change. Without such a change: `EXTERNAL / account`, at most medium |
+| no error source (Prometheus only), 5xx rate up ≥ 5 points, a listed certificate or credential expired right now, window reaches now | `EXTERNAL / expiry`, low (ADR-0014; checked before the status-page rule) |
 | no error source (Prometheus only), 5xx rate up ≥ 5 points, provider declared a major incident | `EXTERNAL / dependency`, low (ADR-0013) |
 | any verdict, a provider incident overlaps the first symptom | unchanged; the incident is listed in the evidence (ADR-0013) |
 | traffic far above baseline, error mix unchanged, error rate up by at most 2 points | `EXTERNAL / traffic` |
@@ -241,6 +242,10 @@ services:                        # repo -> telemetry service name
 
 rules_file: ./rules.local.yaml   # optional extra fingerprint rules
 internal_hosts: [billing-db, .corp.example]  # optional: more of our own hosts
+expiry:                          # optional; checked now (ADR-0014)
+  certificates: [api.mockpay.example]
+  domains: [mockpay.example]     # RDAP via rdap.org
+  credentials: [{name: mockpay API key, expires: 2026-12-05}]
 ```
 
 ## 9. Code layout

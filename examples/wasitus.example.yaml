@@ -66,3 +66,14 @@ services:                      # repository -> telemetry service name
 # service name (wallet-service.payments.svc.cluster.local) and private IPs
 # are already ours. A leading dot matches a whole domain.
 # internal_hosts: [billing-db, .corp.example]
+
+# Expiry checks (docs/adr/0014-expiry-checks.md). Only listed items are
+# checked, and a check describes now: it can decide a verdict only for a
+# window that reaches now. Domains are looked up over RDAP via rdap.org, so
+# their names are sent to that public service. Credentials are dates you
+# write down, never the secret.
+# expiry:
+#   certificates: [api.mockpay.example, "payments.example.org:8443"]
+#   domains: [mockpay.example]
+#   credentials:
+#     - {name: mockpay API key, expires: 2026-12-05}

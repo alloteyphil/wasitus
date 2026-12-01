@@ -43,6 +43,7 @@ and mockpay's status page, but not what the errors said:
 |---|---|---|
 | S2 | `EXTERNAL / dependency`, **low** | errors rose and mockpay declared a major outage |
 | S6 | `EXTERNAL / traffic`, at most medium | requests 10x with a steady error rate |
+| S5 | `EXTERNAL / expiry`, **low**, when `--to` reaches now | errors rose and the expiry check reads mockpay's certificate as expired now (ADR-0014); for a past window, `UNKNOWN` |
 | S1, S3, S4, S7 | `UNKNOWN` | errors rose, but no declared incident and no messages to classify; mockpay never declares a suspended account or a rate limit |
 
 mockpay's status page (`/status/api/v2/incidents.json`) opens an incident for

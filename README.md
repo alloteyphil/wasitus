@@ -155,6 +155,22 @@ confidence ([ADR-0013](docs/adr/0013-status-pages.md)). Status pages never
 show a suspended account or your own rate limit, so their silence proves
 nothing.
 
+### Expiry checks
+
+The top-level `expiry` block lists certificates (`host` or `host:port`),
+domains and credential end dates to check ([ADR-0014](docs/adr/0014-expiry-checks.md)).
+Only listed items are checked. Certificates are read with a TLS handshake that
+does not verify them, so an expired one can still be read, and no request is
+sent. Domains are looked up over RDAP via `rdap.org`, which means **the domain
+name is sent to that public service**; leave `domains` empty to avoid it.
+Credentials are dates you write down, never the secret.
+
+A check describes **now**. An item that expired inside the window, or is still
+expired now, is listed in the evidence. It decides a verdict only with no
+error source, errors up, and something expired right now in a window that
+reaches now: `EXTERNAL / expiry` at low confidence. A certificate that is fine
+today is never taken as evidence about a past incident.
+
 ## Example verdict output
 
 Real table output from `wasitus` on an S7-style red-herring incident: a deploy
