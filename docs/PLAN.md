@@ -187,7 +187,7 @@ flowchart LR
 | Version | Goal | Observability / evidence | Exit criteria |
 |---|---|---|---|
 | **v0.1** (shipped) | Prove the thesis | SigNoz (alerts+errors+traffic) + GitHub + changes file | Stranger installs and reproduces a verdict |
-| **v0.2** | Reach Prometheus shops + cheap externals | **Prometheus + Alertmanager** (traffic + alerts); status-page JSON; cert/domain/token expiry checks; synthetic dependency probes | Non-SigNoz config documented; ≥1 traffic/alert scenario + ≥2 EXTERNAL scenarios green in CI |
+| **v0.2** | Reach Prometheus shops + cheap externals | **Prometheus** (traffic + alert history from the `ALERTS` series; [ADR-0012](adr/0012-prometheus-source.md)); status-page JSON; cert/domain/token expiry checks; synthetic dependency probes | Non-SigNoz config documented; ≥1 traffic/alert scenario + ≥2 EXTERNAL scenarios green in CI |
 | **v0.3** | Fingerprints without SigNoz | **Grafana Loki** and/or **OTLP/HTTP** error logs/spans (errors capability); Slack Markdown output | S2/S3-style EXTERNAL class from non-SigNoz errors in CI |
 | **v0.4** | Commercial / cloud reach | **Datadog** collector (subset OK); AWS Health + CloudTrail | Datadog quickstart; S7-style red herring still passes with cloud noise |
 | **v1.0** | Agent- and team-ready | Optional third backend (e.g. New Relic or Elastic) only if demanded; opt-in AI summary (cannot change verdict); MCP server | All prior scenario contracts still pass; summary cites evidence only |
@@ -217,7 +217,7 @@ employer data, verdicts stay deterministic, AI never decides.
 
 | Item | Target | Why it matters |
 |---|---|---|
-| Prometheus + Alertmanager collector (`alerts`, `traffic`) | v0.2 | Largest OSS footprint beyond SigNoz |
+| Prometheus collector (`alerts` via `ALERTS`, `traffic`; Alertmanager has no history) | v0.2 | Largest OSS footprint beyond SigNoz |
 | Status-page feeds (Statuspage-style JSON) | v0.2 | Cheap external evidence for every backend |
 | Certificate, domain and token expiry checks | v0.2 | Common EXTERNAL cause; backend-agnostic |
 | Synthetic dependency probes | v0.2 | Provider outages with no status page |
