@@ -660,14 +660,28 @@ func errorRateSteady(t *traffic.Result, maxIncrease float64) bool {
 	return t.WindowErrorRate <= t.BaselineErrorRate+maxIncrease+shareEpsilon
 }
 
+// minRateRequestsPerBucket is the least window traffic, in requests per
+// bucket, a service needs before its error rate counts. On a near-idle
+// service one failed request is a large rate (1 of 9 is 11%), which must not
+// block a real surge elsewhere or count as errors rising. It matches the
+// floor below which a service's own spike is ignored.
+const minRateRequestsPerBucket = 10
+
+// rateComparable reports whether r's error rate can be compared with its
+// baseline: both were read, and the window has enough traffic.
+func rateComparable(r traffic.Result) bool {
+	return r.WindowBuckets > 0 && r.BaselineBuckets > 0 &&
+		r.WindowRequests >= minRateRequestsPerBucket*r.WindowBuckets
+}
+
 // errorRatesSteady is errorRateSteady for in.Traffic and every service in
-// in.ServiceTraffic that has a baseline to compare with.
+// in.ServiceTraffic whose rate is comparable (rateComparable).
 func errorRatesSteady(in Input, maxIncrease float64) bool {
 	if in.Traffic != nil && !errorRateSteady(in.Traffic, maxIncrease) {
 		return false
 	}
 	for _, r := range in.ServiceTraffic {
-		if r.WindowBuckets > 0 && r.BaselineBuckets > 0 && !errorRateSteady(&r, maxIncrease) {
+		if rateComparable(r) && !errorRateSteady(&r, maxIncrease) {
 			return false
 		}
 	}
@@ -675,13 +689,12 @@ func errorRatesSteady(in Input, maxIncrease float64) bool {
 }
 
 // risingErrors returns the first service (sorted by name; "" for
-// in.Traffic) whose error rate rose by at least rise over its baseline. A
-// result without baseline buckets never counts: a missing baseline is
-// unknown, not 0%.
+// in.Traffic) whose error rate rose by at least rise over its baseline. Only
+// comparable rates count (rateComparable): a missing baseline is unknown, not
+// 0%, and one failure on a near-idle service is not a rise.
 func risingErrors(in Input, rise float64) (string, traffic.Result, bool) {
 	rose := func(r traffic.Result) bool {
-		return r.WindowBuckets > 0 && r.BaselineBuckets > 0 &&
-			r.WindowErrorRate >= r.BaselineErrorRate+rise-shareEpsilon
+		return rateComparable(r) && r.WindowErrorRate >= r.BaselineErrorRate+rise-shareEpsilon
 	}
 	for _, svc := range slices.Sorted(maps.Keys(in.ServiceTraffic)) {
 		if r := in.ServiceTraffic[svc]; rose(r) {

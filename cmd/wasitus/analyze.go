@@ -325,8 +325,9 @@ func alignTrafficWindow(w event.Window, step time.Duration) event.Window {
 }
 
 // runningUntil returns how far the last bucket of the aligned traffic window
-// tw has run: now, when now falls inside that bucket (a --to now
-// investigation), else zero. A past window's last bucket is finished, so the
+// tw has run: now, when now falls inside tw (a --to now investigation), else
+// zero. traffic.AnalyzeUntil scales only when that time falls inside the last
+// bucket it received, so a now in an earlier bucket scales nothing. A past window's last bucket is finished, so the
 // source returns all of it even when the incident window ends partway
 // through; scaling its expected count by the window's end then made flat
 // traffic look like a surge (found by a bug hunt, 1 Dec 2026).

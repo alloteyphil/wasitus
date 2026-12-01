@@ -22,10 +22,12 @@ func TestNoErrorSourceRegressions(t *testing.T) {
 	if noHistory.BaselineBuckets != 0 {
 		t.Fatalf("setup: got baseline buckets %d", noHistory.BaselineBuckets)
 	}
-	rose := traffic.Result{WindowBuckets: 6, BaselineBuckets: 6, Factor: 1, WindowErrorRate: 0.3, BaselineErrorRate: 0.01}
-	flat := traffic.Result{WindowBuckets: 6, BaselineBuckets: 6, Factor: 1, WindowErrorRate: 0.01, BaselineErrorRate: 0.01}
-	surge := traffic.Result{WindowBuckets: 6, BaselineBuckets: 6, Factor: 6, IsSpike: true, WindowErrorRate: 0.01, BaselineErrorRate: 0.01,
+	rose := traffic.Result{WindowBuckets: 6, BaselineBuckets: 6, WindowRequests: 600, Factor: 1, WindowErrorRate: 0.3, BaselineErrorRate: 0.01}
+	flat := traffic.Result{WindowBuckets: 6, BaselineBuckets: 6, WindowRequests: 600, Factor: 1, WindowErrorRate: 0.01, BaselineErrorRate: 0.01}
+	surge := traffic.Result{WindowBuckets: 6, BaselineBuckets: 6, WindowRequests: 3600, Factor: 6, IsSpike: true, WindowErrorRate: 0.01, BaselineErrorRate: 0.01,
 		Reason: "web: requests 6x"}
+	// Near-idle: 1 failure in 9 requests over 3 buckets is 11%, from 0%.
+	idle := traffic.Result{WindowBuckets: 3, BaselineBuckets: 3, WindowRequests: 9, Factor: 1, WindowErrorRate: 1.0 / 9, BaselineErrorRate: 0}
 	cert := Expiry{Kind: "certificate", Subject: "old.example", Expires: regStart.Add(-48 * time.Hour), ExpiredNow: true}
 	domain := Expiry{Kind: "domain", Subject: "acmepay.example", Expires: regStart.Add(-time.Hour), ExpiredNow: true}
 
@@ -82,6 +84,21 @@ func TestNoErrorSourceRegressions(t *testing.T) {
 			in:        Input{Traffic: &surge, ServiceTraffic: map[string]traffic.Result{"web": surge, "orders": flat}},
 			wantSide:  SideExternal,
 			wantCause: CauseTraffic,
+		},
+		{
+			// One failure on a near-idle service must not block a surge
+			// (independent review of #58).
+			name:      "surge, near-idle service had one failure",
+			in:        Input{Traffic: &surge, ServiceTraffic: map[string]traffic.Result{"web": surge, "cron": idle}},
+			wantSide:  SideExternal,
+			wantCause: CauseTraffic,
+		},
+		{
+			// Nor count as errors rising next to a major provider incident.
+			name: "near-idle failure is not a rise",
+			in: Input{Traffic: &flat, ServiceTraffic: map[string]traffic.Result{"web": flat, "cron": idle},
+				ProviderIncidents: majorAcmepay()},
+			wantSide: SideUnknown,
 		},
 		{
 			// A service with no baseline cannot block a surge.

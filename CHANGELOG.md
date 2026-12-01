@@ -53,11 +53,13 @@ All notable changes to this project are documented here. The format follows
   still running when wasitus runs is scaled: a past window ending partway
   through a bucket was called a traffic surge at high confidence.
 - A traffic surge on one service no longer hides a rising error rate on
-  another: the surge needs every service's error rate steady, so a deploy
-  that broke another service is no longer cleared as "not blamed".
+  another: the surge needs a steady error rate on every service with a
+  baseline and enough traffic (10 requests per bucket), so a deploy that
+  broke another service is no longer cleared as "not blamed".
 - With no error source, a missing traffic baseline no longer counts as a 0%
   error rate (which let a status page or an expired certificate decide on
-  any error rate of 5% or more), errors rising on any service count, and an
+  any error rate of 5% or more), errors rising on any service with enough
+  traffic count (one failure on a near-idle service does not), and an
   expired domain no longer decides the verdict (ADR-0014 allows only
   certificates and credentials).
 

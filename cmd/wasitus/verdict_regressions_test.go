@@ -76,6 +76,45 @@ func TestPastWindowEndingMidBucketIsNotASpike(t *testing.T) {
 	}
 }
 
+// The independent review of the fix above: web surges 10x at a steady 1%
+// while a near-idle cron service fails 1 of 9 requests. That one failure must
+// not block the surge and get the web deploy blamed at high confidence.
+func TestNearIdleFailureDoesNotBlockASurge(t *testing.T) {
+	cfg := traffic.DefaultConfig()
+	from := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
+	win := event.Window{From: from, To: from.Add(15 * time.Minute)}
+	winB := map[string][]collector.TrafficBucket{}
+	baseB := map[string][]collector.TrafficBucket{}
+	cronErrors := 1
+	for ts := win.From; ts.Before(win.To); ts = ts.Add(cfg.BucketSize) {
+		winB["web"] = append(winB["web"], collector.TrafficBucket{Start: ts, Requests: 1000, Errors: 10})
+		winB["cron"] = append(winB["cron"], collector.TrafficBucket{Start: ts, Requests: 3, Errors: cronErrors})
+		cronErrors = 0
+	}
+	for ts := win.From.Add(-8 * 24 * time.Hour); ts.Before(win.From); ts = ts.Add(cfg.BucketSize) {
+		baseB["web"] = append(baseB["web"], collector.TrafficBucket{Start: ts, Requests: 100, Errors: 1})
+		baseB["cron"] = append(baseB["cron"], collector.TrafficBucket{Start: ts, Requests: 3})
+	}
+	tr, perService := analyzeTraffic(winB, baseB, cfg, time.Time{})
+
+	groups := []fingerprint.Group{{Class: fingerprint.ClassCode, Service: "web",
+		Signature: "timeout talking to cache", Count: 30, First: from.Add(time.Minute)}}
+	rep := fingerprint.Report{Total: 30, Groups: groups, Shares: map[fingerprint.Class]float64{fingerprint.ClassCode: 1}}
+	deploy := event.Event{Kind: event.KindChange, Source: "github", ID: "d1", Service: "web",
+		Title: "deploy web", Time: from.Add(-2 * time.Minute), Attrs: map[string]string{"change_type": "deploy"}}
+
+	v := verdict.Decide(verdict.Input{
+		Errors:         rep,
+		Candidates:     rankChanges([]event.Event{deploy}, rep, win, time.Hour),
+		Traffic:        tr,
+		ServiceTraffic: perService,
+		BaselineErrors: map[fingerprint.Class]int{fingerprint.ClassCode: 3},
+	}, verdict.DefaultConfig())
+	if v.Side != verdict.SideExternal || v.Cause != verdict.CauseTraffic {
+		t.Fatalf("10x surge with one cron failure gave %s (%s): %v", v.Label(), v.Confidence, v.Evidence)
+	}
+}
+
 // Service "web" has an unrelated surge with steady errors; service "orders"
 // has normal traffic but its 5xx rate jumps from 1% to 60% right after a
 // deploy to orders. The surge on web must not clear the orders deploy.

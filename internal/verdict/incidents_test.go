@@ -26,8 +26,8 @@ func TestProviderIncidents(t *testing.T) {
 	deploy := correlate.Rank(correlate.Symptom{Start: t0, Service: "orders-service"},
 		[]event.Event{deployEvent("orders-v2", "orders-service", "Deploy orders v2", t0.Add(-3*time.Minute))},
 		correlate.DefaultWeights())
-	errorsUp := &traffic.Result{WindowErrorRate: 0.30, BaselineErrorRate: 0.01, WindowBuckets: 3, BaselineBuckets: 3, Reason: "requests 1x"}
-	slightRise := &traffic.Result{WindowErrorRate: 0.04, BaselineErrorRate: 0.01, WindowBuckets: 3, BaselineBuckets: 3, Reason: "requests 1x"}
+	errorsUp := &traffic.Result{WindowErrorRate: 0.30, BaselineErrorRate: 0.01, WindowBuckets: 3, BaselineBuckets: 3, WindowRequests: 300, Reason: "requests 1x"}
+	slightRise := &traffic.Result{WindowErrorRate: 0.04, BaselineErrorRate: 0.01, WindowBuckets: 3, BaselineBuckets: 3, WindowRequests: 300, Reason: "requests 1x"}
 
 	tests := []struct {
 		name     string
