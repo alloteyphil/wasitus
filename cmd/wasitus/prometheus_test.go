@@ -260,6 +260,25 @@ func TestPrometheusOnlyOutageWithStatusPage(t *testing.T) {
 	}
 }
 
+// The window ends 3 minutes into a bucket, and the errors start in that
+// bucket. Rounding the window's end down used to drop it, so the traffic
+// check saw only the calm before (found live with --to now).
+func TestTrafficSeesTheRunningBucket(t *testing.T) {
+	errorsFrom := time.Date(2026, 11, 26, 9, 10, 0, 0, time.UTC) // points after 09:10 = buckets from 09:10
+	prom := httptest.NewServer(&fakePrometheus{base: 600, window: 600, errBase: 1, errWindow: 300, winFrom: errorsFrom})
+	defer prom.Close()
+	path := filepath.Join(t.TempDir(), "wasitus.yaml")
+	write(t, path, promConfig(prom.URL))
+	code, out, errOut := runCLI("timeline", "--config", path, "--from", "2026-11-26T09:00:00Z", "--to", "2026-11-26T09:13:00Z")
+	if code != exitOK {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	// 09:00, 09:05 and the running 09:10 bucket: (1 + 1 + 300) / 1800.
+	if !strings.Contains(out, "error rate 16.8%") {
+		t.Errorf("the running bucket's errors are missing:\n%s", out)
+	}
+}
+
 func TestPrometheusTokenEnvMissing(t *testing.T) {
 	code, _, errOut := runPrometheusTimeline(t, promConfig("http://127.0.0.1:1")+"    bearer_token_env: WASITUS_TEST_UNSET_PROM_TOKEN\n")
 	if code != exitError || !strings.Contains(errOut, "WASITUS_TEST_UNSET_PROM_TOKEN is not set") {

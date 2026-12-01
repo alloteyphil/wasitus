@@ -161,7 +161,7 @@ func analyzeIncident(
 	}
 
 	fpReport := rs.Group(toFingerprintSamples(samples))
-	trafficRes := analyzeTraffic(winBuckets, baseBuckets, tcfg)
+	trafficRes := analyzeTraffic(winBuckets, baseBuckets, tcfg, win.To)
 
 	var baselineErrors map[fingerprint.Class]int
 	if src.Errors != nil && trafficRes != nil && trafficRes.IsSpike && fpReport.Total > 0 && cfg.Lookback > 0 {
@@ -305,11 +305,18 @@ func filterBefore(in []collector.ErrorSample, cutoff time.Time) []collector.Erro
 	return out
 }
 
-// alignTrafficWindow snaps w to whole step-wide UTC boundaries so partial edge
-// buckets do not dilute Factor when compared against full baseline slots.
+// alignTrafficWindow snaps w to whole step-wide UTC boundaries: the start
+// down, the end up, so the bucket still running at w.To is included. Rounding
+// the end down hid up to a whole bucket: with --to now, an incident that began
+// in the current bucket was invisible to the traffic check. The running
+// bucket's expected count is scaled by analyzeTraffic (traffic.AnalyzeUntil),
+// so it does not dilute Factor.
 func alignTrafficWindow(w event.Window, step time.Duration) event.Window {
 	from := w.From.UTC().Truncate(step)
 	to := w.To.UTC().Truncate(step)
+	if to.Before(w.To.UTC()) {
+		to = to.Add(step)
+	}
 	if !to.After(from) {
 		to = from.Add(step)
 	}
@@ -357,6 +364,7 @@ const minSpikeExpectedPerBucket = 10
 func analyzeTraffic(
 	winBuckets, baseBuckets map[string][]collector.TrafficBucket,
 	cfg traffic.Config,
+	end time.Time, // the window's real end; its last bucket may still be running
 ) *traffic.Result {
 	if len(winBuckets) == 0 {
 		return nil
@@ -368,7 +376,7 @@ func analyzeTraffic(
 	var bestAny *traffic.Result
 
 	for _, svc := range services {
-		res := traffic.Analyze(toTrafficBuckets(winBuckets[svc]), toTrafficBuckets(baseBuckets[svc]), cfg)
+		res := traffic.AnalyzeUntil(toTrafficBuckets(winBuckets[svc]), toTrafficBuckets(baseBuckets[svc]), cfg, end)
 		if res.IsSpike && res.ExpectedRequests < minSpikeExpectedPerBucket*res.WindowBuckets {
 			// A near-idle service (say 6 requests against 0 expected) gives a
 			// large factor from tiny numbers; it is not a surge.
