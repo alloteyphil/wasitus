@@ -6,6 +6,8 @@ package lab
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -53,6 +55,10 @@ func Setup(ctx context.Context, service, version string) (*Telemetry, error) {
 			attribute.String("service.name", service),
 			attribute.String("service.version", version),
 			attribute.String("deployment.environment.name", "lab"),
+			// One id per process, so a restarted service writes new metric
+			// series (Prometheus's `instance` label) instead of continuing the
+			// old ones with a counter that went back to zero.
+			attribute.String("service.instance.id", instanceID()),
 		),
 		resource.WithFromEnv(), // OTEL_RESOURCE_ATTRIBUTES can add or override
 		resource.WithTelemetrySDK(),
@@ -97,6 +103,13 @@ func Setup(ctx context.Context, service, version string) (*Telemetry, error) {
 	t.Log = slog.New(fanout{stdout, otelslog.NewHandler(service, otelslog.WithLoggerProvider(lp))})
 	t.shutdown = append(t.shutdown, tp.Shutdown, lp.Shutdown)
 	return t, nil
+}
+
+// instanceID returns a random id for this process: 16 hex characters.
+func instanceID() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b) // crypto/rand.Read never fails on supported platforms
+	return hex.EncodeToString(b)
 }
 
 // Shutdown flushes anything not yet exported. Call it before the process exits.

@@ -49,6 +49,13 @@ func TestSetupExportsServerMetrics(t *testing.T) {
 	}
 }
 
+func TestInstanceIDIsUniquePerCall(t *testing.T) {
+	a, b := instanceID(), instanceID()
+	if len(a) != 16 || a == b {
+		t.Errorf("instanceID() = %q, %q; want two different 16-character ids", a, b)
+	}
+}
+
 func TestSetupWithoutMetricsEndpoint(t *testing.T) {
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
 	t.Setenv("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "")
