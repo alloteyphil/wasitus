@@ -3,6 +3,7 @@ package verdict
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -55,6 +56,12 @@ type Input struct {
 
 	// Traffic is the optional spike-detection result for the window.
 	Traffic *traffic.Result
+
+	// ServiceTraffic is the optional per-service traffic result, keyed by
+	// service. Traffic is only the strongest of them, so when this is set the
+	// error-rate checks look at every service with a baseline: a surge on
+	// one service must not hide errors rising on another.
+	ServiceTraffic map[string]traffic.Result
 
 	// BaselineErrors is the optional error count per cause class from the
 	// baseline period, used with traffic.ErrorMixStable to distinguish a pure
@@ -300,7 +307,7 @@ func decide(in Input, candidates []correlate.Candidate, classes []ClassShare, cf
 	// The error rate must also stay near baseline: a retry storm after a bad
 	// deploy raises traffic and errors together while keeping the same mix.
 	if in.Traffic != nil && in.Traffic.IsSpike && errorMixStable(in, cfg.MixTolerance) &&
-		errorRateSteady(in.Traffic, cfg.SurgeMaxErrorRateIncrease) {
+		errorRatesSteady(in, cfg.SurgeMaxErrorRateIncrease) {
 		return decideTrafficSurge(in, candidates, classes, cfg)
 	}
 
@@ -531,7 +538,7 @@ func decideWithoutErrorSource(in Input, candidates []correlate.Candidate, cfg Co
 	const noSource = "no error source is configured: the traffic source counts errors but does not say what they were, " +
 		"so wasitus cannot tell our failures from a provider's (add sources.signoz to classify errors)"
 	t := in.Traffic
-	if t != nil && t.IsSpike && errorRateSteady(t, cfg.SurgeMaxErrorRateIncrease) {
+	if t != nil && t.IsSpike && errorRatesSteady(in, cfg.SurgeMaxErrorRateIncrease) {
 		ev := []string{
 			t.Reason,
 			fmt.Sprintf("error rate %.1f%% vs %.1f%% at baseline", t.WindowErrorRate*100, t.BaselineErrorRate*100),
@@ -549,21 +556,23 @@ func decideWithoutErrorSource(in Input, candidates []correlate.Candidate, cfg Co
 		}
 	}
 
-	errorsRose := t != nil && t.WindowBuckets > 0 &&
-		t.WindowErrorRate >= t.BaselineErrorRate+statusPageErrorRise-shareEpsilon
+	// Errors rose on some service, compared with a baseline that was read: a
+	// missing baseline is unknown, not 0%.
+	roseSvc, rose, errorsRose := risingErrors(in, statusPageErrorRise)
 
-	// Errors rose while something listed is expired right now, in a window
-	// that reaches now (ADR-0014). More specific than a status page, so it
+	// Errors rose while a listed certificate or credential is expired right
+	// now, in a window that reaches now (ADR-0014 rule 3; a domain
+	// registration never decides). More specific than a status page, so it
 	// comes first; still low, because the errors were not read.
 	if errorsRose && in.WindowReachesNow {
 		for _, e := range in.Expiries {
-			if e.ExpiredNow {
+			if e.ExpiredNow && e.Kind != "domain" {
 				return Result{
 					Side:       SideExternal,
 					Cause:      CauseExpiry,
 					Confidence: ConfidenceLow,
 					Evidence: []string{
-						fmt.Sprintf("error rate %.1f%% vs %.1f%% at baseline", t.WindowErrorRate*100, t.BaselineErrorRate*100),
+						errorRateLine(roseSvc, rose),
 						fmt.Sprintf("%s %s is expired now, while errors rose; with no error source configured, this rests on the expiry check, not on what the errors said",
 							e.Kind, e.Subject),
 					},
@@ -582,7 +591,7 @@ func decideWithoutErrorSource(in Input, candidates []correlate.Candidate, cfg Co
 			Cause:      CauseDependency,
 			Confidence: ConfidenceLow,
 			Evidence: []string{
-				fmt.Sprintf("error rate %.1f%% vs %.1f%% at baseline", t.WindowErrorRate*100, t.BaselineErrorRate*100),
+				errorRateLine(roseSvc, rose),
 				fmt.Sprintf("%s declared a %s incident while errors rose; with no error source configured, this rests on the provider's own report, not on what the errors said",
 					inc.Provider, inc.Impact),
 			},
@@ -649,6 +658,50 @@ func errorMixStable(in Input, tolerance float64) bool {
 // than maxIncrease (absolute) over the baseline's.
 func errorRateSteady(t *traffic.Result, maxIncrease float64) bool {
 	return t.WindowErrorRate <= t.BaselineErrorRate+maxIncrease+shareEpsilon
+}
+
+// errorRatesSteady is errorRateSteady for in.Traffic and every service in
+// in.ServiceTraffic that has a baseline to compare with.
+func errorRatesSteady(in Input, maxIncrease float64) bool {
+	if in.Traffic != nil && !errorRateSteady(in.Traffic, maxIncrease) {
+		return false
+	}
+	for _, r := range in.ServiceTraffic {
+		if r.WindowBuckets > 0 && r.BaselineBuckets > 0 && !errorRateSteady(&r, maxIncrease) {
+			return false
+		}
+	}
+	return true
+}
+
+// risingErrors returns the first service (sorted by name; "" for
+// in.Traffic) whose error rate rose by at least rise over its baseline. A
+// result without baseline buckets never counts: a missing baseline is
+// unknown, not 0%.
+func risingErrors(in Input, rise float64) (string, traffic.Result, bool) {
+	rose := func(r traffic.Result) bool {
+		return r.WindowBuckets > 0 && r.BaselineBuckets > 0 &&
+			r.WindowErrorRate >= r.BaselineErrorRate+rise-shareEpsilon
+	}
+	for _, svc := range slices.Sorted(maps.Keys(in.ServiceTraffic)) {
+		if r := in.ServiceTraffic[svc]; rose(r) {
+			return svc, r, true
+		}
+	}
+	if in.Traffic != nil && rose(*in.Traffic) {
+		return "", *in.Traffic, true
+	}
+	return "", traffic.Result{}, false
+}
+
+// errorRateLine is the "error rate x% vs y% at baseline" evidence line,
+// naming the service when there is one.
+func errorRateLine(svc string, r traffic.Result) string {
+	line := fmt.Sprintf("error rate %.1f%% vs %.1f%% at baseline", r.WindowErrorRate*100, r.BaselineErrorRate*100)
+	if svc != "" {
+		line = svc + ": " + line
+	}
+	return line
 }
 
 func externalCause(c fingerprint.Class) (Cause, bool) {

@@ -49,7 +49,17 @@ All notable changes to this project are documented here. The format follows
   `--to now` up to the last 5 minutes were invisible to it: an incident that
   began in the current bucket looked like normal traffic. The running bucket
   is now included, with its expected count scaled by the part that has
-  elapsed, so it neither hides errors nor dilutes a surge.
+  elapsed, so it neither hides errors nor dilutes a surge. Only a bucket
+  still running when wasitus runs is scaled: a past window ending partway
+  through a bucket was called a traffic surge at high confidence.
+- A traffic surge on one service no longer hides a rising error rate on
+  another: the surge needs every service's error rate steady, so a deploy
+  that broke another service is no longer cleared as "not blamed".
+- With no error source, a missing traffic baseline no longer counts as a 0%
+  error rate (which let a status page or an expired certificate decide on
+  any error rate of 5% or more), errors rising on any service count, and an
+  expired domain no longer decides the verdict (ADR-0014 allows only
+  certificates and credentials).
 
 ## [0.1.2] - 2026-12-01
 
