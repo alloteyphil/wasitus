@@ -32,6 +32,7 @@ flowchart LR
   subgraph REL[release.yml]
     direction TB
     t2[tests] --> gr[GoReleaser] --> ghr[GitHub Release]
+    gr --> tap[Homebrew formula in homebrew-wasitus]
   end
 ```
 
@@ -122,6 +123,16 @@ kind up to date.
    practice release: `gh release delete v0.0.1 --cleanup-tag --yes` and
    `git tag -d v0.0.1`. While the repo is private, releases are visible only to
    people with access.
+
+   The same run commits the new formula to the tap repo
+   `alloteyphil/homebrew-wasitus` (pre-releases are skipped), so
+   `brew upgrade wasitus` picks it up. That needs the repo secret
+   `HOMEBREW_TAP_TOKEN`; the release stops before publishing if it is missing.
+   To create it: GitHub → Settings → Developer settings → Fine-grained tokens →
+   new token, repository access **only** `homebrew-wasitus`, permission
+   **Contents: Read and write**, an expiry date you will notice. Then
+   `gh secret set HOMEBREW_TAP_TOKEN -R alloteyphil/wasitus` and paste it.
+   When it expires, the release fails at that first step; make a new one.
 
 ## Run the same checks locally
 

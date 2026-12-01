@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Releases now update the Homebrew formula automatically, so
+  `brew upgrade wasitus` sees a new version as soon as it is published
+  (previously the formula was edited by hand).
+
 ## [0.1.1] - 2026-12-01
 
 ### Added
