@@ -43,10 +43,7 @@ func Table(w io.Writer, t Timeline) error {
 			return err
 		}
 	} else {
-		layout := "15:04"
-		if !sameDay(from.Add(-t.Lookback), to) {
-			layout = "Jan 02 15:04"
-		}
+		layout := timeLayout(t, from, to, loc)
 
 		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 		fmt.Fprintln(tw, "TIME\tKIND\tSOURCE\tSERVICE\tEVENT")
@@ -94,6 +91,22 @@ func Table(w io.Writer, t Timeline) error {
 		}
 	}
 	return nil
+}
+
+// timeLayout is the time format for t's events: the time alone when every
+// event and the lookback start fall on the window's end day, else with the
+// date. A provider incident open since days before the window keeps its date,
+// so "10:15" three days ago never reads as later than 09:05 today.
+func timeLayout(t Timeline, from, to time.Time, loc *time.Location) string {
+	if !sameDay(from.Add(-t.Lookback), to) {
+		return "Jan 02 15:04"
+	}
+	for _, e := range t.Events {
+		if !sameDay(e.Time.In(loc), to) {
+			return "Jan 02 15:04"
+		}
+	}
+	return "15:04"
 }
 
 func sameDay(a, b time.Time) bool {

@@ -240,7 +240,7 @@ func TestPrometheusOnlyOutageWithStatusPage(t *testing.T) {
 	}
 	joined := strings.Join(v.Evidence, "\n")
 	for _, w := range []string{"error rate 50.0% vs 0.2%", "mockpay declared a major incident while errors rose",
-		`mockpay's status page reported "Payments API unavailable" (major) from 09:01 UTC`,
+		`mockpay's status page reported "Payments API unavailable" (major) from 2026-11-26 09:01 UTC`,
 		"a status page could not be read"} {
 		if !strings.Contains(joined, w) {
 			t.Errorf("evidence missing %q:\n%s", w, joined)

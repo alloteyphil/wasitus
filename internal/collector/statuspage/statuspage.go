@@ -224,12 +224,16 @@ func decode(body []byte, p Page, w event.Window) (events []event.Event, oldest t
 			oldest = s
 		}
 		// Scheduled maintenance: not started yet is no incident, and once
-		// started it runs from scheduled_for, not from when it was announced
-		// (often days before; with no resolved_at it would look open since).
+		// started without a real started_at it runs from scheduled_for, not
+		// from when it was announced (often days before; with no resolved_at
+		// it would look open since). A real started_at wins: work begun early
+		// began then.
 		if strings.EqualFold(clean(in.Status), "scheduled") {
 			continue
 		}
-		if in.ScheduledFor != nil && !in.ScheduledFor.IsZero() && in.ScheduledFor.After(s) {
+		realStart := in.StartedAt != nil && !in.StartedAt.IsZero() &&
+			(in.CreatedAt == nil || !in.StartedAt.Equal(*in.CreatedAt))
+		if !realStart && in.ScheduledFor != nil && !in.ScheduledFor.IsZero() && in.ScheduledFor.After(s) {
 			s = in.ScheduledFor.UTC()
 		}
 		var end *time.Time

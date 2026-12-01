@@ -52,6 +52,24 @@ func TestDecodeMaintenanceAndBadTimes(t *testing.T) {
 			wantStart: t0.Add(10 * time.Minute),
 		},
 		{
+			// Begun early: the real started_at wins over scheduled_for.
+			name: "maintenance started before its schedule",
+			incident: `{"id":"m4","name":"DB upgrade","status":"in_progress","impact":"maintenance",
+			 "created_at":"2026-11-20T10:00:00Z","started_at":"2026-11-26T09:05:00Z",
+			 "scheduled_for":"2026-11-26T10:00:00Z","resolved_at":null}`,
+			wantKept:  true,
+			wantStart: t0.Add(5 * time.Minute),
+		},
+		{
+			// started_at equal to created_at is the announcement, not a start.
+			name: "maintenance with started_at at announcement",
+			incident: `{"id":"m5","name":"DB upgrade","status":"in_progress","impact":"maintenance",
+			 "created_at":"2026-11-20T10:00:00Z","started_at":"2026-11-20T10:00:00Z",
+			 "scheduled_for":"2026-11-26T09:10:00Z","resolved_at":null}`,
+			wantKept:  true,
+			wantStart: t0.Add(10 * time.Minute),
+		},
+		{
 			// Announced long ago, but the work starts after the window.
 			name: "maintenance in progress after the window",
 			incident: `{"id":"m3","name":"DB upgrade","status":"in_progress","impact":"maintenance",

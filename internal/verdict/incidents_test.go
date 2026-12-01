@@ -41,13 +41,13 @@ func TestProviderIncidents(t *testing.T) {
 			"dependency verdict names the matching incident",
 			Input{Errors: rs.Group(outage), ProviderIncidents: []ProviderIncident{major}},
 			"EXTERNAL / dependency", ConfidenceHigh,
-			[]string{`mockpay's status page reported "Payments API errors" (major) from 08:58 UTC, matching the failing dependency`}, nil,
+			[]string{`mockpay's status page reported "Payments API errors" (major) from 2026-11-26 08:58 UTC, matching the failing dependency`}, nil,
 		},
 		{
 			"an unrelated provider is listed but does not match",
 			Input{Errors: rs.Group(outage), ProviderIncidents: []ProviderIncident{other}},
 			"EXTERNAL / dependency", ConfidenceHigh,
-			[]string{`smsco's status page reported "Delays" (major) from 09:00 UTC`}, []string{"matching"},
+			[]string{`smsco's status page reported "Delays" (major) from 2026-11-26 09:00 UTC`}, []string{"matching"},
 		},
 		{
 			"a blamed change stays blamed, the incident is shown",
