@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Traffic surges are detected without days of history: when there is no daily
+  baseline yet, the window is compared with the 2 hours before it (needing at
+  least 1 hour of data), at medium confidence at most. S6 now works on a lab
+  started an hour earlier instead of after 3 days
+  ([ADR-0011](docs/adr/0011-recent-traffic-baseline.md)).
 - `exception_type_prefix` rule condition: the exception type starts with the
   text, ignoring case.
 - `needs_corroboration` rule flag: the rule's samples keep its class only when
@@ -34,6 +39,7 @@ All notable changes to this project are documented here. The format follows
   recent change scores high enough, the verdict is now `OUR_SIDE / change`
   (medium); with no such change it stays `EXTERNAL / account` but at most
   medium, and says the denial may be ours.
+>>>>>>> origin/main
 
 ## [0.1.1] - 2026-12-01
 

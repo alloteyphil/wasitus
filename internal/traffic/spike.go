@@ -35,6 +35,12 @@ type Result struct {
 	// least Config.SpikeFactor.
 	IsSpike bool
 
+	// RecentBaseline is true when the daily baseline had too little history
+	// and the window was compared with the Config.RecentWindow just before
+	// it instead. Such a comparison ignores time-of-day patterns (a normal
+	// morning ramp can look like a spike), so it deserves less confidence.
+	RecentBaseline bool
+
 	// Reason explains the result in one line, for example "requests 10.2x the
 	// 7-day median for this time of day (12240 vs 1200 expected)", or why
 	// there was no comparison.
@@ -71,6 +77,15 @@ type slot struct {
 // with itself. Days are 24-hour steps in UTC; in places with daylight saving
 // time the local time of day moves by an hour twice a year, which the
 // one-bucket allowance does not cover.
+//
+// Recent fallback. When some window bucket has no daily baseline and
+// cfg.RecentWindow is set, every window bucket instead expects the median
+// Requests of the history buckets in the cfg.RecentWindow just before the
+// window, provided they cover at least cfg.MinRecentHistory. The
+// result then has RecentBaseline set and says so in Reason. This lets a new
+// service, or a freshly started lab, detect a surge after an hour or so, at
+// the cost of ignoring time of day. A surge that began before the window
+// raises this baseline too, so it under-calls rather than over-calls.
 //
 // Expected requests are the sum of the window buckets' baselines, and
 // Factor = window requests / expected. A spike needs every window bucket to
@@ -134,17 +149,37 @@ func Analyze(window, history []Bucket, cfg Config) Result {
 	b := baselines(keys, hist, cfg)
 	res.BaselineBuckets = b.covered
 	res.BaselineErrorRate = rate(b.errors, b.requests)
+	against := fmt.Sprintf("the %d-day median for this time of day", cfg.BaselineDays)
 	if b.covered < len(keys) {
-		res.Reason = tooLittleHistory(b, len(keys), cfg)
-		return res
+		r := recentBaseline(keys, hist, cfg)
+		if got := time.Duration(r.buckets) * cfg.BucketSize; cfg.RecentWindow == 0 || got < cfg.MinRecentHistory {
+			res.Reason = tooLittleHistory(b, len(keys), cfg)
+			switch {
+			case cfg.RecentWindow == 0 || b.historyBefore == 0:
+				// Off, or "no history before the window" already says it all.
+			case got == 0:
+				res.Reason += fmt.Sprintf("; the %s before the window has no history either",
+					formatDuration(cfg.RecentWindow))
+			default:
+				res.Reason += fmt.Sprintf("; the %s before the window has only %s of history (%s needed)",
+					formatDuration(cfg.RecentWindow), formatDuration(got), formatDuration(cfg.MinRecentHistory))
+			}
+			return res
+		}
+		b = r.baseline
+		res.RecentBaseline = true
+		res.BaselineBuckets = len(keys)
+		res.BaselineErrorRate = rate(b.errors, b.requests)
+		against = fmt.Sprintf("the median of the %s before the window (not enough daily history)",
+			formatDuration(cfg.RecentWindow))
 	}
 
 	res.ExpectedRequests = roundSat(b.expected)
 	res.Factor = float64(res.WindowRequests) / math.Max(b.expected, 1)
 	res.IsSpike = res.Factor >= cfg.SpikeFactor
 
-	res.Reason = fmt.Sprintf("requests %sx the %d-day median for this time of day (%d vs %d expected",
-		formatFactor(res.Factor, cfg.SpikeFactor), cfg.BaselineDays, res.WindowRequests, res.ExpectedRequests)
+	res.Reason = fmt.Sprintf("requests %sx %s (%d vs %d expected",
+		formatFactor(res.Factor, cfg.SpikeFactor), against, res.WindowRequests, res.ExpectedRequests)
 	if b.expected < 1 {
 		res.Reason += "; an expected count under 1 is treated as 1"
 	}
@@ -213,6 +248,46 @@ func baselines(keys []int64, hist map[int64]*slot, cfg Config) baseline {
 		}
 	}
 	return b
+}
+
+// recent is the fallback baseline taken from the cfg.RecentWindow just before
+// the window: every window bucket expects the median of those buckets.
+type recent struct {
+	baseline
+	buckets int // history buckets found in the recent window
+}
+
+func recentBaseline(keys []int64, hist map[int64]*slot, cfg Config) recent {
+	var r recent
+	first := keys[0]
+	from := first - int64(cfg.RecentWindow)
+	var counts []float64
+	for k, s := range hist {
+		if k < from || k >= first {
+			continue
+		}
+		counts = append(counts, float64(s.requests))
+		r.requests = addSat(r.requests, s.requests)
+		r.errors = addSat(r.errors, s.errors)
+	}
+	r.buckets = len(counts)
+	if r.buckets > 0 {
+		r.expected = median(counts) * float64(len(keys))
+		r.covered = len(keys)
+	}
+	return r
+}
+
+// formatDuration writes whole hours as "2h", whole minutes as "90m", and
+// anything else as time.Duration does.
+func formatDuration(d time.Duration) string {
+	switch {
+	case d%time.Hour == 0:
+		return fmt.Sprintf("%dh", d/time.Hour)
+	case d%time.Minute == 0:
+		return fmt.Sprintf("%dm", d/time.Minute)
+	}
+	return d.String()
 }
 
 func tooLittleHistory(b baseline, windowBuckets int, cfg Config) string {

@@ -195,7 +195,8 @@ func decide(in Input, candidates []correlate.Candidate, classes []ClassShare, cf
 
 func decideTrafficSurge(in Input, candidates []correlate.Candidate, classes []ClassShare, cfg Config) Result {
 	conf := ConfidenceMedium
-	if in.Traffic.Factor >= cfg.HighConfidenceTrafficFactor {
+	// A recent-window baseline ignores time of day, so it never gives high.
+	if in.Traffic.Factor >= cfg.HighConfidenceTrafficFactor && !in.Traffic.RecentBaseline {
 		conf = ConfidenceHigh
 	}
 	var ev []string

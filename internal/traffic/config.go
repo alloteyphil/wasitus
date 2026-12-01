@@ -56,6 +56,18 @@ type Config struct {
 	// BaselineDays is how many previous days the baseline looks at, 1 to 90.
 	BaselineDays int
 
+	// RecentWindow is the fallback for a service with too little daily
+	// history (a new service, a freshly started lab): the window is compared
+	// with the median bucket of the RecentWindow just before it. That ignores
+	// time-of-day patterns, so callers should trust it less (see
+	// Result.RecentBaseline). 0 turns the fallback off; at most 24 hours.
+	RecentWindow time.Duration
+
+	// MinRecentHistory is how much of the RecentWindow must have history
+	// (buckets found times BucketSize) for the fallback to apply. It must be
+	// positive and at most RecentWindow when the fallback is on.
+	MinRecentHistory time.Duration
+
 	// MixTolerance is the largest change in any error class's share of all
 	// errors that still counts as the same error mix, from 0 to 1. Analyze
 	// does not use it; pass it to ErrorMixStable.
@@ -70,6 +82,8 @@ func DefaultConfig() Config {
 		SpikeFactor:        3.0,
 		MinBaselineSamples: 3,
 		BaselineDays:       7,
+		RecentWindow:       2 * time.Hour,
+		MinRecentHistory:   time.Hour,
 		MixTolerance:       0.15,
 	}
 }
@@ -95,6 +109,13 @@ func (c Config) Validate() error {
 	if c.MinBaselineSamples < 1 || c.MinBaselineSamples > c.BaselineDays {
 		add("min baseline samples must be between 1 and baseline days (%d), got %d",
 			c.BaselineDays, c.MinBaselineSamples)
+	}
+	switch {
+	case c.RecentWindow < 0 || c.RecentWindow > day:
+		add("recent window must be between 0 (off) and 24h, got %s", c.RecentWindow)
+	case c.RecentWindow > 0 && (c.MinRecentHistory <= 0 || c.MinRecentHistory > c.RecentWindow):
+		add("min recent history must be positive and at most the recent window (%s), got %s",
+			c.RecentWindow, c.MinRecentHistory)
 	}
 	if math.IsNaN(c.MixTolerance) || c.MixTolerance < 0 || c.MixTolerance > 1 {
 		add("mix tolerance must be between 0 and 1, got %g", c.MixTolerance)

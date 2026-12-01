@@ -17,6 +17,8 @@ func TestDefaultConfigIsValid(t *testing.T) {
 		SpikeFactor:        3.0,
 		MinBaselineSamples: 3,
 		BaselineDays:       7,
+		RecentWindow:       2 * time.Hour,
+		MinRecentHistory:   time.Hour,
 		MixTolerance:       0.15,
 	}
 	if c != want {
@@ -36,6 +38,9 @@ func TestConfigValidate(t *testing.T) {
 		{"longest baseline", func(c *Config) { c.BaselineDays = maxBaselineDays }, nil},
 		{"tolerance bounds", func(c *Config) { c.MixTolerance = 1 }, nil},
 		{"zero tolerance", func(c *Config) { c.MixTolerance = 0 }, nil},
+		{"recent fallback off", func(c *Config) { c.RecentWindow, c.MinRecentHistory = 0, 0 }, nil},
+		{"recent window of a day", func(c *Config) { c.RecentWindow = day }, nil},
+		{"recent history equal to the window", func(c *Config) { c.MinRecentHistory = c.RecentWindow }, nil},
 
 		{"zero bucket size", func(c *Config) { c.BucketSize = 0 }, []string{"bucket size"}},
 		{"negative bucket size", func(c *Config) { c.BucketSize = -time.Minute }, []string{"bucket size"}},
@@ -55,6 +60,10 @@ func TestConfigValidate(t *testing.T) {
 		{"negative tolerance", func(c *Config) { c.MixTolerance = -0.1 }, []string{"mix tolerance"}},
 		{"tolerance above 1", func(c *Config) { c.MixTolerance = 1.5 }, []string{"mix tolerance"}},
 		{"NaN tolerance", func(c *Config) { c.MixTolerance = math.NaN() }, []string{"mix tolerance"}},
+		{"negative recent window", func(c *Config) { c.RecentWindow = -time.Hour }, []string{"recent window"}},
+		{"recent window over a day", func(c *Config) { c.RecentWindow = day + time.Hour }, []string{"recent window"}},
+		{"no recent history needed", func(c *Config) { c.MinRecentHistory = 0 }, []string{"min recent history"}},
+		{"more recent history than window", func(c *Config) { c.MinRecentHistory = 3 * time.Hour }, []string{"min recent history", "(2h0m0s)"}},
 		{
 			"every problem at once",
 			func(c *Config) { *c = Config{} },
