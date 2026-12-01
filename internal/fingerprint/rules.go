@@ -46,6 +46,7 @@ type condition struct {
 	messageContains       string
 	exceptionType         string // exact, case-sensitive
 	exceptionTypeContains string
+	exceptionTypePrefix   string
 	serverAddressContains string
 	httpStatus            int
 	outbound              *bool
@@ -58,6 +59,7 @@ func (c *condition) matches(in *input) bool {
 	case c.messageContains != "" && !strings.Contains(in.message, c.messageContains),
 		c.exceptionType != "" && in.s.ExceptionType != c.exceptionType,
 		c.exceptionTypeContains != "" && !strings.Contains(in.exceptionType, c.exceptionTypeContains),
+		c.exceptionTypePrefix != "" && !strings.HasPrefix(in.exceptionType, c.exceptionTypePrefix),
 		c.serverAddressContains != "" && !strings.Contains(in.serverAddress, c.serverAddressContains),
 		c.httpStatus != 0 && in.s.HTTPStatus != c.httpStatus,
 		c.outbound != nil && in.s.Outbound != *c.outbound,
@@ -79,7 +81,7 @@ var (
 	ruleKeys      = []string{"id", "class", "match"}
 	matchKeys     = []string{"any", "all"}
 	conditionKeys = []string{
-		"message_contains", "exception_type", "exception_type_contains", "http_status",
+		"message_contains", "exception_type", "exception_type_contains", "exception_type_prefix", "http_status",
 		"outbound", "third_party", "server_address_contains", "attr_equals",
 	}
 	idPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
@@ -128,6 +130,7 @@ type rawCondition struct {
 	MessageContains       *string           `yaml:"message_contains"`
 	ExceptionType         *string           `yaml:"exception_type"`
 	ExceptionTypeContains *string           `yaml:"exception_type_contains"`
+	ExceptionTypePrefix   *string           `yaml:"exception_type_prefix"`
 	HTTPStatus            *int              `yaml:"http_status"`
 	Outbound              *bool             `yaml:"outbound"`
 	ThirdParty            *bool             `yaml:"third_party"`
@@ -317,6 +320,9 @@ func compileCondition(rc *rawCondition) (condition, error) {
 		return c, err
 	}
 	if c.exceptionTypeContains, err = text("exception_type_contains", rc.ExceptionTypeContains, true); err != nil {
+		return c, err
+	}
+	if c.exceptionTypePrefix, err = text("exception_type_prefix", rc.ExceptionTypePrefix, true); err != nil {
 		return c, err
 	}
 	if c.serverAddressContains, err = text("server_address_contains", rc.ServerAddressContains, true); err != nil {

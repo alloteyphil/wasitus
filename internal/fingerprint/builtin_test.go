@@ -120,6 +120,11 @@ func TestBuiltinRulesClassifyTheLab(t *testing.T) {
 		{"bad deploy: storefront calls orders locally", Sample{Service: "storefront", Outbound: true, ServerAddress: "localhost:8081", HTTPStatus: 500}, ClassCode, FallbackOurs},
 		{"bad deploy: storefront answers", Sample{Service: "storefront", HTTPStatus: 502, ExceptionType: wrapErr, Message: "could not place the order: HTTP 500 InternalError: Something went wrong."}, ClassCode, FallbackOurs},
 		{"nil pointer panic", Sample{Service: "orders-service", HTTPStatus: 500, ExceptionType: "runtime.errorString", Message: "runtime error: invalid memory address or nil pointer dereference"}, ClassCode, "go-runtime-panic"},
+		{"type assertion panic (pointer type)", Sample{Service: "orders-service", HTTPStatus: 500, ExceptionType: "*runtime.TypeAssertionError", Message: "interface conversion: interface {} is nil, not string"}, ClassCode, "go-runtime-panic"},
+		// .NET System.Runtime.* types contain "runtime." but are not Go
+		// panics: the provider's words decide, not the type name.
+		{".NET runtime type with provider timeout", Sample{Service: "billing-api", Outbound: true, ServerAddress: "api.mockpay.test", ExceptionType: "System.Runtime.InteropServices.COMException", Message: "The operation timed out"}, ClassDependency, "dependency-timeout"},
+		{".NET runtime type with account word", Sample{Service: "billing-api", ExceptionType: "System.Runtime.Serialization.SerializationException", Message: "HTTP 402 AccountSuspended"}, ClassAccount, "account-suspended"},
 
 		// Generic cloud error codes (docs/ARCHITECTURE.md section 4).
 		{"AccessDenied", Sample{Service: "orders-service", Message: "operation error S3: GetObject, api error AccessDenied: Access Denied"}, ClassAccount, "account-access-denied"},
@@ -189,6 +194,9 @@ func fit(s *Sample, c condition) {
 	}
 	if c.exceptionTypeContains != "" {
 		s.ExceptionType = "x" + c.exceptionTypeContains + "x"
+	}
+	if c.exceptionTypePrefix != "" {
+		s.ExceptionType = c.exceptionTypePrefix + "x"
 	}
 	if c.serverAddressContains != "" {
 		s.ServerAddress = c.serverAddressContains

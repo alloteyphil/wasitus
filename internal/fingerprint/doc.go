@@ -34,6 +34,7 @@
 //	message_contains         the message contains the text, ignoring case
 //	exception_type           the exception type is exactly this
 //	exception_type_contains  the exception type contains the text, ignoring case
+//	exception_type_prefix    the exception type starts with the text, ignoring case
 //	http_status              the span's HTTP status code
 //	outbound                 true for a client span (we called someone), false otherwise
 //	server_address_contains  the address we called contains the text, ignoring case
@@ -128,9 +129,8 @@
 //     even when our own service sent it; our own deliberate 429 is misread.
 //     A third party's other 4xx (400, 401, 422) means it rejected what we
 //     sent, so it counts as code, not dependency.
-//   - AccessDenied from a cloud provider after our own permissions change, and
-//     .NET System.Runtime.* exception types (read as Go runtime panics), are
-//     known misreads; a user rule can override them.
+//   - AccessDenied from a cloud provider after our own permissions change is
+//     a known misread; a user rule can override it.
 //   - Words without a peer. "ServiceUnavailable", the account words and the
 //     limit words match whichever service reports them, because propagated
 //     provider errors carry no URL to check. Our own service returning
