@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- `AccessDenied` right after we changed our own permissions (an IAM policy, a
+  role, a rotated key) gave `EXTERNAL / account` with high confidence and the
+  change "not blamed". When most account errors are `AccessDenied` and a
+  recent change scores high enough, the verdict is now `OUR_SIDE / change`
+  (medium); with no such change it stays `EXTERNAL / account` but at most
+  medium, and says the denial may be ours.
+
 ## [0.1.1] - 2026-12-01
 
 ### Added

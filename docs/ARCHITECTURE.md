@@ -177,6 +177,7 @@ The verdict combines two kinds of evidence:
 |---|---|
 | ≥ 60% of errors are `code` and a change scores ≥ 0.6 | `OUR_SIDE / change` |
 | ≥ 60% of errors are `dependency` / `account` / `limit` / `expiry` | `EXTERNAL / <class>`, even if a deploy happened |
+| ≥ 60% are `account`, mostly `AccessDenied`, and a change scores ≥ 0.6 | `OUR_SIDE / change`, medium: denials usually follow our own permissions change. Without such a change: `EXTERNAL / account`, at most medium |
 | traffic far above baseline, error mix unchanged, error rate up by at most 2 points | `EXTERNAL / traffic` |
 | no class dominates, or evidence conflicts | `UNKNOWN` + the top candidates |
 | the window's error samples could not be read (query failed or timed out) | `UNKNOWN`, low confidence; partial counts are shown, not decided on |
