@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-01
+
 ### Added
 - Traffic surges are detected without days of history: when there is no daily
   baseline yet, the window is compared with the 2 hours before it (needing at
@@ -162,6 +164,7 @@ All notable changes to this project are documented here. The format follows
   scenario test suite (`testdata/scenarios/S1`–`S8`) verifying 8/8 staged
   incidents in CI.
 
-[Unreleased]: https://github.com/alloteyphil/wasitus/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/alloteyphil/wasitus/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/alloteyphil/wasitus/releases/tag/v0.1.2
 [0.1.1]: https://github.com/alloteyphil/wasitus/releases/tag/v0.1.1
 [0.1.0]: https://github.com/alloteyphil/wasitus/releases/tag/v0.1.0
