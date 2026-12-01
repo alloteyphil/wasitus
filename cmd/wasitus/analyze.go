@@ -161,7 +161,7 @@ func analyzeIncident(
 	}
 
 	fpReport := rs.Group(toFingerprintSamples(samples))
-	trafficRes := analyzeTraffic(winBuckets, baseBuckets, tcfg, win.To)
+	trafficRes, serviceTraffic := analyzeTraffic(winBuckets, baseBuckets, tcfg, runningUntil(trafficWin, src.Now))
 
 	var baselineErrors map[fingerprint.Class]int
 	if src.Errors != nil && trafficRes != nil && trafficRes.IsSpike && fpReport.Total > 0 && cfg.Lookback > 0 {
@@ -192,6 +192,7 @@ func analyzeIncident(
 		Errors:            fpReport,
 		Candidates:        candidates,
 		Traffic:           trafficRes,
+		ServiceTraffic:    serviceTraffic,
 		BaselineErrors:    baselineErrors,
 		NoErrorSource:     src.Errors == nil && !src.ErrorsFailed,
 		ProviderIncidents: providerIncidents(events, fpReport, win),
@@ -310,7 +311,7 @@ func filterBefore(in []collector.ErrorSample, cutoff time.Time) []collector.Erro
 // the end down hid up to a whole bucket: with --to now, an incident that began
 // in the current bucket was invisible to the traffic check. The running
 // bucket's expected count is scaled by analyzeTraffic (traffic.AnalyzeUntil),
-// so it does not dilute Factor.
+// so it does not dilute Factor; see runningUntil.
 func alignTrafficWindow(w event.Window, step time.Duration) event.Window {
 	from := w.From.UTC().Truncate(step)
 	to := w.To.UTC().Truncate(step)
@@ -321,6 +322,20 @@ func alignTrafficWindow(w event.Window, step time.Duration) event.Window {
 		to = from.Add(step)
 	}
 	return event.Window{From: from, To: to}
+}
+
+// runningUntil returns how far the last bucket of the aligned traffic window
+// tw has run: now, when now falls inside tw (a --to now investigation), else
+// zero. traffic.AnalyzeUntil scales only when that time falls inside the last
+// bucket it received, so a now in an earlier bucket scales nothing. A past window's last bucket is finished, so the
+// source returns all of it even when the incident window ends partway
+// through; scaling its expected count by the window's end then made flat
+// traffic look like a surge (found by a bug hunt, 1 Dec 2026).
+func runningUntil(tw event.Window, now time.Time) time.Time {
+	if now.IsZero() || !now.Before(tw.To) || !now.After(tw.From) {
+		return time.Time{}
+	}
+	return now
 }
 
 func toFingerprintSamples(in []collector.ErrorSample) []fingerprint.Sample {
@@ -360,20 +375,23 @@ const minSpikeExpectedPerBucket = 10
 
 // analyzeTraffic runs traffic.Analyze per service (so a spike on one entry
 // service is not diluted by quiet services) and returns the strongest spike,
-// or the highest-factor non-spike result when traffic was observed.
+// or the highest-factor non-spike result when traffic was observed, plus
+// every service's own result: a surge on one service must not hide errors
+// rising on another (verdict.Input.ServiceTraffic).
 func analyzeTraffic(
 	winBuckets, baseBuckets map[string][]collector.TrafficBucket,
 	cfg traffic.Config,
-	end time.Time, // the window's real end; its last bucket may still be running
-) *traffic.Result {
+	end time.Time, // how far a still-running last bucket has run (runningUntil); zero: finished
+) (*traffic.Result, map[string]traffic.Result) {
 	if len(winBuckets) == 0 {
-		return nil
+		return nil, nil
 	}
 	services := slices.Sorted(maps.Keys(winBuckets))
 
 	var bestSpike *traffic.Result
 	var bestSpikeSvc string
 	var bestAny *traffic.Result
+	perService := make(map[string]traffic.Result, len(services))
 
 	for _, svc := range services {
 		res := traffic.AnalyzeUntil(toTrafficBuckets(winBuckets[svc]), toTrafficBuckets(baseBuckets[svc]), cfg, end)
@@ -383,6 +401,7 @@ func analyzeTraffic(
 			res.IsSpike = false
 			res.Reason = fmt.Sprintf("%s (ignored: under %d expected requests per bucket)", res.Reason, minSpikeExpectedPerBucket)
 		}
+		perService[svc] = res
 		if res.IsSpike {
 			if bestSpike == nil || res.Factor > bestSpike.Factor {
 				cp := res
@@ -400,9 +419,9 @@ func analyzeTraffic(
 		if len(services) > 1 && bestSpikeSvc != "" {
 			bestSpike.Reason = bestSpikeSvc + ": " + bestSpike.Reason
 		}
-		return bestSpike
+		return bestSpike, perService
 	}
-	return bestAny
+	return bestAny, perService
 }
 
 func toTrafficBuckets(in []collector.TrafficBucket) []traffic.Bucket {

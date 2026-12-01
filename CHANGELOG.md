@@ -49,13 +49,26 @@ All notable changes to this project are documented here. The format follows
   `--to now` up to the last 5 minutes were invisible to it: an incident that
   began in the current bucket looked like normal traffic. The running bucket
   is now included, with its expected count scaled by the part that has
-  elapsed, so it neither hides errors nor dilutes a surge.
+  elapsed, so it neither hides errors nor dilutes a surge. Only a bucket
+  still running when wasitus runs is scaled: a past window ending partway
+  through a bucket was called a traffic surge at high confidence.
+- A traffic surge on one service no longer hides a rising error rate on
+  another: the surge needs a steady error rate on every service with a
+  baseline and enough traffic (10 requests per bucket), so a deploy that
+  broke another service is no longer cleared as "not blamed".
+- With no error source, a missing traffic baseline no longer counts as a 0%
+  error rate (which let a status page or an expired certificate decide on
+  any error rate of 5% or more), errors rising on any service with enough
+  traffic count (one failure on a near-idle service does not), and an
+  expired domain no longer decides the verdict (ADR-0014 allows only
+  certificates and credentials).
 - A provider incident that began before the window (plus lookback) and was
   still open, or resolved inside it, was dropped from the timeline, so the
   status-page rules never saw a long outage. Incidents are kept when they
-  overlap the window. Scheduled maintenance that has not started is skipped
-  and started maintenance runs from `scheduled_for`; a `resolved_at` before
-  the start no longer leaves an incident open for ever.
+  overlap the window, and the timeline and evidence show their date.
+  Scheduled maintenance that has not started is skipped, and started
+  maintenance without a real start time runs from `scheduled_for`; a
+  `resolved_at` before the start no longer leaves an incident open for ever.
 - Prometheus: an alert firing across a query chunk boundary (windows longer
   than about 6.9 days) was split into a false RESOLVED and FIRED pair.
 

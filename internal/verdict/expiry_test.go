@@ -18,7 +18,7 @@ func TestExpiries(t *testing.T) {
 	certInWindow := Expiry{Kind: "certificate", Subject: "mockpay:8443", Expires: t0.Add(5 * time.Minute)} // renewed since
 	expiredTLS := repeatSamples(30, fingerprint.Sample{Time: t0, Service: "wallet-service", Outbound: true, ServerAddress: "mockpay",
 		Message: "tls: failed to verify certificate: x509: certificate has expired or is not yet valid"})
-	errorsUp := &traffic.Result{WindowErrorRate: 0.40, BaselineErrorRate: 0.01, WindowBuckets: 3, BaselineBuckets: 3, Reason: "requests 1x"}
+	errorsUp := &traffic.Result{WindowErrorRate: 0.40, BaselineErrorRate: 0.01, WindowBuckets: 3, BaselineBuckets: 3, WindowRequests: 300, Reason: "requests 1x"}
 	major := ProviderIncident{Provider: "mockpay", Name: "x", Impact: "major", Start: t0}
 
 	tests := []struct {
