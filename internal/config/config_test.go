@@ -199,6 +199,7 @@ func TestLoadShippedConfigs(t *testing.T) {
 	for _, path := range []string{
 		"../../examples/wasitus.example.yaml",
 		"../../demo/wasitus.lab.yaml",
+		"../../demo/wasitus.lab-prometheus.yaml",
 	} {
 		t.Run(filepath.Base(path), func(t *testing.T) {
 			if _, err := Load(path); err != nil {

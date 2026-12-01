@@ -1,0 +1,15 @@
+# The demo lab read through Prometheus only (ADR-0012): traffic and alert
+# history, no error messages. No secrets needed: the lab's Prometheus has no
+# authentication and listens on this machine only.
+#   wasitus timeline --config demo/wasitus.lab-prometheus.yaml --from -30m
+# Expect EXTERNAL / traffic for a surge (S6) and UNKNOWN for the rest, because
+# Prometheus counts errors but does not say what they were. For the full
+# verdicts, use demo/wasitus.lab.yaml (SigNoz), or add signoz to this file.
+
+timezone: UTC
+lookback: 60m
+
+sources:
+  prometheus:
+    url: http://localhost:9090
+  changes_file: scenarios/changes.yaml

@@ -159,7 +159,8 @@ func NewMux(t *Telemetry) *Mux {
 // HandleFunc registers a traced handler for pattern, such as "POST /orders".
 func (m *Mux) HandleFunc(pattern string, h http.HandlerFunc) {
 	m.mux.Handle(pattern, otelhttp.NewHandler(recoverPanics(h, m.tel.Log), pattern,
-		otelhttp.WithTracerProvider(m.tel.Tracer), otelhttp.WithPropagators(m.tel.Propagator)))
+		otelhttp.WithTracerProvider(m.tel.Tracer), otelhttp.WithMeterProvider(m.tel.Meter),
+		otelhttp.WithPropagators(m.tel.Propagator)))
 }
 
 func (m *Mux) ServeHTTP(w http.ResponseWriter, r *http.Request) {

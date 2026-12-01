@@ -1,0 +1,32 @@
+# Prometheus versions of demo/signoz/alerts, on the services' OpenTelemetry
+# HTTP server metrics (http.server.request.duration, in seconds).
+groups:
+  - name: wasitus-lab
+    rules:
+      # Same as lab-error-rate.json: share of a service's requests that end in
+      # 5xx, over 5 minutes, above 5%.
+      - alert: LabServiceErrorRateHigh
+        expr: |
+          sum by (job) (rate(http_server_request_duration_seconds_count{deployment_environment_name="lab", http_response_status_code=~"5.."}[5m]))
+            /
+          sum by (job) (rate(http_server_request_duration_seconds_count{deployment_environment_name="lab"}[5m]))
+            > 0.05
+        for: 1m
+        labels:
+          severity: critical
+          source: wasitus-lab
+        annotations:
+          summary: "{{ $labels.job }}: more than 5% of requests fail"
+
+      # Same as storefront-checkout-p99.json: checkout p99 above 3 seconds.
+      - alert: StorefrontCheckoutSlow
+        expr: |
+          histogram_quantile(0.99,
+            sum by (le, job) (rate(http_server_request_duration_seconds_bucket{job="storefront", http_request_method="POST", http_route="/checkout"}[5m]))
+          ) > 3
+        for: 1m
+        labels:
+          severity: warning
+          source: wasitus-lab
+        annotations:
+          summary: "storefront checkout p99 above 3s"

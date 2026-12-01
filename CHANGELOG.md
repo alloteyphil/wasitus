@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Demo lab: Prometheus v3.16.0 receives the services' HTTP metrics over OTLP
+  and runs the lab's two alert rules, with `demo/wasitus.lab-prometheus.yaml`
+  to try wasitus without SigNoz; `make lab-smoke` checks it too.
 - `sources.status_pages`: providers' Atlassian Statuspage incidents appear on
   the timeline and in the verdict's evidence (marked when they match the
   failing dependency). They never overrule the errors; only with no error

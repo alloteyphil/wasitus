@@ -6,6 +6,8 @@ package lab
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -14,17 +16,22 @@ import (
 	"go.opentelemetry.io/contrib/bridges/otelslog"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp"
+	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/metric/noop"
 	"go.opentelemetry.io/otel/propagation"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
 )
 
-// Telemetry is one service's tracing and logging setup.
+// Telemetry is one service's tracing, metrics and logging setup.
 type Telemetry struct {
 	Tracer     trace.TracerProvider
+	Meter      metric.MeterProvider
 	Propagator propagation.TextMapPropagator
 	Log        *slog.Logger
 	shutdown   []func(context.Context) error
@@ -37,12 +44,21 @@ type Telemetry struct {
 // traces and logs are also exported over OTLP/HTTP; the exporters read the
 // standard OTEL_* environment variables. Without it, nothing is exported,
 // which is how `go run` and the tests use the services.
+//
+// Metrics (the HTTP server's request counts and durations) are exported only
+// when OTEL_EXPORTER_OTLP_METRICS_ENDPOINT is set: in the lab that is
+// Prometheus's OTLP receiver, so wasitus can read traffic from Prometheus
+// (ADR-0012). OTEL_METRIC_EXPORT_INTERVAL sets how often they are sent.
 func Setup(ctx context.Context, service, version string) (*Telemetry, error) {
 	res, err := resource.New(ctx,
 		resource.WithAttributes(
 			attribute.String("service.name", service),
 			attribute.String("service.version", version),
 			attribute.String("deployment.environment.name", "lab"),
+			// One id per process, so a restarted service writes new metric
+			// series (Prometheus's `instance` label) instead of continuing the
+			// old ones with a counter that went back to zero.
+			attribute.String("service.instance.id", instanceID()),
 		),
 		resource.WithFromEnv(), // OTEL_RESOURCE_ATTRIBUTES can add or override
 		resource.WithTelemetrySDK(),
@@ -51,8 +67,19 @@ func Setup(ctx context.Context, service, version string) (*Telemetry, error) {
 		return nil, fmt.Errorf("telemetry resource: %w", err)
 	}
 
-	t := &Telemetry{Propagator: propagation.TraceContext{}}
+	t := &Telemetry{Propagator: propagation.TraceContext{}, Meter: noop.NewMeterProvider()}
 	stdout := slog.NewJSONHandler(os.Stdout, nil)
+
+	if os.Getenv("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT") != "" {
+		exp, err := otlpmetrichttp.New(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("metric exporter: %w", err)
+		}
+		mp := sdkmetric.NewMeterProvider(sdkmetric.WithResource(res),
+			sdkmetric.WithReader(sdkmetric.NewPeriodicReader(exp)))
+		t.Meter = mp
+		t.shutdown = append(t.shutdown, mp.Shutdown)
+	}
 
 	if os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") == "" {
 		tp := sdktrace.NewTracerProvider(sdktrace.WithResource(res))
@@ -76,6 +103,13 @@ func Setup(ctx context.Context, service, version string) (*Telemetry, error) {
 	t.Log = slog.New(fanout{stdout, otelslog.NewHandler(service, otelslog.WithLoggerProvider(lp))})
 	t.shutdown = append(t.shutdown, tp.Shutdown, lp.Shutdown)
 	return t, nil
+}
+
+// instanceID returns a random id for this process: 16 hex characters.
+func instanceID() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b) // crypto/rand.Read never fails on supported platforms
+	return hex.EncodeToString(b)
 }
 
 // Shutdown flushes anything not yet exported. Call it before the process exits.
