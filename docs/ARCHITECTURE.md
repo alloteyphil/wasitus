@@ -185,6 +185,8 @@ The verdict combines two kinds of evidence:
 | ≥ 60% of errors are `code` and a change scores ≥ 0.6 | `OUR_SIDE / change` |
 | ≥ 60% of errors are `dependency` / `account` / `limit` / `expiry` | `EXTERNAL / <class>`, even if a deploy happened |
 | ≥ 60% are `account`, mostly `AccessDenied`, and a change scores ≥ 0.6 | `OUR_SIDE / change`, medium: denials usually follow our own permissions change. Without such a change: `EXTERNAL / account`, at most medium |
+| no error source (Prometheus only), 5xx rate up ≥ 5 points, provider declared a major incident | `EXTERNAL / dependency`, low (ADR-0013) |
+| any verdict, a provider incident overlaps the first symptom | unchanged; the incident is listed in the evidence (ADR-0013) |
 | traffic far above baseline, error mix unchanged, error rate up by at most 2 points | `EXTERNAL / traffic` |
 | no class dominates, or evidence conflicts | `UNKNOWN` + the top candidates |
 | the window's error samples could not be read (query failed or timed out) | `UNKNOWN`, low confidence; partial counts are shown, not decided on |
@@ -225,6 +227,10 @@ sources:
   prometheus:                    # optional; traffic + ALERTS (ADR-0012)
     url: http://localhost:9090
     service_label: job
+  status_pages:                  # optional; declared incidents (ADR-0013)
+    - provider: githubstatus
+      url: https://www.githubstatus.com
+      hosts: [api.github.com]
   github:
     token_env: GITHUB_TOKEN     # read-only, fine-grained token
     repos: [alloteyphil/wasitus]

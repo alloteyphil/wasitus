@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/alloteyphil/wasitus/internal/collector"
+	"github.com/alloteyphil/wasitus/internal/collector/statuspage"
 	"github.com/alloteyphil/wasitus/internal/config"
 	"github.com/alloteyphil/wasitus/internal/correlate"
 	"github.com/alloteyphil/wasitus/internal/event"
@@ -64,8 +65,9 @@ func (s analysisSources) any() bool { return s.Errors != nil || s.Traffic != nil
 // change correlation, and verdict) using telemetry from src. Non-fatal query
 // failures are returned in Failures so the timeline still renders with
 // exitPartial, and each one is passed to the verdict as a missing input so it
-// is never read as "nothing found". changesMissing reports that a change
-// source (GitHub, changes file) failed during collection.
+// is never read as "nothing found". collected says which sources already
+// failed during collection: a change source (GitHub, changes file) or a
+// status page.
 func analyzeIncident(
 	ctx context.Context,
 	src analysisSources,
@@ -73,10 +75,10 @@ func analyzeIncident(
 	userRules []byte,
 	win event.Window,
 	events []event.Event,
-	changesMissing bool,
+	collected verdict.Missing,
 ) analysisResult {
 	var out analysisResult
-	missing := verdict.Missing{Changes: changesMissing, Errors: src.ErrorsFailed}
+	missing := verdict.Missing{Changes: collected.Changes, StatusPages: collected.StatusPages, Errors: src.ErrorsFailed}
 
 	var samples []collector.ErrorSample
 	if src.Errors != nil {
@@ -155,16 +157,56 @@ func analyzeIncident(
 
 	candidates := rankChanges(events, fpReport, win, cfg.Lookback)
 	v := verdict.Decide(verdict.Input{
-		Errors:         fpReport,
-		Candidates:     candidates,
-		Traffic:        trafficRes,
-		BaselineErrors: baselineErrors,
-		NoErrorSource:  src.Errors == nil && !src.ErrorsFailed,
-		Missing:        missing,
+		Errors:            fpReport,
+		Candidates:        candidates,
+		Traffic:           trafficRes,
+		BaselineErrors:    baselineErrors,
+		NoErrorSource:     src.Errors == nil && !src.ErrorsFailed,
+		ProviderIncidents: providerIncidents(events, fpReport, win),
+		Missing:           missing,
 	}, verdict.DefaultConfig())
 
 	out.ErrorGroups = toRenderErrorGroups(fpReport.Groups)
 	out.Verdict = toRenderVerdict(v)
+	return out
+}
+
+// incidentLead is how long before the first symptom a provider incident may
+// start and still count: status pages are written by people during an
+// outage, so their times can lag or lead ours (ADR-0013).
+const incidentLead = 15 * time.Minute
+
+// providerIncidents turns status-page events into verdict evidence: those
+// marked relevant (impact above none, on a listed component) that overlap
+// the time from incidentLead before the first symptom to the window's end.
+func providerIncidents(events []event.Event, fp fingerprint.Report, win event.Window) []verdict.ProviderIncident {
+	first := win.To
+	for _, s := range symptomTargets(events, fp, win) {
+		if s.Start.Before(first) {
+			first = s.Start
+		}
+	}
+	from := first.Add(-incidentLead)
+	var out []verdict.ProviderIncident
+	for _, e := range events {
+		if e.Source != statuspage.Source || e.Attrs[statuspage.AttrRelevant] != "true" {
+			continue
+		}
+		if e.Time.After(win.To) || (e.End != nil && e.End.Before(from)) {
+			continue
+		}
+		var hosts []string
+		if h := e.Attrs[statuspage.AttrHosts]; h != "" {
+			hosts = strings.Split(h, ",")
+		}
+		out = append(out, verdict.ProviderIncident{
+			Provider: e.Attrs[statuspage.AttrProvider],
+			Name:     e.Attrs[statuspage.AttrIncident],
+			Impact:   e.Attrs[statuspage.AttrImpact],
+			Start:    e.Time,
+			Hosts:    hosts,
+		})
+	}
 	return out
 }
 

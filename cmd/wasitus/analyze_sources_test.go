@@ -10,6 +10,7 @@ import (
 	"github.com/alloteyphil/wasitus/internal/collector"
 	"github.com/alloteyphil/wasitus/internal/config"
 	"github.com/alloteyphil/wasitus/internal/event"
+	"github.com/alloteyphil/wasitus/internal/verdict"
 )
 
 // fakeSource is an error and traffic source with a name other than SigNoz, to
@@ -33,7 +34,7 @@ func (f fakeSource) TrafficBuckets(context.Context, event.Window, time.Duration)
 
 func TestAnalyzeWithoutSources(t *testing.T) {
 	win := event.Window{From: blameT0, To: blameT0.Add(15 * time.Minute)}
-	out := analyzeIncident(context.Background(), analysisSources{}, &config.Config{}, nil, win, nil, false)
+	out := analyzeIncident(context.Background(), analysisSources{}, &config.Config{}, nil, win, nil, verdict.Missing{})
 	if len(out.Failures) != 0 || len(out.Warnings) != 0 {
 		t.Errorf("failures %v, warnings %v; want none", out.Failures, out.Warnings)
 	}
@@ -49,7 +50,7 @@ func TestAnalyzeNamesItsSources(t *testing.T) {
 		trafficErr: errors.New("query timed out"),
 	}
 	win := event.Window{From: blameT0, To: blameT0.Add(15 * time.Minute)}
-	out := analyzeIncident(context.Background(), analysisSources{Errors: src, Traffic: src}, &config.Config{}, nil, win, nil, false)
+	out := analyzeIncident(context.Background(), analysisSources{Errors: src, Traffic: src}, &config.Config{}, nil, win, nil, verdict.Missing{})
 
 	warnings := strings.Join(out.Warnings, "\n")
 	for _, want := range []string{"promlike: error note", "promlike: traffic note"} {

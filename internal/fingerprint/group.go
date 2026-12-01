@@ -2,6 +2,7 @@ package fingerprint
 
 import (
 	"cmp"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -23,6 +24,10 @@ type Group struct {
 	First     time.Time `json:"first"` // UTC
 	Last      time.Time `json:"last"`  // UTC
 	Examples  []string  `json:"examples,omitempty"`
+	// Peers are the hosts the group's failed calls went to (server address
+	// of outbound samples, else the last URL in the message), lower case,
+	// sorted. Empty for errors that name no other host.
+	Peers []string `json:"peers,omitempty"`
 }
 
 // Report is what Group returns: every sample classified and grouped.
@@ -41,6 +46,7 @@ type groupBuilder struct {
 	g        Group
 	rules    map[string]int       // rule id -> samples it decided
 	messages map[string]time.Time // distinct message -> earliest time
+	peers    map[string]bool
 }
 
 // Group classifies every sample and groups them by class, service and
@@ -94,6 +100,7 @@ func (rs *RuleSet) Group(samples []Sample) Report {
 				g:        Group{Class: class, Service: s.Service, Signature: key.signature, First: t, Last: t},
 				rules:    map[string]int{},
 				messages: map[string]time.Time{},
+				peers:    map[string]bool{},
 			}
 			builders[key] = b
 		}
@@ -105,6 +112,9 @@ func (rs *RuleSet) Group(samples []Sample) Report {
 			b.g.Last = t
 		}
 		b.rules[id]++
+		if p := peerOf(s); p != "" {
+			b.peers[p] = true
+		}
 		if msg := strings.TrimSpace(s.Message); msg != "" {
 			if seen, ok := b.messages[msg]; !ok || t.Before(seen) {
 				b.messages[msg] = t
@@ -122,6 +132,9 @@ func (rs *RuleSet) Group(samples []Sample) Report {
 		g.Share = float64(g.Count) / float64(total)
 		g.RuleID = topRule(b.rules)
 		g.Examples = examples(b.messages)
+		if len(b.peers) > 0 {
+			g.Peers = slices.Sorted(maps.Keys(b.peers))
+		}
 		report.Groups = append(report.Groups, g)
 	}
 	slices.SortFunc(report.Groups, func(a, b Group) int {

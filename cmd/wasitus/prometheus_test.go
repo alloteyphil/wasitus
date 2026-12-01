@@ -208,6 +208,54 @@ func TestSigNozAndPrometheusTogether(t *testing.T) {
 	}
 }
 
+// Prometheus only, during a provider outage: errors jump, no surge, and the
+// provider declares a major incident. The status page is the only thing that
+// can decide, at low confidence (ADR-0013). A second, broken status page is
+// named as unreadable without counting as a missing change source.
+func TestPrometheusOnlyOutageWithStatusPage(t *testing.T) {
+	winFrom := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
+	prom := httptest.NewServer(&fakePrometheus{base: 600, window: 600, errBase: 1, errWindow: 300, winFrom: winFrom})
+	defer prom.Close()
+	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(mockpayOutagePage))
+	}))
+	defer page.Close()
+	broken := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer broken.Close()
+
+	cfg := promConfig(prom.URL) + fmt.Sprintf("  status_pages:\n    - {provider: mockpay, url: %q}\n    - {provider: smsco, url: %q}\n", page.URL, broken.URL)
+	code, got, errOut := runPrometheusTimeline(t, cfg)
+	if code != exitPartial || !strings.Contains(errOut, "smsco") {
+		t.Fatalf("exit %d, stderr %q; want partial naming the broken page", code, errOut)
+	}
+	v := got.Verdict
+	if v == nil || v.Label != "EXTERNAL / dependency" || v.Confidence != "low" {
+		t.Fatalf("verdict = %+v", v)
+	}
+	joined := strings.Join(v.Evidence, "\n")
+	for _, w := range []string{"error rate 50.0% vs 0.2%", "mockpay declared a major incident while errors rose",
+		`mockpay's status page reported "Payments API unavailable" (major) from 09:01 UTC`,
+		"a status page could not be read"} {
+		if !strings.Contains(joined, w) {
+			t.Errorf("evidence missing %q:\n%s", w, joined)
+		}
+	}
+	if strings.Contains(joined, "change source could not be read") {
+		t.Errorf("a status page is not a change source:\n%s", joined)
+	}
+	var external int
+	for _, e := range got.Events {
+		if e.Kind == event.KindExternal && e.Source == "statuspage" {
+			external++
+		}
+	}
+	if external != 1 {
+		t.Errorf("status page events = %d, want 1", external)
+	}
+}
+
 func TestPrometheusTokenEnvMissing(t *testing.T) {
 	code, _, errOut := runPrometheusTimeline(t, promConfig("http://127.0.0.1:1")+"    bearer_token_env: WASITUS_TEST_UNSET_PROM_TOKEN\n")
 	if code != exitError || !strings.Contains(errOut, "WASITUS_TEST_UNSET_PROM_TOKEN is not set") {

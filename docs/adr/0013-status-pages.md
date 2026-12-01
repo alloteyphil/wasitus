@@ -1,6 +1,11 @@
 # ADR-0013: Provider status pages as external evidence
 
-Date: 1 Dec 2026 · Status: proposed
+Date: 1 Dec 2026 · Status: accepted
+
+Implementation note: matching an incident to "the failing peer" uses the
+hosts each error group's failed calls went to (`fingerprint.Group.Peers`),
+then the error text, because a client span that fails with a bare status
+names its peer only in its server address.
 
 ## Context
 

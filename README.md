@@ -142,6 +142,19 @@ well, traffic comes from Prometheus and error samples from SigNoz
 environment variables (`bearer_token_env`, or `basic_auth.password_env`), and
 only the read-only `query_range` endpoint is called.
 
+### Provider status pages
+
+`sources.status_pages` reads providers' Atlassian Statuspage pages
+(`/api/v2/incidents.json`, public). Declared incidents appear on the timeline,
+and an incident that overlaps the first symptom is listed in every verdict's
+evidence, marked when it matches the failing dependency. It never overrules
+what the errors say: our own bad deploy stays blamed even if a provider has an
+incident at the same time. Only when there is no error source (Prometheus
+only) can a major incident decide, as `EXTERNAL / dependency` at low
+confidence ([ADR-0013](docs/adr/0013-status-pages.md)). Status pages never
+show a suspended account or your own rate limit, so their silence proves
+nothing.
+
 ## Example verdict output
 
 Real table output from `wasitus` on an S7-style red-herring incident: a deploy
