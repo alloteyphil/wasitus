@@ -10,6 +10,11 @@ All notable changes to this project are documented here. The format follows
 - `exception_type_prefix` rule condition: the exception type starts with the
   text, ignoring case.
 
+### Changed
+- Releases now update the Homebrew formula automatically, so
+  `brew upgrade wasitus` sees a new version as soon as it is published
+  (previously the formula was edited by hand).
+
 ### Fixed
 - .NET exception types such as `System.Runtime.InteropServices.COMException`
   were read as Go runtime panics and so always counted as our own code, even
