@@ -39,7 +39,8 @@ func TestExpiries(t *testing.T) {
 			"no error source, expired now, window reaches now: expiry at low",
 			Input{NoErrorSource: true, Traffic: errorsUp, Expiries: []Expiry{certNow}, WindowReachesNow: true, ProviderIncidents: []ProviderIncident{major}},
 			"EXTERNAL / expiry", ConfidenceLow,
-			[]string{"certificate mockpay:8443 is expired now, while errors rose", "rests on the expiry check"}, nil,
+			[]string{"certificate mockpay:8443 is expired now, while errors rose", "rests on the expiry check"},
+			[]string{"matching the expiry errors"}, // there were no errors to match
 		},
 		{
 			"no error source, past window: expired now says nothing about then",

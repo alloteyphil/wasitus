@@ -231,7 +231,9 @@ func withIncidents(r Result, in Input) Result {
 		if e.ExpiredNow {
 			line += " and was still expired when checked"
 		}
-		if r.Cause == CauseExpiry {
+		// Only when errors were classified: without an error source the
+		// verdict came from this very check.
+		if r.Cause == CauseExpiry && !in.NoErrorSource {
 			line += ", matching the expiry errors"
 		}
 		r.Evidence = append(r.Evidence, line)
