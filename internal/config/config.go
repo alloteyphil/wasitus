@@ -40,10 +40,20 @@ type Config struct {
 
 // Sources lists where wasitus reads events from. A nil source is not configured.
 type Sources struct {
-	SigNoz      *SigNoz     `yaml:"signoz"`
-	Prometheus  *Prometheus `yaml:"prometheus"`
-	GitHub      *GitHub     `yaml:"github"`
-	ChangesFile string      `yaml:"changes_file"`
+	SigNoz      *SigNoz      `yaml:"signoz"`
+	Prometheus  *Prometheus  `yaml:"prometheus"`
+	GitHub      *GitHub      `yaml:"github"`
+	ChangesFile string       `yaml:"changes_file"`
+	StatusPages []StatusPage `yaml:"status_pages"`
+}
+
+// StatusPage is a provider's Atlassian Statuspage page, read for declared
+// incidents (ADR-0013).
+type StatusPage struct {
+	Provider   string   `yaml:"provider"`   // name used in evidence
+	URL        string   `yaml:"url"`        // the page; /api/v2/incidents.json is appended
+	Hosts      []string `yaml:"hosts"`      // optional: hosts that are this provider
+	Components []string `yaml:"components"` // optional: only incidents touching these are evidence
 }
 
 // Prometheus is any server with the Prometheus HTTP API, to read traffic and
@@ -143,8 +153,32 @@ func (c *Config) validate() error {
 	}
 
 	s := c.Sources
-	if s.SigNoz == nil && s.Prometheus == nil && s.GitHub == nil && s.ChangesFile == "" {
-		add("no sources configured: set at least one of sources.signoz, sources.prometheus, sources.github or sources.changes_file")
+	if s.SigNoz == nil && s.Prometheus == nil && s.GitHub == nil && s.ChangesFile == "" && len(s.StatusPages) == 0 {
+		add("no sources configured: set at least one of sources.signoz, sources.prometheus, sources.github, sources.changes_file or sources.status_pages")
+	}
+	seenProvider := map[string]bool{}
+	for i, p := range s.StatusPages {
+		name := strings.TrimSpace(p.Provider)
+		switch {
+		case name == "":
+			add("sources.status_pages[%d].provider is required", i)
+		case seenProvider[strings.ToLower(name)]:
+			add("sources.status_pages: provider %q is listed twice", name)
+		}
+		seenProvider[strings.ToLower(name)] = true
+		switch u, err := url.Parse(p.URL); {
+		case p.URL == "":
+			add("sources.status_pages[%d].url is required", i)
+		case strings.Contains(p.URL, "@"):
+			add("sources.status_pages[%d].url must not contain user info", i)
+		case err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "":
+			add("sources.status_pages[%d].url %q must be an http or https URL", i, p.URL)
+		}
+		for _, h := range p.Hosts {
+			if t := strings.TrimSpace(h); t == "" || strings.ContainsAny(t, " \t/") {
+				add("sources.status_pages[%d].hosts: %q is not a host name", i, h)
+			}
+		}
 	}
 	if p := s.Prometheus; p != nil {
 		switch {

@@ -30,15 +30,18 @@ type scenarioFixture struct {
 	ExpectedEvidenceSubstrings []string `json:"expected_evidence_substrings"`
 	// ExpectedMinDominantShare, when > 0, requires the "N% of errors" evidence
 	// line to report a share of at least this fraction (guards cascade dilution).
-	ExpectedMinDominantShare float64                    `json:"expected_min_dominant_share"`
-	ExpectedConfidence       string                     `json:"expected_confidence"` // checked when set
-	ChangesYAML              string                     `json:"changes_yaml"`
-	GitHubDeployments        []json.RawMessage          `json:"github_deployments"`
-	SigNozAlerts             []scenarioAlert            `json:"signoz_alerts"`
-	ErrorSpans               []scenarioSpanBatch        `json:"error_spans"`
-	ErrorLogs                []scenarioSpanBatch        `json:"error_logs"`
-	LookbackErrorSpans       []scenarioSpanBatch        `json:"lookback_error_spans"`
-	Traffic                  map[string]scenarioTraffic `json:"traffic"`
+	ExpectedMinDominantShare float64 `json:"expected_min_dominant_share"`
+	ExpectedConfidence       string  `json:"expected_confidence"` // checked when set
+	// StatusPage, when set, is mockpay's Statuspage incidents.json, served
+	// and configured as sources.status_pages (ADR-0013).
+	StatusPage         string                     `json:"status_page"`
+	ChangesYAML        string                     `json:"changes_yaml"`
+	GitHubDeployments  []json.RawMessage          `json:"github_deployments"`
+	SigNozAlerts       []scenarioAlert            `json:"signoz_alerts"`
+	ErrorSpans         []scenarioSpanBatch        `json:"error_spans"`
+	ErrorLogs          []scenarioSpanBatch        `json:"error_logs"`
+	LookbackErrorSpans []scenarioSpanBatch        `json:"lookback_error_spans"`
+	Traffic            map[string]scenarioTraffic `json:"traffic"`
 }
 
 type scenarioAlert struct {
@@ -91,6 +94,49 @@ func TestScenario(t *testing.T) {
 			runScenarioCheck(t, sc)
 		})
 	}
+}
+
+// mockpayOutagePage is mockpay's status page during S2: a major incident from
+// 09:01 UTC, still open.
+const mockpayOutagePage = `{"incidents":[{"id":"inc-s2","name":"Payments API unavailable","status":"investigating",
+ "impact":"major","created_at":"2026-11-26T09:03:00Z","started_at":"2026-11-26T09:01:00Z","resolved_at":null,
+ "components":[{"name":"Payments API"}]}]}`
+
+func loadScenario(t *testing.T, id string) scenarioFixture {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", "testdata", "scenarios", id, "scenario.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sc scenarioFixture
+	if err := json.Unmarshal(data, &sc); err != nil {
+		t.Fatal(err)
+	}
+	return sc
+}
+
+// TestScenariosWithStatusPage replays scenarios with mockpay's status page
+// configured (ADR-0013): it adds evidence, never changes a verdict.
+func TestScenariosWithStatusPage(t *testing.T) {
+	// S2: the declared outage matches the failing dependency.
+	s2 := loadScenario(t, "S2")
+	s2.ID, s2.StatusPage = "S2+status", mockpayOutagePage
+	s2.ExpectedEvidenceSubstrings = append(s2.ExpectedEvidenceSubstrings,
+		`mockpay's status page reported "Payments API unavailable" (major) from 09:01 UTC, matching the failing dependency`)
+	runScenarioCheck(t, s2)
+
+	// S3: a suspended account never shows on a status page; an empty page
+	// changes nothing.
+	s3 := loadScenario(t, "S3")
+	s3.ID, s3.StatusPage = "S3+status", `{"incidents":[]}`
+	runScenarioCheck(t, s3)
+
+	// S1: our own bad deploy stays blamed even if the provider has an
+	// incident at the same time; the incident is shown for the responder.
+	s1 := loadScenario(t, "S1")
+	s1.ID, s1.StatusPage = "S1+status", mockpayOutagePage
+	s1.ExpectedEvidenceSubstrings = append(s1.ExpectedEvidenceSubstrings, `mockpay's status page reported "Payments API unavailable"`)
+	runScenarioCheck(t, s1)
 }
 
 // TestScenarioS6OnAFreshLab is S6 staged on a lab started 90 minutes earlier:
@@ -173,6 +219,14 @@ func runScenarioCheck(t *testing.T, sc scenarioFixture) {
 	dir := t.TempDir()
 	var cfgBuf strings.Builder
 	fmt.Fprintf(&cfgBuf, "timezone: UTC\nlookback: 60m\nsources:\n  signoz:\n    url: %s\n    api_key_env: %s\n", szSrv.URL, testSigNozKeyEnv)
+
+	if sc.StatusPage != "" {
+		page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(sc.StatusPage))
+		}))
+		t.Cleanup(page.Close)
+		fmt.Fprintf(&cfgBuf, "  status_pages:\n    - {provider: mockpay, url: %q, hosts: [mockpay]}\n", page.URL)
+	}
 
 	if sc.ChangesYAML != "" {
 		changesPath := filepath.Join(dir, "changes.yaml")

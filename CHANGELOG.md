@@ -10,6 +10,12 @@ All notable changes to this project are documented here. The format follows
 - Demo lab: Prometheus v3.16.0 receives the services' HTTP metrics over OTLP
   and runs the lab's two alert rules, with `demo/wasitus.lab-prometheus.yaml`
   to try wasitus without SigNoz; `make lab-smoke` checks it too.
+- `sources.status_pages`: providers' Atlassian Statuspage incidents appear on
+  the timeline and in the verdict's evidence (marked when they match the
+  failing dependency). They never overrule the errors; only with no error
+  source can a major incident give `EXTERNAL / dependency`, at low
+  confidence ([ADR-0013](docs/adr/0013-status-pages.md)).
+- Error groups record the hosts their failed calls went to (`peers` in JSON).
 - `sources.prometheus`: read traffic and alert history from any server with
   the Prometheus HTTP API (Prometheus, Thanos, Mimir, Grafana Cloud,
   VictoriaMetrics). Alerts come from the `ALERTS` series; traffic from two
