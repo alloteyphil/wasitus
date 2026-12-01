@@ -34,6 +34,22 @@ all services ──► OpenTelemetry ──► SigNoz (local)
 | S7 | Red herring | Harmless deploy at T-5 min, then `mockpay` → `suspended` at T | `EXTERNAL / account` (must **not** blame the deploy) |
 | S8 | Unclear | Small mixed errors across services, no change, no dominant class | `UNKNOWN` with top candidates |
 
+### Through Prometheus only (no error messages, ADR-0012 and ADR-0013)
+
+With `demo/wasitus.lab-prometheus.yaml` wasitus sees request counts, alerts
+and mockpay's status page, but not what the errors said:
+
+| ID | Expected verdict | Why |
+|---|---|---|
+| S2 | `EXTERNAL / dependency`, **low** | errors rose and mockpay declared a major outage |
+| S6 | `EXTERNAL / traffic`, at most medium | requests 10x with a steady error rate |
+| S1, S3, S4, S7 | `UNKNOWN` | errors rose, but no declared incident and no messages to classify; mockpay never declares a suspended account or a rate limit |
+
+mockpay's status page (`/status/api/v2/incidents.json`) opens an incident for
+`outage` (major), `slow` (minor) and `badcert` (major), and resolves it when
+the mode changes. In the SigNoz runs it only adds an evidence line; it never
+changes those verdicts.
+
 S7 and S8 are the important ones. S7 proves the tool does not just blame the most
 recent deploy. S8 proves it admits when it does not know.
 
