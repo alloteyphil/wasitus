@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -196,7 +198,29 @@ func (c *Client) queryRange(ctx context.Context, query string, start, end time.T
 		}
 		all = append(all, got...)
 	}
-	return all, warns, nil
+	return mergeSeries(all), warns, nil
+}
+
+// mergeSeries joins series with the same labels, which queryRange gets once
+// per chunk: left split, one alert firing across a chunk boundary read as two
+// runs (a false RESOLVED and FIRED at the boundary). Order is first seen.
+func mergeSeries(in []series) []series {
+	var out []series
+	index := make(map[string]int, len(in))
+	for _, s := range in {
+		var b strings.Builder
+		for _, k := range slices.Sorted(maps.Keys(s.labels)) {
+			fmt.Fprintf(&b, "%s\x00%s\x00", k, s.labels[k])
+		}
+		key := b.String()
+		if i, ok := index[key]; ok {
+			out[i].points = append(out[i].points, s.points...)
+			continue
+		}
+		index[key] = len(out)
+		out = append(out, series{labels: s.labels, points: slices.Clone(s.points)})
+	}
+	return out
 }
 
 func (c *Client) queryRangeOnce(ctx context.Context, query string, start, end time.Time, step time.Duration) ([]series, []string, error) {

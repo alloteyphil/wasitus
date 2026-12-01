@@ -96,3 +96,7 @@ wasitus does not need one.
   returned incident is newer than the window.
 - Times on status pages are written by people during an outage and can lag
   the real start by many minutes, hence the 15-minute allowance in rule 1.
+- An incident counts when it overlaps the window, however long before it
+  began. An incident a provider forgot to close stays open, so it can still
+  meet rule 3; the evidence line gives its start date so the reader can judge
+  it. Scheduled maintenance counts only once started.

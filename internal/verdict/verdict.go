@@ -224,7 +224,7 @@ func Decide(in Input, cfg Config) Result {
 func withIncidents(r Result, in Input) Result {
 	for _, inc := range in.ProviderIncidents {
 		line := fmt.Sprintf("%s's status page reported %q (%s) from %s UTC",
-			inc.Provider, inc.Name, inc.Impact, inc.Start.UTC().Format("15:04"))
+			inc.Provider, inc.Name, inc.Impact, inc.Start.UTC().Format("2006-01-02 15:04"))
 		if r.Cause == CauseDependency && dependencyNames(in.Errors, inc) {
 			line += ", matching the failing dependency"
 		}

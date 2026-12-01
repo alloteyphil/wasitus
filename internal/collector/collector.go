@@ -16,6 +16,24 @@ type Collector interface {
 	Collect(ctx context.Context, w event.Window) ([]event.Event, error)
 }
 
+// SpanCollector is a Collector whose events are spans: each runs from Time to
+// End, and a nil End means still open when read (a provider incident not yet
+// resolved). Run keeps every span that overlaps the window, so an incident
+// that began before it is not lost.
+type SpanCollector interface {
+	Collector
+	EventsAreSpans()
+}
+
+// inWindow reports whether Run keeps e: its time falls in w, or, for a
+// SpanCollector, its span overlaps w.
+func inWindow(e event.Event, w event.Window, spans bool) bool {
+	if w.Contains(e.Time) {
+		return true
+	}
+	return spans && !e.Time.After(w.To) && (e.End == nil || !e.End.Before(w.From))
+}
+
 // Failure records a problem with one collector. The run continues without it.
 type Failure struct {
 	Collector string
@@ -33,10 +51,12 @@ type Result struct {
 // Run executes the collectors concurrently over w and merges their output into
 // one timeline. A failing or panicking collector does not stop the others: its
 // error is recorded and any events it did return are kept. Invalid events are
-// dropped and reported; events outside w are dropped silently.
+// dropped and reported; events outside w are dropped silently (a
+// SpanCollector's spans that overlap w are kept).
 func Run(ctx context.Context, w event.Window, collectors []Collector) Result {
 	type output struct {
 		name   string
+		spans  bool
 		events []event.Event
 		err    error
 	}
@@ -48,6 +68,7 @@ func Run(ctx context.Context, w event.Window, collectors []Collector) Result {
 		go func() {
 			defer wg.Done()
 			outs[i].name = c.Name()
+			_, outs[i].spans = c.(SpanCollector)
 			outs[i].events, outs[i].err = collectSafely(ctx, w, c)
 		}()
 	}
@@ -69,7 +90,7 @@ func Run(ctx context.Context, w event.Window, collectors []Collector) Result {
 				}
 				continue
 			}
-			if w.Contains(e.Time) {
+			if inWindow(e, w, o.spans) {
 				res.Events = append(res.Events, e)
 			}
 		}

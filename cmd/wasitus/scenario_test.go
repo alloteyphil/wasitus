@@ -122,7 +122,7 @@ func TestScenariosWithStatusPage(t *testing.T) {
 	s2 := loadScenario(t, "S2")
 	s2.ID, s2.StatusPage = "S2+status", mockpayOutagePage
 	s2.ExpectedEvidenceSubstrings = append(s2.ExpectedEvidenceSubstrings,
-		`mockpay's status page reported "Payments API unavailable" (major) from 09:01 UTC, matching the failing dependency`)
+		`mockpay's status page reported "Payments API unavailable" (major) from 2026-11-26 09:01 UTC, matching the failing dependency`)
 	runScenarioCheck(t, s2)
 
 	// S3: a suspended account never shows on a status page; an empty page

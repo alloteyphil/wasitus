@@ -82,6 +82,11 @@ func New(pages []Page, httpClient *http.Client) (*Collector, error) {
 // Name implements collector.Collector.
 func (c *Collector) Name() string { return Source }
 
+// EventsAreSpans marks incidents as spans (collector.SpanCollector): one that
+// began before the window and is still open, or resolved inside it, overlaps
+// the window and stays on the timeline.
+func (c *Collector) EventsAreSpans() {}
+
 // Warnings returns non-fatal notes from the last Collect call.
 func (c *Collector) Warnings() []string {
 	c.mu.Lock()
@@ -138,8 +143,10 @@ type incident struct {
 	CreatedAt  *time.Time `json:"created_at"`
 	StartedAt  *time.Time `json:"started_at"`
 	ResolvedAt *time.Time `json:"resolved_at"`
-	Shortlink  string     `json:"shortlink"`
-	Components []struct {
+	// ScheduledFor is set on scheduled maintenance: when the work starts.
+	ScheduledFor *time.Time `json:"scheduled_for"`
+	Shortlink    string     `json:"shortlink"`
+	Components   []struct {
 		Name string `json:"name"`
 	} `json:"components"`
 }
@@ -216,9 +223,27 @@ func decode(body []byte, p Page, w event.Window) (events []event.Event, oldest t
 		if oldest.IsZero() || s.Before(oldest) {
 			oldest = s
 		}
+		// Scheduled maintenance: not started yet is no incident, and once
+		// started without a real started_at it runs from scheduled_for, not
+		// from when it was announced (often days before; with no resolved_at
+		// it would look open since). A real started_at wins: work begun early
+		// began then.
+		if strings.EqualFold(clean(in.Status), "scheduled") {
+			continue
+		}
+		realStart := in.StartedAt != nil && !in.StartedAt.IsZero() &&
+			(in.CreatedAt == nil || !in.StartedAt.Equal(*in.CreatedAt))
+		if !realStart && in.ScheduledFor != nil && !in.ScheduledFor.IsZero() && in.ScheduledFor.After(s) {
+			s = in.ScheduledFor.UTC()
+		}
 		var end *time.Time
-		if in.ResolvedAt != nil && !in.ResolvedAt.IsZero() && !in.ResolvedAt.Before(s) {
+		if in.ResolvedAt != nil && !in.ResolvedAt.IsZero() {
+			// A resolved_at before the start (times edited by hand) still
+			// means resolved: closed at its start, not open for ever.
 			e := in.ResolvedAt.UTC()
+			if e.Before(s) {
+				e = s
+			}
 			end = &e
 		}
 		// Overlap with the window: starts before it ends, and is unresolved

@@ -38,10 +38,7 @@ func Markdown(w io.Writer, t Timeline) error {
 	if len(t.Events) == 0 {
 		fmt.Fprintf(&b, "No events in this window.\n")
 	} else {
-		layout := "15:04"
-		if !sameDay(from.Add(-t.Lookback), to) {
-			layout = "Jan 02 15:04"
-		}
+		layout := timeLayout(t, from, to, loc)
 		fmt.Fprintf(&b, "| Time | Kind | Source | Service | Event |\n")
 		fmt.Fprintf(&b, "| --- | --- | --- | --- | --- |\n")
 		for _, e := range t.Events {

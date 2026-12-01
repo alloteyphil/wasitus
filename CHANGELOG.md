@@ -62,6 +62,15 @@ All notable changes to this project are documented here. The format follows
   traffic count (one failure on a near-idle service does not), and an
   expired domain no longer decides the verdict (ADR-0014 allows only
   certificates and credentials).
+- A provider incident that began before the window (plus lookback) and was
+  still open, or resolved inside it, was dropped from the timeline, so the
+  status-page rules never saw a long outage. Incidents are kept when they
+  overlap the window, and the timeline and evidence show their date.
+  Scheduled maintenance that has not started is skipped, and started
+  maintenance without a real start time runs from `scheduled_for`; a
+  `resolved_at` before the start no longer leaves an incident open for ever.
+- Prometheus: an alert firing across a query chunk boundary (windows longer
+  than about 6.9 days) was split into a false RESOLVED and FIRED pair.
 
 ## [0.1.2] - 2026-12-01
 
