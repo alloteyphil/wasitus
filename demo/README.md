@@ -30,6 +30,7 @@ database was created with a password the lab no longer uses.
 |---|---|
 | Checkout (the customers' way in) | `curl -X POST localhost:8000/checkout -d '{"customer_id":"cus_42","amount":2500,"currency":"GHS"}'` |
 | Switch mockpay's failure mode | `curl -X PUT localhost:8090/admin/mode -d '{"mode":"suspended"}'` |
+| mockpay's status page (Statuspage format) | `curl localhost:8090/status/api/v2/incidents.json` |
 | Change the customers' rate (S4 x3, S6 x10) | `curl -X PUT localhost:8091/admin/rate -d '{"multiplier": 10}'` |
 | SigNoz (traces, logs) | http://localhost:8080 |
 | Prometheus (HTTP metrics, ALERTS) | http://localhost:9090 |

@@ -63,10 +63,12 @@ type Server struct {
 
 	mu          sync.Mutex
 	mode        Mode
-	windowStart time.Time // ratelimit: start of the current window
-	windowCount int       // ratelimit: charges seen in the current window
-	outageCount int       // outage: charges seen, to pick which ones hang
-	charges     int       // successful charges, for IDs
+	windowStart time.Time    // ratelimit: start of the current window
+	windowCount int          // ratelimit: charges seen in the current window
+	outageCount int          // outage: charges seen, to pick which ones hang
+	charges     int          // successful charges, for IDs
+	incidents   []spIncident // status page, newest first (statuspage.go)
+	incidentSeq int
 }
 
 // NewServer returns a server in the given mode. now is the clock used for
@@ -89,6 +91,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /admin/mode", s.getMode)
 	mux.HandleFunc("PUT /admin/mode", s.setMode)
+	mux.HandleFunc("GET /status/api/v2/incidents.json", s.statusIncidents)
 	return s.logRequests(s.closeTLSInBadCert(mux))
 }
 
@@ -290,6 +293,9 @@ func (s *Server) setMode(w http.ResponseWriter, r *http.Request) {
 	previous := s.mode
 	s.mode = mode
 	s.windowStart, s.windowCount, s.outageCount = time.Time{}, 0, 0
+	if mode != previous {
+		s.declare(mode, s.now())
+	}
 	s.mu.Unlock()
 
 	s.log.Info("mode changed", "from", previous, "to", mode)
