@@ -12,6 +12,7 @@ import (
 
 	"github.com/alloteyphil/wasitus/internal/collector"
 	"github.com/alloteyphil/wasitus/internal/collector/changesfile"
+	"github.com/alloteyphil/wasitus/internal/collector/expiry"
 	"github.com/alloteyphil/wasitus/internal/collector/github"
 	"github.com/alloteyphil/wasitus/internal/collector/prometheus"
 	"github.com/alloteyphil/wasitus/internal/collector/signoz"
@@ -80,7 +81,7 @@ func runTimeline(args []string, stdout, stderr io.Writer, now time.Time) int {
 		return exitError
 	}
 
-	built, err := buildCollectors(cfg, os.LookupEnv)
+	built, err := buildCollectors(cfg, os.LookupEnv, now)
 	if err != nil {
 		fmt.Fprintf(stderr, "wasitus: %v\n", err)
 		return exitError
@@ -96,6 +97,7 @@ func runTimeline(args []string, stdout, stderr io.Writer, now time.Time) int {
 		collected := verdict.Missing{
 			Changes:     changeSourceFailed(res.Failures),
 			StatusPages: sourceFailed(res.Failures, statuspage.Source),
+			Expiry:      sourceFailed(res.Failures, expiry.Source),
 		}
 		analysis = analyzeIncident(ctx, src, cfg, userRules, win, res.Events, collected)
 	}
@@ -168,7 +170,7 @@ func signozFatal(err error) bool {
 func changeSourceFailed(failures []collector.Failure) bool {
 	for _, f := range failures {
 		switch f.Collector {
-		case signoz.Source, prometheus.Source, statuspage.Source:
+		case signoz.Source, prometheus.Source, statuspage.Source, expiry.Source:
 		default:
 			return true
 		}
@@ -204,12 +206,23 @@ type builtSources struct {
 	collectors []collector.Collector
 	signoz     *signoz.Collector     // nil when not configured
 	prometheus *prometheus.Collector // nil when not configured
+	expiry     *expiry.Collector     // nil when nothing is listed
+	now        time.Time
 }
 
 // buildCollectors creates a collector for each configured source. Secrets are
-// read with lookupEnv (normally os.LookupEnv).
-func buildCollectors(cfg *config.Config, lookupEnv func(string) (string, bool)) (builtSources, error) {
-	var b builtSources
+// read with lookupEnv (normally os.LookupEnv); now is when the run started.
+func buildCollectors(cfg *config.Config, lookupEnv func(string) (string, bool), now time.Time) (builtSources, error) {
+	b := builtSources{now: now}
+	if e := cfg.Expiry; e != nil && len(e.Certificates)+len(e.Domains)+len(e.Credentials) > 0 {
+		creds := make([]expiry.Credential, len(e.Credentials))
+		for i, cr := range e.Credentials {
+			creds[i] = expiry.Credential{Name: cr.Name, Expires: cr.ExpiresAt}
+		}
+		b.expiry = expiry.New(expiry.Options{Certificates: e.Certificates, Domains: e.Domains, Credentials: creds},
+			func() time.Time { return now })
+		b.collectors = append(b.collectors, b.expiry)
+	}
 	if p := cfg.ChangesFilePath(); p != "" {
 		b.collectors = append(b.collectors, changesfile.New(p, cfg.Location()))
 	}
@@ -259,7 +272,7 @@ func buildCollectors(cfg *config.Config, lookupEnv func(string) (string, bool)) 
 // is left out, so the analysis does not repeat doomed requests; its failure
 // is already reported.
 func (b builtSources) analysisSources(failures []collector.Failure) analysisSources {
-	var src analysisSources
+	src := analysisSources{Expiry: b.expiry, Now: b.now}
 	if b.signoz != nil {
 		if hasFatalFailure(failures, signoz.Source, signozFatal) {
 			src.ErrorsFailed = true // configured but unusable: not "no error source"

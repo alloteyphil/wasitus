@@ -33,6 +33,8 @@ type Config struct {
 	// third party's. Service names, hosts that start with a service name and
 	// private IP addresses are already treated as ours.
 	InternalHosts []string `yaml:"internal_hosts"`
+	// Expiry lists certificates, domains and credentials to check (ADR-0014).
+	Expiry *Expiry `yaml:"expiry"`
 
 	location *time.Location
 	baseDir  string // directory of the config file; relative paths resolve against it
@@ -75,6 +77,21 @@ type Prometheus struct {
 type BasicAuth struct {
 	Username    string `yaml:"username"`
 	PasswordEnv string `yaml:"password_env"`
+}
+
+// Expiry is what to check for expiry. Only listed items are checked.
+type Expiry struct {
+	Certificates []string     `yaml:"certificates"` // host or host:port (443 by default)
+	Domains      []string     `yaml:"domains"`      // looked up over RDAP (sent to rdap.org)
+	Credentials  []Credential `yaml:"credentials"`
+}
+
+// Credential is a known expiry date for a key or token. Never the secret.
+type Credential struct {
+	Name    string `yaml:"name"`
+	Expires string `yaml:"expires"` // a date (2026-12-05, midnight UTC) or an RFC 3339 time
+	// ExpiresAt is Expires parsed by validation.
+	ExpiresAt time.Time `yaml:"-"`
 }
 
 // AlertsEnabled reports whether Prometheus alerts go on the timeline.
@@ -255,12 +272,45 @@ func (c *Config) validate() error {
 			add("services: %q maps to an empty service name", repo)
 		}
 	}
+	if e := c.Expiry; e != nil {
+		for _, h := range e.Certificates {
+			if t := strings.TrimSpace(h); t == "" || strings.ContainsAny(t, " \t/@") {
+				add("expiry.certificates: %q is not a host or host:port", h)
+			}
+		}
+		for _, d := range e.Domains {
+			if t := strings.TrimSpace(d); t == "" || !strings.Contains(t, ".") || strings.ContainsAny(t, " \t/:@") {
+				add("expiry.domains: %q is not a domain name", d)
+			}
+		}
+		for i := range e.Credentials {
+			cr := &e.Credentials[i]
+			if strings.TrimSpace(cr.Name) == "" {
+				add("expiry.credentials[%d].name is required", i)
+			}
+			t, err := parseDateOrTime(cr.Expires)
+			if err != nil {
+				add("expiry.credentials[%d].expires %q must be a date such as 2026-12-05 or an RFC 3339 time", i, cr.Expires)
+			}
+			cr.ExpiresAt = t
+		}
+	}
 	for _, h := range c.InternalHosts {
 		if t := strings.TrimSpace(h); t == "" || t == "." || strings.ContainsAny(t, " \t/") {
 			add("internal_hosts: %q is not a host name or .domain", h)
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// parseDateOrTime reads 2006-01-02 (midnight UTC) or an RFC 3339 time.
+func parseDateOrTime(s string) (time.Time, error) {
+	s = strings.TrimSpace(s)
+	if t, err := time.Parse("2006-01-02", s); err == nil {
+		return t, nil
+	}
+	t, err := time.Parse(time.RFC3339, s)
+	return t.UTC(), err
 }
 
 // Location is the time zone used to read and display times.

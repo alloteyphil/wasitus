@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/alloteyphil/wasitus/internal/collector"
+	"github.com/alloteyphil/wasitus/internal/collector/expiry"
 	"github.com/alloteyphil/wasitus/internal/collector/statuspage"
 	"github.com/alloteyphil/wasitus/internal/config"
 	"github.com/alloteyphil/wasitus/internal/correlate"
@@ -56,6 +57,32 @@ type analysisSources struct {
 	// collector already failed with bad credentials). The verdict then reads
 	// the errors as missing, not as "no error source".
 	ErrorsFailed bool
+	// Expiry holds the expiry checks' findings (ADR-0014), and Now when they
+	// ran, to tell whether the window reaches now. Nil: not configured.
+	Expiry *expiry.Collector
+	Now    time.Time
+}
+
+// windowNowSlack is how far before now a window may end and still "reach
+// now" for expiry checks: a responder's --to now, a minute or two ago.
+const windowNowSlack = 10 * time.Minute
+
+// expiries turns the expiry findings into verdict evidence: those that
+// expired inside the window, or before its end and still expired when
+// checked, if the window reaches now (ADR-0014).
+func expiries(src analysisSources, win event.Window) (out []verdict.Expiry, reachesNow bool) {
+	if src.Expiry == nil {
+		return nil, false
+	}
+	reachesNow = !win.To.Before(src.Now.Add(-windowNowSlack))
+	for _, f := range src.Expiry.Findings() {
+		expiredNow := f.ExpiredAt(f.CheckedAt)
+		if !win.Contains(f.Expires) && !(expiredNow && reachesNow && f.Expires.Before(win.To)) {
+			continue
+		}
+		out = append(out, verdict.Expiry{Kind: string(f.Kind), Subject: f.Subject, Expires: f.Expires, ExpiredNow: expiredNow})
+	}
+	return out, reachesNow
 }
 
 // any reports whether there is anything to analyse.
@@ -78,7 +105,7 @@ func analyzeIncident(
 	collected verdict.Missing,
 ) analysisResult {
 	var out analysisResult
-	missing := verdict.Missing{Changes: collected.Changes, StatusPages: collected.StatusPages, Errors: src.ErrorsFailed}
+	missing := verdict.Missing{Changes: collected.Changes, StatusPages: collected.StatusPages, Expiry: collected.Expiry, Errors: src.ErrorsFailed}
 
 	var samples []collector.ErrorSample
 	if src.Errors != nil {
@@ -156,7 +183,10 @@ func analyzeIncident(
 	}
 
 	candidates := rankChanges(events, fpReport, win, cfg.Lookback)
+	expired, reachesNow := expiries(src, win)
 	v := verdict.Decide(verdict.Input{
+		Expiries:          expired,
+		WindowReachesNow:  reachesNow,
 		Errors:            fpReport,
 		Candidates:        candidates,
 		Traffic:           trafficRes,

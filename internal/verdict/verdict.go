@@ -74,6 +74,15 @@ type Input struct {
 	// decide, at low confidence.
 	ProviderIncidents []ProviderIncident
 
+	// Expiries are certificates, domains and credentials found expired in
+	// the window, or still expired now in a window that reaches now
+	// (ADR-0014). Evidence on every verdict; without an error source, one
+	// expired now can decide, at low confidence, when WindowReachesNow.
+	Expiries []Expiry
+	// WindowReachesNow means the window ends at (about) the time the checks
+	// ran, so "expired now" also describes the incident.
+	WindowReachesNow bool
+
 	// Missing records inputs whose source failed or timed out. Decide never
 	// reads a missing input as "nothing found": it returns UNKNOWN when the
 	// error samples are missing, and otherwise names each gap in Evidence and
@@ -92,6 +101,16 @@ type Missing struct {
 	// but it does not cap confidence: status pages never decide a verdict
 	// that has error samples.
 	StatusPages bool
+	// Expiry: an expiry check failed. Named in the evidence; no cap.
+	Expiry bool
+}
+
+// Expiry is one expired item (ADR-0014).
+type Expiry struct {
+	Kind       string // certificate, domain or credential
+	Subject    string
+	Expires    time.Time
+	ExpiredNow bool // still expired when checked
 }
 
 // ProviderIncident is one incident a provider declared on its status page.
@@ -206,6 +225,19 @@ func withIncidents(r Result, in Input) Result {
 	}
 	if in.Missing.StatusPages {
 		r.Evidence = append(r.Evidence, "a status page could not be read, so a provider incident may be missing")
+	}
+	for _, e := range in.Expiries {
+		line := fmt.Sprintf("%s %s expired at %s UTC", e.Kind, e.Subject, e.Expires.UTC().Format("2006-01-02 15:04"))
+		if e.ExpiredNow {
+			line += " and was still expired when checked"
+		}
+		if r.Cause == CauseExpiry {
+			line += ", matching the expiry errors"
+		}
+		r.Evidence = append(r.Evidence, line)
+	}
+	if in.Missing.Expiry {
+		r.Evidence = append(r.Evidence, "an expiry check failed, so an expired certificate, domain or credential may be missing")
 	}
 	return r
 }
@@ -515,11 +547,34 @@ func decideWithoutErrorSource(in Input, candidates []correlate.Candidate, cfg Co
 		}
 	}
 
+	errorsRose := t != nil && t.WindowBuckets > 0 &&
+		t.WindowErrorRate >= t.BaselineErrorRate+statusPageErrorRise-shareEpsilon
+
+	// Errors rose while something listed is expired right now, in a window
+	// that reaches now (ADR-0014). More specific than a status page, so it
+	// comes first; still low, because the errors were not read.
+	if errorsRose && in.WindowReachesNow {
+		for _, e := range in.Expiries {
+			if e.ExpiredNow {
+				return Result{
+					Side:       SideExternal,
+					Cause:      CauseExpiry,
+					Confidence: ConfidenceLow,
+					Evidence: []string{
+						fmt.Sprintf("error rate %.1f%% vs %.1f%% at baseline", t.WindowErrorRate*100, t.BaselineErrorRate*100),
+						fmt.Sprintf("%s %s is expired now, while errors rose; with no error source configured, this rests on the expiry check, not on what the errors said",
+							e.Kind, e.Subject),
+					},
+					Candidates: topN(candidates, maxCandidates),
+				}
+			}
+		}
+	}
+
 	// Errors rose sharply while a provider declared a major incident: the one
 	// case a status page decides (ADR-0013), at low confidence, because the
 	// errors themselves cannot be classified. withIncidents names the incident.
-	if inc, ok := majorIncident(in); ok && t != nil && t.WindowBuckets > 0 &&
-		t.WindowErrorRate >= t.BaselineErrorRate+statusPageErrorRise-shareEpsilon {
+	if inc, ok := majorIncident(in); ok && errorsRose {
 		return Result{
 			Side:       SideExternal,
 			Cause:      CauseDependency,

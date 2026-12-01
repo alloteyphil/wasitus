@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `expiry` checks for listed certificates (TLS handshake, not verified),
+  domains (RDAP via rdap.org) and credential end dates. Findings in the
+  window, or still expired now, are listed in the evidence; with no error
+  source, errors up and something expired now in a window that reaches now,
+  the verdict is `EXTERNAL / expiry` at low confidence
+  ([ADR-0014](docs/adr/0014-expiry-checks.md)). The demo lab checks mockpay's
+  HTTPS certificate (port 8443, now published on localhost).
 - Demo lab: Prometheus v3.16.0 receives the services' HTTP metrics over OTLP
   and runs the lab's two alert rules, with `demo/wasitus.lab-prometheus.yaml`
   to try wasitus without SigNoz; `make lab-smoke` checks it too.

@@ -22,3 +22,9 @@ sources:
       url: http://localhost:8090/status
       hosts: [mockpay]
       components: [Payments API]
+
+# mockpay's HTTPS certificate (ADR-0014): valid normally, expired 30 days ago
+# in badcert mode (S5). The check describes now, so it counts as evidence
+# only when --to reaches now.
+expiry:
+  certificates: ["localhost:8443"]
