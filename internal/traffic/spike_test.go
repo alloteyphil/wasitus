@@ -61,6 +61,10 @@ func series(start time.Time, n int, size time.Duration, c counts) []Bucket {
 }
 
 // pastDays returns days whole days of 5-minute buckets that end at end.
+// noRecent turns off the recent-window fallback, for cases about the daily
+// baseline alone.
+func noRecent(c *Config) { c.RecentWindow = 0 }
+
 func pastDays(end time.Time, days int, c counts) []Bucket {
 	return series(end.Add(-time.Duration(days)*day), days*int(day/bucket), bucket, c)
 }
@@ -115,6 +119,7 @@ func TestAnalyze(t *testing.T) {
 		window, history []Bucket
 		cfg             func(*Config) // changes to DefaultConfig; nil for none
 		spike           bool
+		recent          bool // RecentBaseline
 		factor          float64
 		windowRequests  int
 		expected        int
@@ -183,10 +188,46 @@ func TestAnalyze(t *testing.T) {
 			reason: "requests 10x the 7-day median for this time of day (12000 vs 1200 expected)",
 		},
 		{
+			// These daily-baseline cases turn the recent fallback off; the
+			// fallback has its own cases below.
 			name: "two days of history is too little", window: hour(flat(1000, 20)),
 			history:        pastDays(at10, 2, flat(100, 2)),
+			cfg:            noRecent,
 			windowRequests: 12000, windowBuckets: 12, peak: at10,
 			reason: "too little history: no window bucket has data at this time of day on at least 3 of the previous 7 days",
+		},
+		{
+			name: "recent fallback: two days of history, steady before the window", window: hour(flat(1000, 20)),
+			history: pastDays(at10, 2, flat(100, 2)),
+			spike:   true, recent: true, factor: 10, windowRequests: 12000, expected: 1200,
+			windowBuckets: 12, baselineBuckets: 12, peak: at10,
+			reason: "requests 10x the median of the 2h before the window (not enough daily history) (12000 vs 1200 expected)",
+		},
+		{
+			name: "recent fallback: a fresh lab with only the last hour", window: hour(flat(1000, 20)),
+			history: series(at10.Add(-time.Hour), 12, bucket, flat(100, 2)),
+			spike:   true, recent: true, factor: 10, windowRequests: 12000, expected: 1200,
+			windowBuckets: 12, baselineBuckets: 12, peak: at10,
+			reason: "requests 10x the median of the 2h before the window (not enough daily history) (12000 vs 1200 expected)",
+		},
+		{
+			name: "recent fallback: no surge is no spike", window: hour(flat(110, 2)),
+			history: series(at10.Add(-time.Hour), 12, bucket, flat(100, 2)),
+			recent:  true, factor: 1.1, windowRequests: 1320, expected: 1200,
+			windowBuckets: 12, baselineBuckets: 12, peak: at10,
+			reason: "requests 1.1x the median of the 2h before the window (not enough daily history) (1320 vs 1200 expected), below the 3x spike factor",
+		},
+		{
+			name: "recent fallback: 25 minutes is not enough", window: hour(flat(1000, 20)),
+			history:        series(at10.Add(-25*time.Minute), 5, bucket, flat(100, 2)),
+			windowRequests: 12000, windowBuckets: 12, peak: at10,
+			reason: "too little history: no window bucket has data at this time of day on at least 3 of the previous 7 days; the 2h before the window has only 25m of history (1h needed)",
+		},
+		{
+			name: "recent fallback: only old history", window: hour(flat(1000, 20)),
+			history:        series(at10.Add(-day), 12, bucket, flat(100, 2)),
+			windowRequests: 12000, windowBuckets: 12, peak: at10,
+			reason: "too little history: no window bucket has data at this time of day on at least 3 of the previous 7 days; the 2h before the window has no history either",
 		},
 		{
 			name: "one day of history is enough when the config says so", window: hour(flat(1000, 20)),
@@ -221,7 +262,7 @@ func TestAnalyze(t *testing.T) {
 			name:    "two days of history with one-hour buckets is too little",
 			window:  series(at10, 1, time.Hour, flat(12000, 240)),
 			history: series(at10.Add(-2*day), 48, time.Hour, flat(1200, 24)),
-			cfg:     func(c *Config) { c.BucketSize = time.Hour },
+			cfg:     func(c *Config) { c.BucketSize = time.Hour; noRecent(c) },
 
 			windowRequests: 12000, windowBuckets: 1, peak: at10,
 			reason: "too little history: no window bucket has data at this time of day on at least 3 of the previous 7 days",
@@ -243,6 +284,7 @@ func TestAnalyze(t *testing.T) {
 			window: hour(flat(1000, 20)),
 			history: without(week, and(onDates(8, 9, 10, 11, 12),
 				between(10*60+30, 11*60))),
+			cfg:            noRecent,
 			windowRequests: 12000, windowBuckets: 12, baselineBuckets: 8, peak: at10,
 			reason: "too little history: only 8 of 12 window buckets have data at this time of day on at least 3 of the previous 7 days",
 		},
@@ -383,7 +425,7 @@ func TestAnalyze(t *testing.T) {
 			window:         []Bucket{{Start: time.Date(2199, 12, 31, 23, 59, 0, 0, time.UTC), Requests: 5}},
 			history:        week,
 			windowRequests: 5, windowBuckets: 1, peak: time.Date(2199, 12, 31, 23, 55, 0, 0, time.UTC),
-			reason: "too little history: no window bucket has data at this time of day on at least 3 of the previous 7 days",
+			reason: "too little history: no window bucket has data at this time of day on at least 3 of the previous 7 days; the 2h before the window has no history either",
 		},
 	}
 	for _, tt := range tests {
@@ -399,6 +441,9 @@ func TestAnalyze(t *testing.T) {
 			}
 			if got.IsSpike != tt.spike {
 				t.Errorf("IsSpike = %v, want %v", got.IsSpike, tt.spike)
+			}
+			if got.RecentBaseline != tt.recent {
+				t.Errorf("RecentBaseline = %v, want %v", got.RecentBaseline, tt.recent)
 			}
 			if math.Abs(got.Factor-tt.factor) > 1e-9 {
 				t.Errorf("Factor = %v, want %v", got.Factor, tt.factor)

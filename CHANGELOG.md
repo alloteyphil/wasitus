@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Traffic surges are detected without days of history: when there is no daily
+  baseline yet, the window is compared with the 2 hours before it (needing at
+  least 1 hour of data), at medium confidence at most. S6 now works on a lab
+  started an hour earlier instead of after 3 days
+  ([ADR-0011](docs/adr/0011-recent-traffic-baseline.md)).
+
 ## [0.1.1] - 2026-12-01
 
 ### Added

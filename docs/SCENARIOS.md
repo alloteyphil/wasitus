@@ -37,10 +37,15 @@ all services ──► OpenTelemetry ──► SigNoz (local)
 S7 and S8 are the important ones. S7 proves the tool does not just blame the most
 recent deploy. S8 proves it admits when it does not know.
 
-S6 needs history: the traffic baseline wants data at the same time of day on at
-least 3 of the previous 7 days. On a freshly started lab, S6 correctly gives
-`UNKNOWN` ("too little history"); only a lab that has run for 3+ days, or the
-offline synthetic fixture, reaches `EXTERNAL / traffic`.
+S6 needs history. The traffic baseline prefers data at the same time of day on
+at least 3 of the previous 7 days. Without that, it falls back to the 2 hours
+just before the incident, if at least 1 hour of that has data
+([ADR-0011](adr/0011-recent-traffic-baseline.md)). So on a fresh lab, let the
+traffic generator run for an hour before `make scenario ID=S6`: the verdict is
+`EXTERNAL / traffic` at **medium** confidence, with evidence saying the
+baseline was the previous 2 hours. Staged sooner, it is `UNKNOWN` ("too little
+history"). A lab that has run for 3+ days, or the offline fixture, uses the
+daily baseline and can reach high confidence.
 
 ## Running and staging scenarios
 

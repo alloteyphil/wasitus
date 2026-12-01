@@ -31,6 +31,7 @@ type scenarioFixture struct {
 	// ExpectedMinDominantShare, when > 0, requires the "N% of errors" evidence
 	// line to report a share of at least this fraction (guards cascade dilution).
 	ExpectedMinDominantShare float64                    `json:"expected_min_dominant_share"`
+	ExpectedConfidence       string                     `json:"expected_confidence"` // checked when set
 	ChangesYAML              string                     `json:"changes_yaml"`
 	GitHubDeployments        []json.RawMessage          `json:"github_deployments"`
 	SigNozAlerts             []scenarioAlert            `json:"signoz_alerts"`
@@ -66,6 +67,9 @@ type scenarioTraffic struct {
 	BaselineErr int `json:"baseline_err"`
 	WindowReq   int `json:"window_req"`
 	WindowErr   int `json:"window_err"`
+	// FreshMinutes, when > 0, plays a freshly started lab: history exists only
+	// in the FreshMinutes before the window, with no earlier days.
+	FreshMinutes int `json:"fresh_minutes"`
 }
 
 // TestScenario replays every staged incident scenario from docs/SCENARIOS.md
@@ -87,6 +91,28 @@ func TestScenario(t *testing.T) {
 			runScenarioCheck(t, sc)
 		})
 	}
+}
+
+// TestScenarioS6OnAFreshLab is S6 staged on a lab started 90 minutes earlier:
+// no daily history, so the surge is judged against the hours just before it
+// (ADR-0011), at medium confidence. It used to give UNKNOWN.
+func TestScenarioS6OnAFreshLab(t *testing.T) {
+	runScenarioCheck(t, scenarioFixture{
+		ID:                 "S6-fresh",
+		Name:               "Traffic surge on a freshly started lab",
+		WindowFrom:         "2026-11-26T09:00:00Z",
+		WindowTo:           "2026-11-26T09:15:00Z",
+		ExpectedSide:       "EXTERNAL",
+		ExpectedCause:      "traffic",
+		ExpectedLabel:      "EXTERNAL / traffic",
+		ExpectedConfidence: "medium",
+		ExpectedEvidenceSubstrings: []string{
+			"10x the median of the 2h before the window (not enough daily history)",
+		},
+		Traffic: map[string]scenarioTraffic{
+			"storefront": {BaselineReq: 600, WindowReq: 6000, FreshMinutes: 90},
+		},
+	})
 }
 
 func TestScenarioS6WithSteadyBackgroundErrors(t *testing.T) {
@@ -201,6 +227,9 @@ func runScenarioCheck(t *testing.T, sc scenarioFixture) {
 	}
 	if report.Verdict.Label != sc.ExpectedLabel {
 		t.Errorf("%s (%s): Label = %q, want %q", sc.ID, sc.Name, report.Verdict.Label, sc.ExpectedLabel)
+	}
+	if sc.ExpectedConfidence != "" && report.Verdict.Confidence != sc.ExpectedConfidence {
+		t.Errorf("%s (%s): Confidence = %q, want %q", sc.ID, sc.Name, report.Verdict.Confidence, sc.ExpectedConfidence)
 	}
 	evidenceJoined := strings.Join(report.Verdict.Evidence, "\n")
 	for _, want := range sc.ExpectedEvidenceSubstrings {
@@ -523,7 +552,11 @@ func writeTrafficResponse(
 			// Only emit baseline buckets around the incident time-of-day (plus/minus
 			// 15 minutes) to keep test payloads compact while covering every day's
 			// same-time-of-day slot required by traffic.Analyze.
-			if !inWindow {
+			if !inWindow && st.FreshMinutes > 0 {
+				if cur.Before(winFrom.Add(-time.Duration(st.FreshMinutes) * time.Minute)) {
+					continue
+				}
+			} else if !inWindow {
 				tod := cur.Hour()*60 + cur.Minute()
 				fromTod := winFrom.Hour()*60 + winFrom.Minute()
 				toTod := winTo.Hour()*60 + winTo.Minute()
