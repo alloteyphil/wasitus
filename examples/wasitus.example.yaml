@@ -36,6 +36,16 @@ sources:
   #   # errors: sum by (job) (increase(http_requests_total{code=~"5.."}[$bucket]))
   #   alerts: true                        # put ALERTS on the timeline
 
+  # Providers' Atlassian Statuspage pages (docs/adr/0013-status-pages.md).
+  # Declared incidents go on the timeline and into the verdict's evidence;
+  # they never overrule what the errors say. hosts links a provider to the
+  # calls that fail; components limits which incidents count as evidence.
+  # status_pages:
+  #   - provider: githubstatus
+  #     url: https://www.githubstatus.com
+  #     hosts: [api.github.com]
+  #     components: [API Requests, Webhooks]
+
   # GitHub: merged pull requests, deployments and releases in the window
   # become change events. Commented out so this example runs offline (the
   # tests run it); uncomment it to read real repositories. The token must be a

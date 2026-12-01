@@ -6,6 +6,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/alloteyphil/wasitus/internal/correlate"
 	"github.com/alloteyphil/wasitus/internal/fingerprint"
@@ -67,6 +68,12 @@ type Input struct {
 	// otherwise returns UNKNOWN saying why (ADR-0012).
 	NoErrorSource bool
 
+	// ProviderIncidents are incidents providers declared on their status
+	// pages that overlap the first symptom (ADR-0013). They are evidence,
+	// listed on every verdict; only without an error source can a major one
+	// decide, at low confidence.
+	ProviderIncidents []ProviderIncident
+
 	// Missing records inputs whose source failed or timed out. Decide never
 	// reads a missing input as "nothing found": it returns UNKNOWN when the
 	// error samples are missing, and otherwise names each gap in Evidence and
@@ -81,6 +88,19 @@ type Missing struct {
 	Traffic        bool // window or baseline traffic was not fully read
 	BaselineErrors bool // the error mix before the window was not fully read
 	Changes        bool // at least one change source (GitHub, changes file) failed
+	// StatusPages: a status page could not be read. Named in the evidence,
+	// but it does not cap confidence: status pages never decide a verdict
+	// that has error samples.
+	StatusPages bool
+}
+
+// ProviderIncident is one incident a provider declared on its status page.
+type ProviderIncident struct {
+	Provider string
+	Name     string
+	Impact   string // minor, major or critical
+	Start    time.Time
+	Hosts    []string // lower case; hosts that are this provider
 }
 
 // Any reports whether any input is missing.
@@ -135,6 +155,11 @@ func (r Result) Label() string {
 const (
 	shareEpsilon  = 1e-9
 	maxCandidates = 3
+
+	// statusPageErrorRise is how much the 5xx rate must rise over baseline
+	// (absolute) before a provider's major incident can decide a verdict
+	// without an error source (ADR-0013).
+	statusPageErrorRise = 0.05
 )
 
 // Decide evaluates in against cfg and returns a deterministic verdict. It
@@ -152,15 +177,72 @@ func Decide(in Input, cfg Config) Result {
 	candidates := sortedCandidates(in.Candidates)
 	classes := rankClasses(in.Errors)
 
-	if in.NoErrorSource {
-		return withMissing(decideWithoutErrorSource(in, candidates, cfg), in.Missing)
+	var r Result
+	switch {
+	case in.NoErrorSource:
+		r = withMissing(decideWithoutErrorSource(in, candidates, cfg), in.Missing)
+	case in.Missing.Errors:
+		// Without the window's errors, neither the class shares nor "no new
+		// error classes" can be trusted, so no rule below may decide.
+		r = decideMissingErrors(in, candidates, classes)
+	default:
+		r = withMissing(decide(in, candidates, classes, cfg), in.Missing)
 	}
-	// Without the window's errors, neither the class shares nor "no new error
-	// classes" can be trusted, so no rule below may decide.
-	if in.Missing.Errors {
-		return decideMissingErrors(in, candidates, classes)
+	return withIncidents(r, in)
+}
+
+// withIncidents lists each provider incident in r's Evidence (ADR-0013): it
+// never changes a verdict here. When the verdict is EXTERNAL / dependency and
+// the failing dependency's errors name the provider or one of its hosts, the
+// line says the incident matches it.
+func withIncidents(r Result, in Input) Result {
+	for _, inc := range in.ProviderIncidents {
+		line := fmt.Sprintf("%s's status page reported %q (%s) from %s UTC",
+			inc.Provider, inc.Name, inc.Impact, inc.Start.UTC().Format("15:04"))
+		if r.Cause == CauseDependency && dependencyNames(in.Errors, inc) {
+			line += ", matching the failing dependency"
+		}
+		r.Evidence = append(r.Evidence, line)
 	}
-	return withMissing(decide(in, candidates, classes, cfg), in.Missing)
+	if in.Missing.StatusPages {
+		r.Evidence = append(r.Evidence, "a status page could not be read, so a provider incident may be missing")
+	}
+	return r
+}
+
+// dependencyNames reports whether a dependency-class error group's calls went
+// to the incident's provider (a peer host equal to one of its hosts, or whose
+// first label is the provider name), or its text names the provider or a host.
+func dependencyNames(rep fingerprint.Report, inc ProviderIncident) bool {
+	provider := strings.ToLower(inc.Provider)
+	names := append([]string{provider}, inc.Hosts...)
+	for _, g := range rep.Groups {
+		if g.Class != fingerprint.ClassDependency {
+			continue
+		}
+		for _, p := range g.Peers {
+			if slices.Contains(inc.Hosts, p) || strings.Split(p, ".")[0] == provider {
+				return true
+			}
+		}
+		text := strings.ToLower(g.Signature + " " + strings.Join(g.Examples, " "))
+		for _, n := range names {
+			if n != "" && strings.Contains(text, n) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// majorIncident returns the first major or critical provider incident.
+func majorIncident(in Input) (ProviderIncident, bool) {
+	for _, inc := range in.ProviderIncidents {
+		if inc.Impact == "major" || inc.Impact == "critical" {
+			return inc, true
+		}
+	}
+	return ProviderIncident{}, false
 }
 
 // withMissing names each missing input in r's Evidence and caps confidence at
@@ -429,6 +511,24 @@ func decideWithoutErrorSource(in Input, candidates []correlate.Candidate, cfg Co
 			Cause:      CauseTraffic,
 			Confidence: ConfidenceMedium,
 			Evidence:   ev,
+			Candidates: topN(candidates, maxCandidates),
+		}
+	}
+
+	// Errors rose sharply while a provider declared a major incident: the one
+	// case a status page decides (ADR-0013), at low confidence, because the
+	// errors themselves cannot be classified. withIncidents names the incident.
+	if inc, ok := majorIncident(in); ok && t != nil && t.WindowBuckets > 0 &&
+		t.WindowErrorRate >= t.BaselineErrorRate+statusPageErrorRise-shareEpsilon {
+		return Result{
+			Side:       SideExternal,
+			Cause:      CauseDependency,
+			Confidence: ConfidenceLow,
+			Evidence: []string{
+				fmt.Sprintf("error rate %.1f%% vs %.1f%% at baseline", t.WindowErrorRate*100, t.BaselineErrorRate*100),
+				fmt.Sprintf("%s declared a %s incident while errors rose; with no error source configured, this rests on the provider's own report, not on what the errors said",
+					inc.Provider, inc.Impact),
+			},
 			Candidates: topN(candidates, maxCandidates),
 		}
 	}

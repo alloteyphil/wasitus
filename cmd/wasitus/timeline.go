@@ -15,10 +15,12 @@ import (
 	"github.com/alloteyphil/wasitus/internal/collector/github"
 	"github.com/alloteyphil/wasitus/internal/collector/prometheus"
 	"github.com/alloteyphil/wasitus/internal/collector/signoz"
+	"github.com/alloteyphil/wasitus/internal/collector/statuspage"
 	"github.com/alloteyphil/wasitus/internal/config"
 	"github.com/alloteyphil/wasitus/internal/event"
 	"github.com/alloteyphil/wasitus/internal/redact"
 	"github.com/alloteyphil/wasitus/internal/render"
+	"github.com/alloteyphil/wasitus/internal/verdict"
 )
 
 func runTimeline(args []string, stdout, stderr io.Writer, now time.Time) int {
@@ -91,7 +93,11 @@ func runTimeline(args []string, stdout, stderr io.Writer, now time.Time) int {
 
 	var analysis analysisResult
 	if src := built.analysisSources(res.Failures); src.any() && ctx.Err() == nil {
-		analysis = analyzeIncident(ctx, src, cfg, userRules, win, res.Events, changeSourceFailed(res.Failures))
+		collected := verdict.Missing{
+			Changes:     changeSourceFailed(res.Failures),
+			StatusPages: sourceFailed(res.Failures, statuspage.Source),
+		}
+		analysis = analyzeIncident(ctx, src, cfg, userRules, win, res.Events, collected)
 	}
 
 	var warnings []string
@@ -157,10 +163,23 @@ func signozFatal(err error) bool {
 
 // changeSourceFailed reports whether a source of change events (GitHub, the
 // changes file) failed, so the verdict does not claim "no changes" when it
-// could not read them. Observability backends are not change sources.
+// could not read them. Observability backends and status pages are not
+// change sources.
 func changeSourceFailed(failures []collector.Failure) bool {
 	for _, f := range failures {
-		if f.Collector != signoz.Source && f.Collector != prometheus.Source {
+		switch f.Collector {
+		case signoz.Source, prometheus.Source, statuspage.Source:
+		default:
+			return true
+		}
+	}
+	return false
+}
+
+// sourceFailed reports whether the named collector failed.
+func sourceFailed(failures []collector.Failure, name string) bool {
+	for _, f := range failures {
+		if f.Collector == name {
 			return true
 		}
 	}
@@ -214,6 +233,17 @@ func buildCollectors(cfg *config.Config, lookupEnv func(string) (string, bool)) 
 		c, err := newGitHubCollector(gh, cfg.ServiceFor, lookupEnv)
 		if err != nil {
 			return builtSources{}, err
+		}
+		b.collectors = append(b.collectors, c)
+	}
+	if len(cfg.Sources.StatusPages) > 0 {
+		pages := make([]statuspage.Page, len(cfg.Sources.StatusPages))
+		for i, p := range cfg.Sources.StatusPages {
+			pages[i] = statuspage.Page{Provider: p.Provider, URL: p.URL, Hosts: p.Hosts, Components: p.Components}
+		}
+		c, err := statuspage.New(pages, &http.Client{Timeout: httpRequestTimeout})
+		if err != nil {
+			return builtSources{}, fmt.Errorf("sources.status_pages: %w", err)
 		}
 		b.collectors = append(b.collectors, c)
 	}

@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -290,6 +291,29 @@ func TestGroupCorroboration(t *testing.T) {
 	r := rs.Group([]Sample{ownLimiter, ownLimiter, ownOverload})
 	if r.Shares[ClassCode] != 1 || r.Shares[ClassLimit] != 0 || r.Shares[ClassDependency] != 0 {
 		t.Errorf("Shares = %v, want all code", r.Shares)
+	}
+}
+
+func TestGroupPeers(t *testing.T) {
+	r := loadBuiltins(t).Group([]Sample{
+		{Time: t0, Service: "wallet-service", Outbound: true, ServerAddress: "MockPay:8090", HTTPStatus: 503},
+		{Time: t0, Service: "wallet-service", Outbound: true, ServerAddress: "mockpay", HTTPStatus: 503},
+		{Time: t0, Service: "orders-service", Message: `Post "https://api.smsco.example/v1/send": context deadline exceeded`},
+		{Time: t0, Service: "orders-service", HTTPStatus: 500, ExceptionType: "runtime.boundsError"},
+	})
+	peers := map[string]string{}
+	for _, g := range r.Groups {
+		peers[g.Service+" "+string(g.Class)] = strings.Join(g.Peers, ",")
+	}
+	want := map[string]string{
+		"wallet-service dependency": "mockpay", // one host, case and port ignored
+		"orders-service dependency": "api.smsco.example",
+		"orders-service code":       "",
+	}
+	for k, w := range want {
+		if peers[k] != w {
+			t.Errorf("%s peers = %q, want %q (all: %v)", k, peers[k], w, peers)
+		}
 	}
 }
 
