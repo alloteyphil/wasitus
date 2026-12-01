@@ -466,6 +466,41 @@ func TestAnalyze(t *testing.T) {
 	}
 }
 
+// AnalyzeUntil scales the expected count of a last bucket that is still
+// running, so a window that ends at "now" is neither diluted nor inflated.
+func TestAnalyzeUntilRunningBucket(t *testing.T) {
+	week := pastDays(at10, 7, flat(100, 2))
+	end := at10.Add(2*bucket + 3*time.Minute) // 3 of the third bucket's 5 minutes
+	// Two full buckets, then 60% of a bucket.
+	normal := []Bucket{{Start: at10, Requests: 100}, {Start: at10.Add(bucket), Requests: 100}, {Start: at10.Add(2 * bucket), Requests: 60}}
+	surge := []Bucket{{Start: at10, Requests: 1000}, {Start: at10.Add(bucket), Requests: 1000}, {Start: at10.Add(2 * bucket), Requests: 600}}
+
+	tests := []struct {
+		name    string
+		window  []Bucket
+		history []Bucket
+		end     time.Time
+		factor  float64
+		spike   bool
+		recent  bool
+	}{
+		{"normal traffic, running bucket: 1x, not diluted", normal, week, end, 1, false, false},
+		{"surge, running bucket: 10x", surge, week, end, 10, true, false},
+		// Without the end the partial bucket is compared with a whole one.
+		{"normal traffic, end unknown: diluted", normal, week, time.Time{}, 260.0 / 300, false, false},
+		{"end on the bucket boundary scales nothing", normal[:2], week, at10.Add(2 * bucket), 1, false, false},
+		{"recent fallback scales the same way", surge, series(at10.Add(-time.Hour), 12, bucket, flat(100, 2)), end, 10, true, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := AnalyzeUntil(tt.window, tt.history, DefaultConfig(), tt.end)
+			if math.Abs(got.Factor-tt.factor) > 1e-9 || got.IsSpike != tt.spike || got.RecentBaseline != tt.recent {
+				t.Errorf("factor %v spike %v recent %v; want %v %v %v (%s)", got.Factor, got.IsSpike, got.RecentBaseline, tt.factor, tt.spike, tt.recent, got.Reason)
+			}
+		})
+	}
+}
+
 func TestAnalyzeErrorRates(t *testing.T) {
 	tests := []struct {
 		name               string

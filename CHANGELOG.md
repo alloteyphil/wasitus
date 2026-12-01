@@ -37,6 +37,13 @@ All notable changes to this project are documented here. The format follows
 - When SigNoz rejects the API key, the verdict is now `UNKNOWN` (error samples
   could not be read) instead of being left out.
 
+### Fixed
+- The traffic check rounded the window's end down to 5 minutes, so with
+  `--to now` up to the last 5 minutes were invisible to it: an incident that
+  began in the current bucket looked like normal traffic. The running bucket
+  is now included, with its expected count scaled by the part that has
+  elapsed, so it neither hides errors nor dilutes a surge.
+
 ## [0.1.2] - 2026-12-01
 
 ### Added

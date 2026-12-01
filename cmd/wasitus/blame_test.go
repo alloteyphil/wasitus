@@ -135,7 +135,7 @@ func TestIdleServiceSpikeIsIgnored(t *testing.T) {
 			}
 		}
 	}
-	tr := analyzeTraffic(win, base, traffic.DefaultConfig())
+	tr := analyzeTraffic(win, base, traffic.DefaultConfig(), time.Time{})
 	if tr == nil || tr.IsSpike {
 		t.Fatalf("analyzeTraffic = %+v, want a non-spike result", tr)
 	}
