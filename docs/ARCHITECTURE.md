@@ -120,8 +120,8 @@ the evidence.
 |---|---|
 | `code` | exceptions raised in our services, 500s on inbound (server) spans |
 | `dependency` | outbound (client) spans failing: timeouts, connection refused, 502/503/504 from a third party |
-| `account` | `AccessDenied`, `AccountSuspended`, `SubscriptionRequired`, `OptInRequired`, HTTP 402 |
-| `limit` | HTTP 429, `ThrottlingException`, quota exceeded |
+| `account` | `AccessDenied`, `AccountSuspended`, `SubscriptionRequired`, `OptInRequired`, HTTP 402 from a third party |
+| `limit` | HTTP 429 from a third party, `ThrottlingException`, quota exceeded |
 | `expiry` | TLS/certificate errors, expired token/key errors |
 | `traffic` | request rate far above baseline while error types stay unchanged |
 
@@ -137,8 +137,15 @@ company-specific knowledge stays out of this public repo.
     any:
       - message_contains: "AccountSuspended"
       - message_contains: "OptInRequired"
-      - http_status: 402
+      - {outbound: true, third_party: true, http_status: 402}
 ```
+
+Some evidence is weak on its own: a bare 402 or 429, or `ServiceUnavailable`
+with no address, may be a provider's error relayed by our services or our own
+service's answer. Rules for it set `needs_corroboration: true`, and their samples
+keep the class only when a stronger sample in the same window has the same class
+(for example the client span where the provider itself answered 402); otherwise
+they count as `code` ([ADR-0010](adr/0010-corroborate-relayed-errors.md)).
 
 ## 5. Correlation
 

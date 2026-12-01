@@ -63,6 +63,7 @@ func TestBuiltinRulesClassifyTheLab(t *testing.T) {
 		{"suspended: wallet answers", Sample{Service: "wallet-service", HTTPStatus: 502, ExceptionType: wrapErr, Message: suspended, Attrs: providerAttrs}, ClassAccount, "account-suspended"},
 		{"suspended: orders answers", Sample{Service: "orders-service", HTTPStatus: 502, ExceptionType: wrapErr, Message: suspendedOrders}, ClassAccount, "account-suspended"},
 		{"suspended: storefront answers", Sample{Service: "storefront", HTTPStatus: 502, ExceptionType: wrapErr, Message: suspendedStorefront}, ClassAccount, "account-suspended"},
+		{"suspended: wallet logs the bare status", Sample{Service: "wallet-service", HTTPStatus: 402, Message: "HTTP 402"}, ClassAccount, "account-status-relayed"},
 		// A client span to our own service carries only the status it got.
 		{"suspended: storefront calls orders", Sample{Service: "storefront", Outbound: true, ServerAddress: "orders-service", HTTPStatus: 502}, ClassCode, FallbackOurs},
 
@@ -71,13 +72,14 @@ func TestBuiltinRulesClassifyTheLab(t *testing.T) {
 		{"ratelimit: wallet answers", Sample{Service: "wallet-service", HTTPStatus: 502, ExceptionType: wrapErr, Message: limited}, ClassLimit, "limit-rate-limited"},
 		{"ratelimit: orders answers", Sample{Service: "orders-service", HTTPStatus: 502, ExceptionType: wrapErr, Message: limitedOrders}, ClassLimit, "limit-rate-limited"},
 		{"ratelimit: storefront answers", Sample{Service: "storefront", HTTPStatus: 502, ExceptionType: wrapErr, Message: limitedStorefront}, ClassLimit, "limit-rate-limited"},
-		{"status 429 alone", Sample{Service: "storefront", HTTPStatus: 429}, ClassLimit, "limit-rate-limited"},
+		{"status 429 alone (Classify; Group needs corroboration)", Sample{Service: "storefront", HTTPStatus: 429}, ClassLimit, "limit-status-relayed"},
 
 		// S2: outage, as 503s and as calls that hang until the caller gives up.
 		{"outage: wallet calls mockpay", Sample{Service: "wallet-service", Outbound: true, ServerAddress: "mockpay:8090", HTTPStatus: 503}, ClassDependency, "dependency-unavailable"},
-		{"outage: wallet answers", Sample{Service: "wallet-service", HTTPStatus: 502, ExceptionType: wrapErr, Message: outage}, ClassDependency, "dependency-unavailable"},
-		{"outage: orders answers", Sample{Service: "orders-service", HTTPStatus: 502, ExceptionType: wrapErr, Message: outageOrders}, ClassDependency, "dependency-unavailable"},
-		{"outage: storefront answers", Sample{Service: "storefront", HTTPStatus: 502, ExceptionType: wrapErr, Message: outageStorefront}, ClassDependency, "dependency-unavailable"},
+		{"outage: wallet answers", Sample{Service: "wallet-service", HTTPStatus: 502, ExceptionType: wrapErr, Message: outage}, ClassDependency, "dependency-unavailable-relayed"},
+		{"outage: orders answers", Sample{Service: "orders-service", HTTPStatus: 502, ExceptionType: wrapErr, Message: outageOrders}, ClassDependency, "dependency-unavailable-relayed"},
+		{"outage: storefront answers", Sample{Service: "storefront", HTTPStatus: 502, ExceptionType: wrapErr, Message: outageStorefront}, ClassDependency, "dependency-unavailable-relayed"},
+		{"outage: word with the provider's URL", Sample{Service: "wallet-service", Message: `Post "https://api.mockpay.test/v1/charges": HTTP 503 ServiceUnavailable`}, ClassDependency, "dependency-unavailable"},
 		{"outage: mockpay answers 502", Sample{Service: "wallet-service", Outbound: true, ServerAddress: "mockpay", HTTPStatus: 502}, ClassDependency, "dependency-unavailable"},
 		{"outage: mockpay answers 504", Sample{Service: "wallet-service", Outbound: true, ServerAddress: "mockpay", HTTPStatus: 504}, ClassDependency, "dependency-unavailable"},
 		{"timeout: wallet's client span", Sample{Service: "wallet-service", Outbound: true, ServerAddress: "mockpay", Message: "context deadline exceeded (Client.Timeout exceeded while awaiting headers)"}, ClassDependency, "dependency-timeout"},
@@ -120,6 +122,11 @@ func TestBuiltinRulesClassifyTheLab(t *testing.T) {
 		{"bad deploy: storefront calls orders locally", Sample{Service: "storefront", Outbound: true, ServerAddress: "localhost:8081", HTTPStatus: 500}, ClassCode, FallbackOurs},
 		{"bad deploy: storefront answers", Sample{Service: "storefront", HTTPStatus: 502, ExceptionType: wrapErr, Message: "could not place the order: HTTP 500 InternalError: Something went wrong."}, ClassCode, FallbackOurs},
 		{"nil pointer panic", Sample{Service: "orders-service", HTTPStatus: 500, ExceptionType: "runtime.errorString", Message: "runtime error: invalid memory address or nil pointer dereference"}, ClassCode, "go-runtime-panic"},
+		{"type assertion panic (pointer type)", Sample{Service: "orders-service", HTTPStatus: 500, ExceptionType: "*runtime.TypeAssertionError", Message: "interface conversion: interface {} is nil, not string"}, ClassCode, "go-runtime-panic"},
+		// .NET System.Runtime.* types contain "runtime." but are not Go
+		// panics: the provider's words decide, not the type name.
+		{".NET runtime type with provider timeout", Sample{Service: "billing-api", Outbound: true, ServerAddress: "api.mockpay.test", ExceptionType: "System.Runtime.InteropServices.COMException", Message: "The operation timed out"}, ClassDependency, "dependency-timeout"},
+		{".NET runtime type with account word", Sample{Service: "billing-api", ExceptionType: "System.Runtime.Serialization.SerializationException", Message: "HTTP 402 AccountSuspended"}, ClassAccount, "account-suspended"},
 
 		// Generic cloud error codes (docs/ARCHITECTURE.md section 4).
 		{"AccessDenied", Sample{Service: "orders-service", Message: "operation error S3: GetObject, api error AccessDenied: Access Denied"}, ClassAccount, "account-access-denied"},
@@ -190,6 +197,9 @@ func fit(s *Sample, c condition) {
 	if c.exceptionTypeContains != "" {
 		s.ExceptionType = "x" + c.exceptionTypeContains + "x"
 	}
+	if c.exceptionTypePrefix != "" {
+		s.ExceptionType = c.exceptionTypePrefix + "x"
+	}
 	if c.serverAddressContains != "" {
 		s.ServerAddress = c.serverAddressContains
 	}
@@ -244,8 +254,8 @@ func TestUserRulesComeBeforeBuiltins(t *testing.T) {
 		t.Errorf("Classify(ACME-4031) = %s/%s, want account/acme-unpaid", class, id)
 	}
 	// The built-ins still apply to what the user rules do not cover.
-	if class, id := rs.Classify(Sample{HTTPStatus: 429}); class != ClassLimit || id != "limit-rate-limited" {
-		t.Errorf("Classify(429) = %s/%s, want limit/limit-rate-limited", class, id)
+	if class, id := rs.Classify(Sample{HTTPStatus: 429}); class != ClassLimit || id != "limit-status-relayed" {
+		t.Errorf("Classify(429) = %s/%s, want limit/limit-status-relayed", class, id)
 	}
 }
 

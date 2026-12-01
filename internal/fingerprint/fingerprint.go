@@ -35,6 +35,9 @@ func (c Class) Valid() bool {
 const (
 	FallbackOutbound = "fallback-outbound" // a call to a third party failed
 	FallbackOurs     = "fallback-ours"     // an inbound request, or a call to our own service, failed
+	// FallbackUncorroborated is the rule ID Group gives a sample whose rule
+	// needs corroboration that no other sample gave (see the package comment).
+	FallbackUncorroborated = "fallback-uncorroborated"
 )
 
 // RuleAccessDenied is the built-in rule for AccessDenied errors. They are
@@ -112,11 +115,22 @@ func load(user, builtin []byte, opts Options) (*RuleSet, error) {
 // decided it. The first matching rule wins. When none matches, a failed call
 // to a host that is not ours is ClassDependency (FallbackOutbound), and
 // anything else is ClassCode (FallbackOurs).
+//
+// Classify sees one sample, so it cannot apply corroboration: a sample decided
+// by a needs_corroboration rule keeps that rule's class here. Use Group to
+// classify a window's samples together.
 func (rs *RuleSet) Classify(s Sample) (class Class, ruleID string) {
+	class, ruleID, _ = rs.classify(s)
+	return class, ruleID
+}
+
+// classify is Classify that also says whether the deciding rule needs
+// corroboration.
+func (rs *RuleSet) classify(s Sample) (class Class, ruleID string, weak bool) {
 	in := rs.prepare(&s)
 	for i := range rs.rules {
-		if rs.rules[i].matches(&in) {
-			return rs.rules[i].class, rs.rules[i].id
+		if r := &rs.rules[i]; r.matches(&in) {
+			return r.class, r.id, r.needsCorroboration
 		}
 	}
 	// A third party answering 4xx (400 bad request, 401 bad key, 422) is
@@ -124,9 +138,9 @@ func (rs *RuleSet) Classify(s Sample) (class Class, ruleID string) {
 	// already catch the 4xx that mean their side (402 account, 429 limit,
 	// expired tokens). Only 5xx and failures with no status are theirs.
 	if s.Outbound && !rs.internal.contains(in.peer) && (s.HTTPStatus < 400 || s.HTTPStatus >= 500) {
-		return ClassDependency, FallbackOutbound
+		return ClassDependency, FallbackOutbound, false
 	}
-	return ClassCode, FallbackOurs
+	return ClassCode, FallbackOurs, false
 }
 
 // input is a sample prepared for matching: lower-cased text and its peer.

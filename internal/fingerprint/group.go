@@ -48,16 +48,42 @@ type groupBuilder struct {
 // or the exception type and HTTP status when there is no message (see the
 // package comment).
 //
+// A sample decided by a needs_corroboration rule keeps its class only when
+// another sample in the same call has that class from a rule without the
+// flag; otherwise it is code with rule ID FallbackUncorroborated.
+//
 // Groups are sorted by Count, largest first, then by Class, Service and
 // Signature, so the same samples always give the same report. A group's
 // RuleID is the rule that decided most of its samples (the smallest id on a
 // tie), and its Examples are up to three distinct messages, earliest first.
 func (rs *RuleSet) Group(samples []Sample) Report {
+	type decision struct {
+		class Class
+		id    string
+		weak  bool
+	}
+	// Pass 1: classify, and note which classes some sample showed with
+	// evidence that stands on its own.
+	decisions := make([]decision, len(samples))
+	corroborated := map[Class]bool{}
+	for i := range samples {
+		d := &decisions[i]
+		d.class, d.id, d.weak = rs.classify(samples[i])
+		if !d.weak {
+			corroborated[d.class] = true
+		}
+	}
+
 	builders := map[groupKey]*groupBuilder{}
 	classCounts := map[Class]int{}
 	for i := range samples {
 		s := &samples[i]
-		class, id := rs.Classify(*s)
+		class, id := decisions[i].class, decisions[i].id
+		if decisions[i].weak && !corroborated[class] {
+			// Only weak evidence for this class in the whole set: a status
+			// or word our own service produced, not a provider's.
+			class, id = ClassCode, FallbackUncorroborated
+		}
 		classCounts[class]++
 
 		key := groupKey{class: class, service: s.Service, signature: signature(*s)}

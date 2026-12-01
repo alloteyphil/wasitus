@@ -34,11 +34,14 @@
 //	message_contains         the message contains the text, ignoring case
 //	exception_type           the exception type is exactly this
 //	exception_type_contains  the exception type contains the text, ignoring case
+//	exception_type_prefix    the exception type starts with the text, ignoring case
 //	http_status              the span's HTTP status code
 //	outbound                 true for a client span (we called someone), false otherwise
 //	server_address_contains  the address we called contains the text, ignoring case
 //	attr_equals              every listed attribute is present with exactly this value
 //	third_party              true when the failed call went to a host that is not ours
+//
+// A rule may also set needs_corroboration: true (see Corroboration below).
 //
 // Decoding is strict: an unknown key, an unknown class, an empty match or
 // condition, or a rule without an id is an error that names the rule, and so
@@ -123,17 +126,27 @@
 //     loopback and link-local IPs. A public IP, or any other name, is a third
 //     party unless listed in config internal_hosts. The first-label match
 //     also makes "orders-service.someone-else.test" ours.
-//   - Status codes from our own services. Our services pass a provider's 402
-//     or 429 back up the chain, so status alone counts as account or limit
-//     even when our own service sent it; our own deliberate 429 is misread.
-//     A third party's other 4xx (400, 401, 422) means it rejected what we
-//     sent, so it counts as code, not dependency.
-//   - AccessDenied from a cloud provider after our own permissions change, and
-//     .NET System.Runtime.* exception types (read as Go runtime panics), are
-//     known misreads; a user rule can override them.
-//   - Words without a peer. "ServiceUnavailable", the account words and the
-//     limit words match whichever service reports them, because propagated
-//     provider errors carry no URL to check. Our own service returning
-//     "HTTP 503 ServiceUnavailable" would therefore count as dependency; a
-//     user rule can override this for such a service.
+//   - Relayed evidence. Our services pass a provider's 402 or 429 back up the
+//     chain as a bare status, and its "ServiceUnavailable" as a word with no
+//     URL; our own service may send the same. Those rules need corroboration
+//     (see below), so Classify alone, which sees one sample, still reports
+//     them as account, limit or dependency; only Group corrects them. A
+//     third party's other 4xx (400, 401, 422) means it rejected what we sent,
+//     so it counts as code, not dependency.
+//   - AccessDenied from a cloud provider after our own permissions change is
+//     a known misread; a user rule can override it.
+//   - Specific words without a peer. The account words (AccountSuspended) and
+//     limit words (RateLimited, quota exceeded) match whichever service
+//     reports them and need no corroboration: our own code rarely says them.
+//     A user rule can override this for a service that does.
+//
+// # Corroboration
+//
+// A rule with needs_corroboration: true decides samples whose evidence is too
+// weak on its own. Group keeps such a sample's class only when another sample
+// in the same call has that class from a rule without the flag (or from the
+// outbound fallback); otherwise the sample is code, with rule ID
+// FallbackUncorroborated. Corroboration is per class: a provider outage does
+// not make our own 429 a provider limit. The flag cannot be used with class
+// code. See docs/adr/0010-corroborate-relayed-errors.md.
 package fingerprint
