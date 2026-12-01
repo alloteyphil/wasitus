@@ -50,6 +50,14 @@ All notable changes to this project are documented here. The format follows
   began in the current bucket looked like normal traffic. The running bucket
   is now included, with its expected count scaled by the part that has
   elapsed, so it neither hides errors nor dilutes a surge.
+- A provider incident that began before the window (plus lookback) and was
+  still open, or resolved inside it, was dropped from the timeline, so the
+  status-page rules never saw a long outage. Incidents are kept when they
+  overlap the window. Scheduled maintenance that has not started is skipped
+  and started maintenance runs from `scheduled_for`; a `resolved_at` before
+  the start no longer leaves an incident open for ever.
+- Prometheus: an alert firing across a query chunk boundary (windows longer
+  than about 6.9 days) was split into a false RESOLVED and FIRED pair.
 
 ## [0.1.2] - 2026-12-01
 
