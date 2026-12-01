@@ -55,3 +55,30 @@ changelog:
 
 release:
   prerelease: auto # tags like v0.2.0-rc.1 are marked as pre-releases
+
+# Homebrew formula in the tap repo alloteyphil/homebrew-wasitus, so that
+# `brew upgrade wasitus` sees each release. A formula, not a cask: see
+# docs/adr/0009-homebrew-formula.md. `brews` is deprecated in GoReleaser v2 but
+# works for all of v2 (release.yml pins "~> v2").
+brews:
+  - name: wasitus
+    repository:
+      owner: alloteyphil
+      name: homebrew-wasitus
+      branch: main
+      # The run's own GITHUB_TOKEN cannot write to another repo. This is a
+      # fine-grained token limited to the tap repo (Contents: read and write).
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    directory: Formula
+    commit_author:
+      name: alloteyphil
+      email: 77976603+alloteyphil@users.noreply.github.com
+    commit_msg_template: "feat: wasitus {{ .Version }} formula"
+    homepage: https://github.com/alloteyphil/wasitus
+    description: "Was it us? Incident timeline and evidence-based verdict CLI"
+    license: Apache-2.0
+    skip_upload: auto # pre-releases (v0.2.0-rc.1) do not reach brew users
+    install: |
+      bin.install "wasitus"
+    test: |
+      assert_match version.to_s, shell_output("#{bin}/wasitus version")
