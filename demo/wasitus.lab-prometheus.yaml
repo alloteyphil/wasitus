@@ -2,7 +2,8 @@
 # history, no error messages. No secrets needed: the lab's Prometheus has no
 # authentication and listens on this machine only.
 #   wasitus timeline --config demo/wasitus.lab-prometheus.yaml --from -30m
-# Expect EXTERNAL / traffic for a surge (S6) and UNKNOWN for the rest, because
+# Expect EXTERNAL / traffic for a surge (S6), EXTERNAL / dependency (low) for
+# a declared outage (S2), and UNKNOWN for the rest, because
 # Prometheus counts errors but does not say what they were. For the full
 # verdicts, use demo/wasitus.lab.yaml (SigNoz), or add signoz to this file.
 
@@ -13,3 +14,11 @@ sources:
   prometheus:
     url: http://localhost:9090
   changes_file: scenarios/changes.yaml
+  # mockpay's status page: with Prometheus only, a declared major incident
+  # while errors rise is the one thing that can give EXTERNAL / dependency
+  # (at low confidence, ADR-0013). Staging S2 shows it.
+  status_pages:
+    - provider: mockpay
+      url: http://localhost:8090/status
+      hosts: [mockpay]
+      components: [Payments API]

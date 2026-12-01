@@ -11,3 +11,10 @@ sources:
     url: http://localhost:8080
     api_key_env: SIGNOZ_API_KEY
   changes_file: scenarios/changes.yaml
+  # mockpay's own status page (ADR-0013): it declares outage, slow and
+  # badcert incidents, never a suspended account or a rate limit.
+  status_pages:
+    - provider: mockpay
+      url: http://localhost:8090/status
+      hosts: [mockpay]
+      components: [Payments API]

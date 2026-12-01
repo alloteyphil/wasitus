@@ -10,6 +10,10 @@ All notable changes to this project are documented here. The format follows
 - Demo lab: Prometheus v3.16.0 receives the services' HTTP metrics over OTLP
   and runs the lab's two alert rules, with `demo/wasitus.lab-prometheus.yaml`
   to try wasitus without SigNoz; `make lab-smoke` checks it too.
+- Demo lab: mockpay serves a Statuspage-format status page that declares
+  `outage`, `slow` and `badcert` incidents (never a suspended account or a
+  rate limit); both lab configs read it. Through Prometheus only, a staged
+  outage (S2) now gives `EXTERNAL / dependency` at low confidence.
 - `sources.status_pages`: providers' Atlassian Statuspage incidents appear on
   the timeline and in the verdict's evidence (marked when they match the
   failing dependency). They never overrule the errors; only with no error
