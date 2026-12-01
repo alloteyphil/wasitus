@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `exception_type_prefix` rule condition: the exception type starts with the
+  text, ignoring case.
+
+### Fixed
+- .NET exception types such as `System.Runtime.InteropServices.COMException`
+  were read as Go runtime panics and so always counted as our own code, even
+  when the message said the provider timed out or suspended the account. The
+  panic rule now matches only types that start with `runtime.` or `*runtime.`.
+
 ## [0.1.1] - 2026-12-01
 
 ### Added

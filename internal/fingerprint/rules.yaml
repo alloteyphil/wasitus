@@ -23,8 +23,11 @@
   match:
     any:
       # runtime.boundsError (index out of range), runtime.errorString (nil
-      # pointer), *runtime.TypeAssertionError, and so on.
-      - exception_type_contains: "runtime."
+      # pointer), *runtime.TypeAssertionError, and so on. A prefix, not
+      # "contains": .NET types such as System.Runtime.InteropServices.COMException
+      # also contain "runtime." but are not Go panics.
+      - exception_type_prefix: "runtime."
+      - exception_type_prefix: "*runtime."
       # The same panic logged without an exception type: Go always writes
       # "runtime error: ...". It must win over any provider word in the text.
       - message_contains: "runtime error:"

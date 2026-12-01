@@ -53,6 +53,7 @@ func TestLoadRulesRejectsBadRules(t *testing.T) {
 		{"null value", "- id: a\n  class: code\n  match: {any: [{message_contains: ~}]}\n", []string{`rule "a"`, "message_contains has no value"}},
 		{"empty text", "- id: a\n  class: code\n  match: {any: [{message_contains: \"\"}]}\n", []string{`rule "a"`, "message_contains is empty"}},
 		{"blank text", "- id: a\n  class: code\n  match: {any: [{server_address_contains: \"  \"}]}\n", []string{"server_address_contains is empty"}},
+		{"empty prefix", "- id: a\n  class: code\n  match: {any: [{exception_type_prefix: \"\"}]}\n", []string{"exception_type_prefix is empty"}},
 		{"empty exception type", "- id: a\n  class: code\n  match: {any: [{exception_type: \"\"}]}\n", []string{"exception_type is empty"}},
 		{"empty exception type contains", "- id: a\n  class: code\n  match: {any: [{exception_type_contains: \"\"}]}\n", []string{"exception_type_contains is empty"}},
 		{"status out of range", "- id: a\n  class: code\n  match: {any: [{http_status: 1000}]}\n", []string{`rule "a"`, "http_status 1000 is not an HTTP status"}},
@@ -172,6 +173,12 @@ func TestConditions(t *testing.T) {
 			condition: `{exception_type_contains: "Timeout"}`,
 			matches:   []Sample{{ExceptionType: "java.net.SocketTimeoutException"}, {ExceptionType: "TIMEOUT"}},
 			misses:    []Sample{{ExceptionType: "IOException"}},
+		},
+		{
+			name:      "exception_type_prefix ignores case and only matches the start",
+			condition: `{exception_type_prefix: "runtime."}`,
+			matches:   []Sample{{ExceptionType: "runtime.boundsError"}, {ExceptionType: "Runtime.Error"}},
+			misses:    []Sample{{ExceptionType: "System.Runtime.InteropServices.COMException"}, {ExceptionType: "*runtime.TypeAssertionError"}, {}},
 		},
 		{
 			name:      "http_status",

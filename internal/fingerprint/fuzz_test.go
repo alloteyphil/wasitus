@@ -55,7 +55,7 @@ func FuzzLoadRules(f *testing.F) {
 		"- id: a\n  class: account\n  match:\n    any:\n      - message_contains: AccountSuspended\n      - http_status: 402\n",
 		"- id: b\n  class: dependency\n  match:\n    all:\n      - third_party: true\n    any:\n      - message_contains: timeout\n",
 		"- {id: c, class: limit, match: {all: [{outbound: true, http_status: 429, server_address_contains: mockpay}]}}\n",
-		"- {id: d, class: code, match: {any: [{exception_type: runtime.boundsError}, {exception_type_contains: panic}]}}\n",
+		"- {id: d, class: code, match: {any: [{exception_type: runtime.boundsError}, {exception_type_contains: panic}, {exception_type_prefix: \"*runtime.\"}]}}\n",
 		"- {id: e, class: account, match: {any: [{attr_equals: {payment.provider.error_code: AccountSuspended}}]}}\n",
 		"- &r {id: f, class: code, match: {any: [&c {http_status: 500}]}}\n- {id: g, class: code, match: {any: [*c]}}\n",
 		"- *missing\n",
