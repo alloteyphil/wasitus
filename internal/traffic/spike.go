@@ -110,8 +110,18 @@ type slot struct {
 // buckets from 10:02) leaves its first or last slot holding only part of
 // that slot's time, yet that slot is compared with a whole slot's baseline,
 // which pulls Factor down. Pass windows that start and end on cfg.BucketSize
-// boundaries.
+// boundaries, or use AnalyzeUntil for a window that ends partway through its
+// last bucket.
 func Analyze(window, history []Bucket, cfg Config) Result {
+	return AnalyzeUntil(window, history, cfg, time.Time{})
+}
+
+// AnalyzeUntil is Analyze for a window whose last bucket is still running at
+// end (an investigation with --to now). That bucket holds only part of a
+// bucket's requests, so its expected count is scaled by the part that has
+// elapsed: 3 minutes into a 5-minute bucket expects 60% of its baseline. A
+// zero end, or an end at or after the last bucket's end, scales nothing.
+func AnalyzeUntil(window, history []Bucket, cfg Config, end time.Time) Result {
 	if err := cfg.Validate(); err != nil {
 		return Result{Reason: "invalid config: " + strings.ReplaceAll(err.Error(), "\n", "; ")}
 	}
@@ -146,12 +156,20 @@ func Analyze(window, history []Bucket, cfg Config) Result {
 	}
 	res.WindowErrorRate = rate(windowErrors, res.WindowRequests)
 
-	b := baselines(keys, hist, cfg)
+	// The share of the last bucket that has elapsed by end, in (0, 1].
+	lastWeight := 1.0
+	if last := keys[len(keys)-1]; !end.IsZero() {
+		if e := end.UnixNano(); e > last && e < last+int64(cfg.BucketSize) {
+			lastWeight = float64(e-last) / float64(cfg.BucketSize)
+		}
+	}
+
+	b := baselines(keys, hist, cfg, lastWeight)
 	res.BaselineBuckets = b.covered
 	res.BaselineErrorRate = rate(b.errors, b.requests)
 	against := fmt.Sprintf("the %d-day median for this time of day", cfg.BaselineDays)
 	if b.covered < len(keys) {
-		r := recentBaseline(keys, hist, cfg)
+		r := recentBaseline(keys, hist, cfg, lastWeight)
 		if got := time.Duration(r.buckets) * cfg.BucketSize; cfg.RecentWindow == 0 || got < cfg.MinRecentHistory {
 			res.Reason = tooLittleHistory(b, len(keys), cfg)
 			switch {
@@ -202,7 +220,7 @@ type baseline struct {
 
 // baselines computes the baseline of each window bucket (keys, sorted) from
 // hist. See Analyze for the rules.
-func baselines(keys []int64, hist map[int64]*slot, cfg Config) baseline {
+func baselines(keys []int64, hist map[int64]*slot, cfg Config, lastWeight float64) baseline {
 	var b baseline
 	first := keys[0]
 	for k := range hist {
@@ -238,7 +256,11 @@ func baselines(keys []int64, hist map[int64]*slot, cfg Config) baseline {
 			continue
 		}
 		b.covered++
-		b.expected += median(samples)
+		weight := 1.0
+		if w == keys[len(keys)-1] {
+			weight = lastWeight // the last bucket may still be running
+		}
+		b.expected += median(samples) * weight
 		for _, h := range sampleKeys {
 			if !used[h] {
 				used[h] = true
@@ -257,7 +279,7 @@ type recent struct {
 	buckets int // history buckets found in the recent window
 }
 
-func recentBaseline(keys []int64, hist map[int64]*slot, cfg Config) recent {
+func recentBaseline(keys []int64, hist map[int64]*slot, cfg Config, lastWeight float64) recent {
 	var r recent
 	first := keys[0]
 	from := first - int64(cfg.RecentWindow)
@@ -272,7 +294,7 @@ func recentBaseline(keys []int64, hist map[int64]*slot, cfg Config) recent {
 	}
 	r.buckets = len(counts)
 	if r.buckets > 0 {
-		r.expected = median(counts) * float64(len(keys))
+		r.expected = median(counts) * (float64(len(keys)-1) + lastWeight)
 		r.covered = len(keys)
 	}
 	return r
