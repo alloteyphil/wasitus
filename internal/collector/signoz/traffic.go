@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/alloteyphil/wasitus/internal/collector"
 	"github.com/alloteyphil/wasitus/internal/event"
 )
 
@@ -27,13 +28,8 @@ const (
 )
 
 // TrafficBucket is the request and error count for one service in one
-// fixed-size time bucket. Its fields mirror traffic.Bucket so callers can feed
-// it to internal/traffic without this package importing internal/traffic.
-type TrafficBucket struct {
-	Start    time.Time
-	Requests int
-	Errors   int
-}
+// fixed-size time bucket: the shared collector.TrafficBucket.
+type TrafficBucket = collector.TrafficBucket
 
 type timeSeriesResult struct {
 	QueryName    string              `json:"queryName"`

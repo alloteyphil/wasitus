@@ -89,7 +89,9 @@ func runTimeline(args []string, stdout, stderr io.Writer, now time.Time) int {
 
 	var analysis analysisResult
 	if sz != nil && !hasFatalSigNozFailure(res.Failures) && ctx.Err() == nil {
-		analysis = analyzeIncident(ctx, sz, cfg, userRules, win, res.Events, changeSourceFailed(res.Failures))
+		// SigNoz is the only backend so far, and provides both capabilities.
+		src := analysisSources{Errors: sz.Client(), Traffic: sz.Client()}
+		analysis = analyzeIncident(ctx, src, cfg, userRules, win, res.Events, changeSourceFailed(res.Failures))
 	}
 
 	var warnings []string

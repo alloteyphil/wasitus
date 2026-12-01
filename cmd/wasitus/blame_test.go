@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alloteyphil/wasitus/internal/collector/signoz"
+	"github.com/alloteyphil/wasitus/internal/collector"
 	"github.com/alloteyphil/wasitus/internal/correlate"
 	"github.com/alloteyphil/wasitus/internal/event"
 	"github.com/alloteyphil/wasitus/internal/fingerprint"
@@ -114,10 +114,10 @@ func TestRetryStormIsNotATrafficSurge(t *testing.T) {
 func TestIdleServiceSpikeIsIgnored(t *testing.T) {
 	// orders-service is crashing at normal traffic; an idle admin service gets
 	// 2 requests per bucket against a zero baseline.
-	win := map[string][]signoz.TrafficBucket{}
-	base := map[string][]signoz.TrafficBucket{}
+	win := map[string][]collector.TrafficBucket{}
+	base := map[string][]collector.TrafficBucket{}
 	seen := map[string]map[time.Time]bool{"orders-service": {}, "admin": {}}
-	addBase := func(svc string, b signoz.TrafficBucket) {
+	addBase := func(svc string, b collector.TrafficBucket) {
 		if !seen[svc][b.Start] {
 			seen[svc][b.Start] = true
 			base[svc] = append(base[svc], b)
@@ -125,13 +125,13 @@ func TestIdleServiceSpikeIsIgnored(t *testing.T) {
 	}
 	for i := range 3 {
 		ts := blameT0.Add(time.Duration(i) * 5 * time.Minute)
-		win["orders-service"] = append(win["orders-service"], signoz.TrafficBucket{Start: ts, Requests: 1000, Errors: 200})
-		win["admin"] = append(win["admin"], signoz.TrafficBucket{Start: ts, Requests: 2})
+		win["orders-service"] = append(win["orders-service"], collector.TrafficBucket{Start: ts, Requests: 1000, Errors: 200})
+		win["admin"] = append(win["admin"], collector.TrafficBucket{Start: ts, Requests: 2})
 		for d := 1; d <= 7; d++ {
 			for n := -1; n <= 1; n++ {
 				h := ts.Add(-time.Duration(d)*24*time.Hour + time.Duration(n)*5*time.Minute)
-				addBase("orders-service", signoz.TrafficBucket{Start: h, Requests: 1000})
-				addBase("admin", signoz.TrafficBucket{Start: h, Requests: 0})
+				addBase("orders-service", collector.TrafficBucket{Start: h, Requests: 1000})
+				addBase("admin", collector.TrafficBucket{Start: h, Requests: 0})
 			}
 		}
 	}

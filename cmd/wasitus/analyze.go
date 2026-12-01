@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/alloteyphil/wasitus/internal/collector/signoz"
+	"github.com/alloteyphil/wasitus/internal/collector"
 	"github.com/alloteyphil/wasitus/internal/config"
 	"github.com/alloteyphil/wasitus/internal/correlate"
 	"github.com/alloteyphil/wasitus/internal/event"
@@ -46,15 +46,22 @@ func loadUserRules(cfg *config.Config) ([]byte, error) {
 	return data, nil
 }
 
+// analysisSources are the backends the analysis reads from, one per
+// capability (ADR-0012). A nil source is not configured.
+type analysisSources struct {
+	Errors  collector.ErrorSource
+	Traffic collector.TrafficSource
+}
+
 // analyzeIncident runs stages 3–5 (fingerprinting, traffic spike detection,
-// change correlation, and verdict) using telemetry from sz. Non-fatal query
+// change correlation, and verdict) using telemetry from src. Non-fatal query
 // failures are returned in Failures so the timeline still renders with
 // exitPartial, and each one is passed to the verdict as a missing input so it
 // is never read as "nothing found". changesMissing reports that a change
 // source (GitHub, changes file) failed during collection.
 func analyzeIncident(
 	ctx context.Context,
-	sz *signoz.Collector,
+	src analysisSources,
 	cfg *config.Config,
 	userRules []byte,
 	win event.Window,
@@ -62,26 +69,34 @@ func analyzeIncident(
 	changesMissing bool,
 ) analysisResult {
 	var out analysisResult
-	client := sz.Client()
 	missing := verdict.Missing{Changes: changesMissing}
 
-	samples, w1, err := client.ErrorSamples(ctx, win)
-	appendPrefixed(&out.Warnings, "signoz: ", w1)
-	if err != nil {
-		out.Failures = append(out.Failures, fmt.Errorf("signoz: error samples: %w", err))
-		missing.Errors = true
+	var samples []collector.ErrorSample
+	if src.Errors != nil {
+		var w1 []string
+		var err error
+		samples, w1, err = src.Errors.ErrorSamples(ctx, win)
+		appendPrefixed(&out.Warnings, src.Errors.Name()+": ", w1)
+		if err != nil {
+			out.Failures = append(out.Failures, fmt.Errorf("%s: error samples: %w", src.Errors.Name(), err))
+			missing.Errors = true
+		}
 	}
 
 	tcfg := traffic.DefaultConfig()
 	trafficWin := alignTrafficWindow(win, tcfg.BucketSize)
-	winBuckets, w2, err := client.TrafficBuckets(ctx, trafficWin, tcfg.BucketSize)
-	appendPrefixed(&out.Warnings, "signoz: ", w2)
-	if err != nil {
-		out.Failures = append(out.Failures, fmt.Errorf("signoz: window traffic: %w", err))
-		missing.Traffic = true
+	var winBuckets, baseBuckets map[string][]collector.TrafficBucket
+	if src.Traffic != nil {
+		var w2 []string
+		var err error
+		winBuckets, w2, err = src.Traffic.TrafficBuckets(ctx, trafficWin, tcfg.BucketSize)
+		appendPrefixed(&out.Warnings, src.Traffic.Name()+": ", w2)
+		if err != nil {
+			out.Failures = append(out.Failures, fmt.Errorf("%s: window traffic: %w", src.Traffic.Name(), err))
+			missing.Traffic = true
+		}
 	}
 
-	var baseBuckets map[string][]signoz.TrafficBucket
 	if len(winBuckets) > 0 {
 		// Include one extra bucket before day BaselineDays so traffic.Analyze
 		// has the n = -1 neighbor slot on the oldest baseline day.
@@ -90,10 +105,11 @@ func analyzeIncident(
 			To:   trafficWin.From,
 		}
 		var w3 []string
-		baseBuckets, w3, err = client.TrafficBuckets(ctx, baseWin, tcfg.BucketSize)
-		appendPrefixed(&out.Warnings, "signoz: ", w3)
+		var err error
+		baseBuckets, w3, err = src.Traffic.TrafficBuckets(ctx, baseWin, tcfg.BucketSize)
+		appendPrefixed(&out.Warnings, src.Traffic.Name()+": ", w3)
 		if err != nil {
-			out.Failures = append(out.Failures, fmt.Errorf("signoz: baseline traffic: %w", err))
+			out.Failures = append(out.Failures, fmt.Errorf("%s: baseline traffic: %w", src.Traffic.Name(), err))
 			missing.Traffic = true
 		}
 	}
@@ -110,15 +126,15 @@ func analyzeIncident(
 	trafficRes := analyzeTraffic(winBuckets, baseBuckets, tcfg)
 
 	var baselineErrors map[fingerprint.Class]int
-	if trafficRes != nil && trafficRes.IsSpike && fpReport.Total > 0 && cfg.Lookback > 0 {
+	if src.Errors != nil && trafficRes != nil && trafficRes.IsSpike && fpReport.Total > 0 && cfg.Lookback > 0 {
 		lbFrom := win.From.Add(-cfg.Lookback)
 		lbTo := win.From.Add(-time.Millisecond)
 		if lbTo.After(lbFrom) {
 			lbWin := event.Window{From: lbFrom, To: lbTo}
-			baseSamples, w4, err := client.ErrorSamples(ctx, lbWin)
-			appendPrefixed(&out.Warnings, "signoz: ", w4)
+			baseSamples, w4, err := src.Errors.ErrorSamples(ctx, lbWin)
+			appendPrefixed(&out.Warnings, src.Errors.Name()+": ", w4)
 			if err != nil {
-				out.Failures = append(out.Failures, fmt.Errorf("signoz: baseline errors: %w", err))
+				out.Failures = append(out.Failures, fmt.Errorf("%s: baseline errors: %w", src.Errors.Name(), err))
 				missing.BaselineErrors = true
 			}
 			// Keep partial samples (e.g., spans succeeded while logs failed) and
@@ -151,8 +167,8 @@ func analyzeIncident(
 func collectInternalHosts(
 	cfg *config.Config,
 	events []event.Event,
-	samples []signoz.ErrorSample,
-	winBuckets, baseBuckets map[string][]signoz.TrafficBucket,
+	samples []collector.ErrorSample,
+	winBuckets, baseBuckets map[string][]collector.TrafficBucket,
 ) []string {
 	seen := map[string]bool{
 		"localhost": true,
@@ -194,11 +210,11 @@ func collectInternalHosts(
 	return slices.Sorted(maps.Keys(seen))
 }
 
-func filterBefore(in []signoz.ErrorSample, cutoff time.Time) []signoz.ErrorSample {
+func filterBefore(in []collector.ErrorSample, cutoff time.Time) []collector.ErrorSample {
 	if len(in) == 0 {
 		return nil
 	}
-	out := make([]signoz.ErrorSample, 0, len(in))
+	out := make([]collector.ErrorSample, 0, len(in))
 	for _, s := range in {
 		if s.Time.Before(cutoff) {
 			out = append(out, s)
@@ -218,7 +234,7 @@ func alignTrafficWindow(w event.Window, step time.Duration) event.Window {
 	return event.Window{From: from, To: to}
 }
 
-func toFingerprintSamples(in []signoz.ErrorSample) []fingerprint.Sample {
+func toFingerprintSamples(in []collector.ErrorSample) []fingerprint.Sample {
 	if len(in) == 0 {
 		return nil
 	}
@@ -241,7 +257,7 @@ func toFingerprintSamples(in []signoz.ErrorSample) []fingerprint.Sample {
 // classCounts counts samples per class. It groups them rather than
 // classifying one at a time, so relayed evidence is corroborated the same way
 // as in the incident window.
-func classCounts(rs *fingerprint.RuleSet, samples []signoz.ErrorSample) map[fingerprint.Class]int {
+func classCounts(rs *fingerprint.RuleSet, samples []collector.ErrorSample) map[fingerprint.Class]int {
 	counts := make(map[fingerprint.Class]int)
 	for _, g := range rs.Group(toFingerprintSamples(samples)).Groups {
 		counts[g.Class] += g.Count
@@ -257,7 +273,7 @@ const minSpikeExpectedPerBucket = 10
 // service is not diluted by quiet services) and returns the strongest spike,
 // or the highest-factor non-spike result when traffic was observed.
 func analyzeTraffic(
-	winBuckets, baseBuckets map[string][]signoz.TrafficBucket,
+	winBuckets, baseBuckets map[string][]collector.TrafficBucket,
 	cfg traffic.Config,
 ) *traffic.Result {
 	if len(winBuckets) == 0 {
@@ -299,7 +315,7 @@ func analyzeTraffic(
 	return bestAny
 }
 
-func toTrafficBuckets(in []signoz.TrafficBucket) []traffic.Bucket {
+func toTrafficBuckets(in []collector.TrafficBucket) []traffic.Bucket {
 	if len(in) == 0 {
 		return nil
 	}
