@@ -77,7 +77,9 @@ func expiries(src analysisSources, win event.Window) (out []verdict.Expiry, reac
 	reachesNow = !win.To.Before(src.Now.Add(-windowNowSlack))
 	for _, f := range src.Expiry.Findings() {
 		expiredNow := f.ExpiredAt(f.CheckedAt)
-		if !win.Contains(f.Expires) && !(expiredNow && reachesNow && f.Expires.Before(win.To)) {
+		inWindow := win.Contains(f.Expires)
+		stillExpired := expiredNow && reachesNow && f.Expires.Before(win.To)
+		if !inWindow && !stillExpired {
 			continue
 		}
 		out = append(out, verdict.Expiry{Kind: string(f.Kind), Subject: f.Subject, Expires: f.Expires, ExpiredNow: expiredNow})
