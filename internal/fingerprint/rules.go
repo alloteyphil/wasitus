@@ -15,12 +15,17 @@ import (
 // rule is one compiled rule. It matches when every all-condition holds and,
 // if there are any-conditions, at least one of them holds too.
 type rule struct {
-	id     string
-	class  Class
-	all    []condition
-	any    []condition
-	source string // "user rules" or "built-in rules", for error messages
-	line   int
+	id    string
+	class Class
+	all   []condition
+	any   []condition
+	// needsCorroboration: the rule's evidence is too weak on its own (a status
+	// code or a word our own services may also produce). Its samples keep its
+	// class only when a rule without this flag found the same class in the
+	// same set of samples; Group turns the rest into code.
+	needsCorroboration bool
+	source             string // "user rules" or "built-in rules", for error messages
+	line               int
 }
 
 func (r *rule) matches(in *input) bool {
@@ -46,6 +51,7 @@ type condition struct {
 	messageContains       string
 	exceptionType         string // exact, case-sensitive
 	exceptionTypeContains string
+	exceptionTypePrefix   string
 	serverAddressContains string
 	httpStatus            int
 	outbound              *bool
@@ -58,6 +64,7 @@ func (c *condition) matches(in *input) bool {
 	case c.messageContains != "" && !strings.Contains(in.message, c.messageContains),
 		c.exceptionType != "" && in.s.ExceptionType != c.exceptionType,
 		c.exceptionTypeContains != "" && !strings.Contains(in.exceptionType, c.exceptionTypeContains),
+		c.exceptionTypePrefix != "" && !strings.HasPrefix(in.exceptionType, c.exceptionTypePrefix),
 		c.serverAddressContains != "" && !strings.Contains(in.serverAddress, c.serverAddressContains),
 		c.httpStatus != 0 && in.s.HTTPStatus != c.httpStatus,
 		c.outbound != nil && in.s.Outbound != *c.outbound,
@@ -76,19 +83,20 @@ func (c *condition) matches(in *input) bool {
 // points at its line instead of a condition silently left out.
 
 var (
-	ruleKeys      = []string{"id", "class", "match"}
+	ruleKeys      = []string{"id", "class", "match", "needs_corroboration"}
 	matchKeys     = []string{"any", "all"}
 	conditionKeys = []string{
-		"message_contains", "exception_type", "exception_type_contains", "http_status",
+		"message_contains", "exception_type", "exception_type_contains", "exception_type_prefix", "http_status",
 		"outbound", "third_party", "server_address_contains", "attr_equals",
 	}
 	idPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 )
 
 type rawRule struct {
-	ID    string   `yaml:"id"`
-	Class string   `yaml:"class"`
-	Match rawMatch `yaml:"match"`
+	ID                 string   `yaml:"id"`
+	Class              string   `yaml:"class"`
+	Match              rawMatch `yaml:"match"`
+	NeedsCorroboration bool     `yaml:"needs_corroboration"`
 }
 
 func (r *rawRule) UnmarshalYAML(n *yaml.Node) error {
@@ -128,6 +136,7 @@ type rawCondition struct {
 	MessageContains       *string           `yaml:"message_contains"`
 	ExceptionType         *string           `yaml:"exception_type"`
 	ExceptionTypeContains *string           `yaml:"exception_type_contains"`
+	ExceptionTypePrefix   *string           `yaml:"exception_type_prefix"`
 	HTTPStatus            *int              `yaml:"http_status"`
 	Outbound              *bool             `yaml:"outbound"`
 	ThirdParty            *bool             `yaml:"third_party"`
@@ -252,14 +261,16 @@ func decodeRule(n *yaml.Node) (rule, error) {
 	if err := n.Decode(&raw); err != nil {
 		return rule{}, err
 	}
-	r := rule{id: raw.ID, class: Class(raw.Class), line: resolve(n).Line}
+	r := rule{id: raw.ID, class: Class(raw.Class), needsCorroboration: raw.NeedsCorroboration, line: resolve(n).Line}
 	switch {
 	case raw.ID == "":
 		return rule{}, errors.New("missing id")
 	case !idPattern.MatchString(raw.ID):
 		return rule{}, fmt.Errorf("id %q may use only letters, digits, '.', '_' and '-'", raw.ID)
-	case raw.ID == FallbackOutbound || raw.ID == FallbackOurs:
+	case raw.ID == FallbackOutbound || raw.ID == FallbackOurs || raw.ID == FallbackUncorroborated:
 		return rule{}, fmt.Errorf("id %q is reserved for the fallback", raw.ID)
+	case raw.NeedsCorroboration && r.class == ClassCode:
+		return rule{}, errors.New("needs_corroboration has no effect on class code: uncorroborated samples become code anyway")
 	case raw.Class == "":
 		return rule{}, errors.New("missing class")
 	case raw.Class == "traffic":
@@ -317,6 +328,9 @@ func compileCondition(rc *rawCondition) (condition, error) {
 		return c, err
 	}
 	if c.exceptionTypeContains, err = text("exception_type_contains", rc.ExceptionTypeContains, true); err != nil {
+		return c, err
+	}
+	if c.exceptionTypePrefix, err = text("exception_type_prefix", rc.ExceptionTypePrefix, true); err != nil {
 		return c, err
 	}
 	if c.serverAddressContains, err = text("server_address_contains", rc.ServerAddressContains, true); err != nil {

@@ -239,9 +239,34 @@ func decideExternalClass(
 	if top.Share+shareEpsilon >= cfg.HighConfidenceShare && in.Errors.Total >= cfg.HighConfidenceSamples {
 		conf = ConfidenceHigh
 	}
+	hasChange := len(candidates) > 0 && candidates[0].Score+shareEpsilon >= cfg.MinChangeScore
 
 	ev := []string{
 		fmt.Sprintf("%s of errors (%d/%d) classified as %s", pct(top.Share), top.Count, in.Errors.Total, top.Class),
+	}
+
+	// AccessDenied is account class, but it nearly always follows a change on
+	// our side (an IAM policy, a role, a rotated key) rather than the provider
+	// closing our account. With a plausible change, blame it; without one,
+	// stay external but do not claim high confidence.
+	if top.Class == fingerprint.ClassAccount && mostlyAccessDenied(in.Errors.Groups) {
+		if hasChange {
+			best := candidates[0]
+			ev = append(ev,
+				"most account errors are AccessDenied, which usually follows a change to our own permissions",
+				formatChangeEvidence(best))
+			return Result{
+				Side:       SideOurSide,
+				Cause:      CauseChange,
+				Confidence: ConfidenceMedium,
+				Evidence:   ev,
+				Change:     &best,
+				Candidates: topN(candidates, maxCandidates),
+				TopClasses: classes,
+			}
+		}
+		conf = ConfidenceMedium
+		ev = append(ev, "most account errors are AccessDenied, which can also mean our own permissions changed outside the recorded changes")
 	}
 	if g, ok := topGroupForClass(in.Errors.Groups, top.Class); ok {
 		ev = append(ev, formatGroupEvidence(g))
@@ -249,7 +274,7 @@ func decideExternalClass(
 	if in.Traffic != nil && in.Traffic.IsSpike && in.Traffic.Reason != "" {
 		ev = append(ev, "traffic also spiked: "+in.Traffic.Reason)
 	}
-	if len(candidates) > 0 && candidates[0].Score+shareEpsilon >= cfg.MinChangeScore {
+	if hasChange {
 		ev = append(ev, notBlamedChangeLine(candidates[0],
 			fmt.Sprintf("%s of errors are %s failures", pct(top.Share), top.Class)))
 	} else if len(candidates) == 0 && !in.Missing.Changes {
@@ -493,6 +518,22 @@ func topGroupForClass(groups []fingerprint.Group, class fingerprint.Class) (fing
 		}
 	}
 	return best, found
+}
+
+// mostlyAccessDenied reports whether at least half of the account-class
+// errors are in groups decided by the AccessDenied rule.
+func mostlyAccessDenied(groups []fingerprint.Group) bool {
+	var denied, account int
+	for _, g := range groups {
+		if g.Class != fingerprint.ClassAccount {
+			continue
+		}
+		account += g.Count
+		if g.RuleID == fingerprint.RuleAccessDenied {
+			denied += g.Count
+		}
+	}
+	return account > 0 && 2*denied >= account
 }
 
 func formatGroupEvidence(g fingerprint.Group) string {

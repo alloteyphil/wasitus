@@ -238,11 +238,13 @@ func toFingerprintSamples(in []signoz.ErrorSample) []fingerprint.Sample {
 	return out
 }
 
+// classCounts counts samples per class. It groups them rather than
+// classifying one at a time, so relayed evidence is corroborated the same way
+// as in the incident window.
 func classCounts(rs *fingerprint.RuleSet, samples []signoz.ErrorSample) map[fingerprint.Class]int {
 	counts := make(map[fingerprint.Class]int)
-	for _, s := range toFingerprintSamples(samples) {
-		class, _ := rs.Classify(s)
-		counts[class]++
+	for _, g := range rs.Group(toFingerprintSamples(samples)).Groups {
+		counts[g.Class] += g.Count
 	}
 	return counts
 }
