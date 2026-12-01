@@ -9,12 +9,20 @@ All notable changes to this project are documented here. The format follows
 ### Added
 - `exception_type_prefix` rule condition: the exception type starts with the
   text, ignoring case.
+- `needs_corroboration` rule flag: the rule's samples keep its class only when
+  a stronger sample in the same window has the same class
+  ([ADR-0010](docs/adr/0010-corroborate-relayed-errors.md)).
 
 ### Fixed
 - .NET exception types such as `System.Runtime.InteropServices.COMException`
   were read as Go runtime panics and so always counted as our own code, even
   when the message said the provider timed out or suspended the account. The
   panic rule now matches only types that start with `runtime.` or `*runtime.`.
+- Our own service answering 429 (say our own rate limiter), 402, or
+  `HTTP 503 ServiceUnavailable` was blamed on a provider: `EXTERNAL / limit`,
+  `account` or `dependency`. A bare status, or the word with no provider
+  address, now counts as external only when the same window also has a call
+  where a third party itself failed that way; otherwise it is our own code.
 
 ## [0.1.1] - 2026-12-01
 

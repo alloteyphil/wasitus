@@ -228,6 +228,71 @@ func TestGroupExamples(t *testing.T) {
 	}
 }
 
+// TestGroupCorroboration checks the relayed rules: a bare 402 or 429, or a
+// ServiceUnavailable with no address, keeps its class only next to stronger
+// evidence of the same class in the same window.
+func TestGroupCorroboration(t *testing.T) {
+	ownLimiter := Sample{Time: t0, Service: "storefront", HTTPStatus: 429}
+	ownBilling := Sample{Time: t0, Service: "orders-service", HTTPStatus: 402, Message: "HTTP 402"}
+	ownOverload := Sample{Time: t0, Service: "orders-service", HTTPStatus: 503, Message: "HTTP 503 ServiceUnavailable: too many open requests"}
+	providerLimit := Sample{Time: t0, Service: "wallet-service", Outbound: true, ServerAddress: "mockpay", HTTPStatus: 429}
+	providerDown := Sample{Time: t0, Service: "wallet-service", Outbound: true, ServerAddress: "mockpay", HTTPStatus: 503}
+	providerSuspended := Sample{Time: t0, Service: "wallet-service", Outbound: true, ServerAddress: "mockpay", HTTPStatus: 402}
+
+	type want struct {
+		class Class
+		rule  string
+	}
+	tests := []struct {
+		name    string
+		samples []Sample
+		probe   Sample // the sample whose group we check
+		want    want
+	}{
+		{"our own 429 alone is code", []Sample{ownLimiter}, ownLimiter, want{ClassCode, FallbackUncorroborated}},
+		{"our own 402 alone is code", []Sample{ownBilling}, ownBilling, want{ClassCode, FallbackUncorroborated}},
+		{"our own ServiceUnavailable alone is code", []Sample{ownOverload}, ownOverload, want{ClassCode, FallbackUncorroborated}},
+		{"relayed 429 next to the provider's 429 is limit", []Sample{ownLimiter, providerLimit}, ownLimiter, want{ClassLimit, "limit-status-relayed"}},
+		{"relayed 402 next to the provider's 402 is account", []Sample{ownBilling, providerSuspended}, ownBilling, want{ClassAccount, "account-status-relayed"}},
+		{"relayed ServiceUnavailable next to the provider's 503", []Sample{ownOverload, providerDown}, ownOverload, want{ClassDependency, "dependency-unavailable-relayed"}},
+		// Corroboration is per class: a provider outage does not make our
+		// own 429 a provider limit.
+		{"other class does not corroborate", []Sample{ownLimiter, providerDown}, ownLimiter, want{ClassCode, FallbackUncorroborated}},
+		{"words corroborate a bare status", []Sample{ownBilling, {Time: t0, Service: "orders-service", Message: suspendedText}}, ownBilling, want{ClassAccount, "account-status-relayed"}},
+	}
+	rs := loadBuiltins(t)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := rs.Group(tt.samples)
+			sig := signature(tt.probe)
+			for _, g := range r.Groups {
+				if g.Service == tt.probe.Service && g.Signature == sig {
+					if g.Class != tt.want.class || g.RuleID != tt.want.rule {
+						t.Errorf("group %q = %s/%s, want %s/%s", sig, g.Class, g.RuleID, tt.want.class, tt.want.rule)
+					}
+					return
+				}
+			}
+			t.Fatalf("no group for %q in %+v", sig, r.Groups)
+		})
+	}
+
+	// A user rule can ask for corroboration too.
+	user, err := LoadRules([]byte("- {id: acme-503, class: dependency, needs_corroboration: true, match: {any: [{message_contains: ACME-503}]}}\n"), labHosts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := user.Group([]Sample{{Time: t0, Service: "orders-service", Message: "ACME-503 busy"}}); r.Groups[0].Class != ClassCode || r.Groups[0].RuleID != FallbackUncorroborated {
+		t.Errorf("user rule alone = %s/%s, want code/%s", r.Groups[0].Class, r.Groups[0].RuleID, FallbackUncorroborated)
+	}
+
+	// Shares follow the corrected class, not the rule's.
+	r := rs.Group([]Sample{ownLimiter, ownLimiter, ownOverload})
+	if r.Shares[ClassCode] != 1 || r.Shares[ClassLimit] != 0 || r.Shares[ClassDependency] != 0 {
+		t.Errorf("Shares = %v, want all code", r.Shares)
+	}
+}
+
 func TestGroupNoSamples(t *testing.T) {
 	r := loadBuiltins(t).Group(nil)
 	if r.Total != 0 || r.Groups == nil || len(r.Groups) != 0 || r.Shares == nil || len(r.Shares) != 0 {

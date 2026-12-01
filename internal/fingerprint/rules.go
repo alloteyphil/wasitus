@@ -15,12 +15,17 @@ import (
 // rule is one compiled rule. It matches when every all-condition holds and,
 // if there are any-conditions, at least one of them holds too.
 type rule struct {
-	id     string
-	class  Class
-	all    []condition
-	any    []condition
-	source string // "user rules" or "built-in rules", for error messages
-	line   int
+	id    string
+	class Class
+	all   []condition
+	any   []condition
+	// needsCorroboration: the rule's evidence is too weak on its own (a status
+	// code or a word our own services may also produce). Its samples keep its
+	// class only when a rule without this flag found the same class in the
+	// same set of samples; Group turns the rest into code.
+	needsCorroboration bool
+	source             string // "user rules" or "built-in rules", for error messages
+	line               int
 }
 
 func (r *rule) matches(in *input) bool {
@@ -78,7 +83,7 @@ func (c *condition) matches(in *input) bool {
 // points at its line instead of a condition silently left out.
 
 var (
-	ruleKeys      = []string{"id", "class", "match"}
+	ruleKeys      = []string{"id", "class", "match", "needs_corroboration"}
 	matchKeys     = []string{"any", "all"}
 	conditionKeys = []string{
 		"message_contains", "exception_type", "exception_type_contains", "exception_type_prefix", "http_status",
@@ -88,9 +93,10 @@ var (
 )
 
 type rawRule struct {
-	ID    string   `yaml:"id"`
-	Class string   `yaml:"class"`
-	Match rawMatch `yaml:"match"`
+	ID                 string   `yaml:"id"`
+	Class              string   `yaml:"class"`
+	Match              rawMatch `yaml:"match"`
+	NeedsCorroboration bool     `yaml:"needs_corroboration"`
 }
 
 func (r *rawRule) UnmarshalYAML(n *yaml.Node) error {
@@ -255,14 +261,16 @@ func decodeRule(n *yaml.Node) (rule, error) {
 	if err := n.Decode(&raw); err != nil {
 		return rule{}, err
 	}
-	r := rule{id: raw.ID, class: Class(raw.Class), line: resolve(n).Line}
+	r := rule{id: raw.ID, class: Class(raw.Class), needsCorroboration: raw.NeedsCorroboration, line: resolve(n).Line}
 	switch {
 	case raw.ID == "":
 		return rule{}, errors.New("missing id")
 	case !idPattern.MatchString(raw.ID):
 		return rule{}, fmt.Errorf("id %q may use only letters, digits, '.', '_' and '-'", raw.ID)
-	case raw.ID == FallbackOutbound || raw.ID == FallbackOurs:
+	case raw.ID == FallbackOutbound || raw.ID == FallbackOurs || raw.ID == FallbackUncorroborated:
 		return rule{}, fmt.Errorf("id %q is reserved for the fallback", raw.ID)
+	case raw.NeedsCorroboration && r.class == ClassCode:
+		return rule{}, errors.New("needs_corroboration has no effect on class code: uncorroborated samples become code anyway")
 	case raw.Class == "":
 		return rule{}, errors.New("missing class")
 	case raw.Class == "traffic":

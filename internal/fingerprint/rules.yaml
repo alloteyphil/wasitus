@@ -11,6 +11,8 @@
 # 3. dependency: generic third-party failures (unavailable, timeouts,
 #    unreachable). They come last because their words are the least specific,
 #    and the timeout and connection rules only hold for calls to a third party.
+# 4. relayed: a bare 402 or 429, or ServiceUnavailable with no address. These
+#    need corroboration from a rule above (see that section).
 #
 # No rule matches the wrapper text our own services add ("HTTP 502",
 # "could not place the order"), so a failure that starts in our code stays
@@ -45,11 +47,8 @@
       - message_contains: "OptInRequired"
       - message_contains: "PaymentRequired"
       - message_contains: "payment required"
-      # Status alone counts even from our own service, because our services
-      # pass a provider's 402 back up the chain ("HTTP 402" logs in
-      # wallet-service). Known trade-off: a 402 our own code decided to send
-      # is also read as account. Override with a rules_file if that is you.
-      - http_status: 402
+      # The provider itself answered 402.
+      - {outbound: true, third_party: true, http_status: 402}
 
 - id: account-access-denied
   class: account
@@ -63,10 +62,7 @@
   class: limit
   match:
     any:
-      # Same trade-off as 402: our services relay a provider's 429, so status
-      # alone counts, and our own deliberate 429 (say after lowering our own
-      # limit) is also read as limit.
-      - http_status: 429
+      - {outbound: true, third_party: true, http_status: 429}   # the provider itself
       - message_contains: "RateLimited"
       - message_contains: "rate limit"     # rate limit exceeded, rate limited
       - message_contains: "Rate exceeded"
@@ -117,10 +113,11 @@
   class: dependency
   match:
     any:
-      - message_contains: "ServiceUnavailable"   # "HTTP 503 ServiceUnavailable"
       - {outbound: true, third_party: true, http_status: 502}
       - {outbound: true, third_party: true, http_status: 503}
       - {outbound: true, third_party: true, http_status: 504}
+      # The provider's word with the provider's address in the message.
+      - {third_party: true, message_contains: "ServiceUnavailable"}
 
 - id: dependency-timeout
   class: dependency
@@ -149,3 +146,36 @@
       - message_contains: "network is unreachable"
       - message_contains: "ECONNREFUSED"
       - message_contains: "ENOTFOUND"
+
+# --- relayed: needs corroboration --------------------------------------------
+#
+# Evidence our own services may produce themselves. Each service passes a
+# provider's failure up the chain, often as a bare status ("HTTP 402" logs in
+# wallet-service) or a word with no URL ("HTTP 503 ServiceUnavailable"); but
+# our own code can send a 402 or 429, or say ServiceUnavailable when it is
+# overloaded. So these keep their class only when a rule above found the same
+# class in the same window, such as the client span where the provider itself
+# answered; otherwise Group makes them code
+# (docs/adr/0010-corroborate-relayed-errors.md). They come last so that they
+# never shadow a rule above.
+
+- id: account-status-relayed
+  class: account
+  needs_corroboration: true
+  match:
+    any:
+      - http_status: 402
+
+- id: limit-status-relayed
+  class: limit
+  needs_corroboration: true
+  match:
+    any:
+      - http_status: 429
+
+- id: dependency-unavailable-relayed
+  class: dependency
+  needs_corroboration: true
+  match:
+    any:
+      - message_contains: "ServiceUnavailable"
