@@ -40,10 +40,35 @@ type Config struct {
 
 // Sources lists where wasitus reads events from. A nil source is not configured.
 type Sources struct {
-	SigNoz      *SigNoz `yaml:"signoz"`
-	GitHub      *GitHub `yaml:"github"`
-	ChangesFile string  `yaml:"changes_file"`
+	SigNoz      *SigNoz     `yaml:"signoz"`
+	Prometheus  *Prometheus `yaml:"prometheus"`
+	GitHub      *GitHub     `yaml:"github"`
+	ChangesFile string      `yaml:"changes_file"`
 }
+
+// Prometheus is any server with the Prometheus HTTP API, to read traffic and
+// alert history from (ADR-0012). It gives no error messages, so verdicts that
+// need to classify errors also need sources.signoz.
+type Prometheus struct {
+	URL            string     `yaml:"url"`
+	BearerTokenEnv string     `yaml:"bearer_token_env"` // optional
+	BasicAuth      *BasicAuth `yaml:"basic_auth"`       // optional; not with bearer_token_env
+	ServiceLabel   string     `yaml:"service_label"`    // default "job"
+	// Requests and Errors override the PromQL for request and 5xx counts per
+	// service per bucket; both or neither, each using $bucket.
+	Requests string `yaml:"requests"`
+	Errors   string `yaml:"errors"`
+	Alerts   *bool  `yaml:"alerts"` // read the ALERTS series; default true
+}
+
+// BasicAuth is a user name and the environment variable holding the password.
+type BasicAuth struct {
+	Username    string `yaml:"username"`
+	PasswordEnv string `yaml:"password_env"`
+}
+
+// AlertsEnabled reports whether Prometheus alerts go on the timeline.
+func (p *Prometheus) AlertsEnabled() bool { return p.Alerts == nil || *p.Alerts }
 
 // SigNoz is a SigNoz instance to read alerts, errors and traffic from.
 type SigNoz struct {
@@ -60,6 +85,7 @@ type GitHub struct {
 var (
 	envNamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	repoPattern    = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
+	labelPattern   = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
 )
 
 // Load reads and validates the config file at path.
@@ -117,8 +143,45 @@ func (c *Config) validate() error {
 	}
 
 	s := c.Sources
-	if s.SigNoz == nil && s.GitHub == nil && s.ChangesFile == "" {
-		add("no sources configured: set at least one of sources.signoz, sources.github or sources.changes_file")
+	if s.SigNoz == nil && s.Prometheus == nil && s.GitHub == nil && s.ChangesFile == "" {
+		add("no sources configured: set at least one of sources.signoz, sources.prometheus, sources.github or sources.changes_file")
+	}
+	if p := s.Prometheus; p != nil {
+		switch {
+		case p.URL == "":
+			add("sources.prometheus.url is required")
+		case strings.Contains(p.URL, "@"):
+			add("sources.prometheus.url must not contain user info (user:password@); use basic_auth or bearer_token_env")
+		default:
+			if u, err := url.Parse(p.URL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+				add("sources.prometheus.url %q must be an http or https URL", p.URL)
+			}
+		}
+		if p.BearerTokenEnv != "" && !envNamePattern.MatchString(p.BearerTokenEnv) {
+			add("sources.prometheus.bearer_token_env %q is not a valid environment variable name", p.BearerTokenEnv)
+		}
+		if b := p.BasicAuth; b != nil {
+			if p.BearerTokenEnv != "" {
+				add("sources.prometheus: set bearer_token_env or basic_auth, not both")
+			}
+			if b.Username == "" {
+				add("sources.prometheus.basic_auth.username is required")
+			}
+			if !envNamePattern.MatchString(b.PasswordEnv) {
+				add("sources.prometheus.basic_auth.password_env %q is not a valid environment variable name", b.PasswordEnv)
+			}
+		}
+		if p.ServiceLabel != "" && !labelPattern.MatchString(p.ServiceLabel) {
+			add("sources.prometheus.service_label %q is not a Prometheus label name", p.ServiceLabel)
+		}
+		if (p.Requests == "") != (p.Errors == "") {
+			add("sources.prometheus: set both requests and errors, or neither (they must count the same requests)")
+		}
+		for name, q := range map[string]string{"requests": p.Requests, "errors": p.Errors} {
+			if q != "" && !strings.Contains(q, "$bucket") {
+				add("sources.prometheus.%s must use $bucket for the bucket width, as in increase(x[$bucket])", name)
+			}
+		}
 	}
 	if s.SigNoz != nil {
 		if s.SigNoz.URL == "" {

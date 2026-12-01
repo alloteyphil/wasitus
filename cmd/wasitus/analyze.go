@@ -51,7 +51,14 @@ func loadUserRules(cfg *config.Config) ([]byte, error) {
 type analysisSources struct {
 	Errors  collector.ErrorSource
 	Traffic collector.TrafficSource
+	// ErrorsFailed means an error source is configured but unusable (its
+	// collector already failed with bad credentials). The verdict then reads
+	// the errors as missing, not as "no error source".
+	ErrorsFailed bool
 }
+
+// any reports whether there is anything to analyse.
+func (s analysisSources) any() bool { return s.Errors != nil || s.Traffic != nil || s.ErrorsFailed }
 
 // analyzeIncident runs stages 3–5 (fingerprinting, traffic spike detection,
 // change correlation, and verdict) using telemetry from src. Non-fatal query
@@ -69,7 +76,7 @@ func analyzeIncident(
 	changesMissing bool,
 ) analysisResult {
 	var out analysisResult
-	missing := verdict.Missing{Changes: changesMissing}
+	missing := verdict.Missing{Changes: changesMissing, Errors: src.ErrorsFailed}
 
 	var samples []collector.ErrorSample
 	if src.Errors != nil {
@@ -152,6 +159,7 @@ func analyzeIncident(
 		Candidates:     candidates,
 		Traffic:        trafficRes,
 		BaselineErrors: baselineErrors,
+		NoErrorSource:  src.Errors == nil && !src.ErrorsFailed,
 		Missing:        missing,
 	}, verdict.DefaultConfig())
 

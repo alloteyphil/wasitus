@@ -6,6 +6,24 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `sources.prometheus`: read traffic and alert history from any server with
+  the Prometheus HTTP API (Prometheus, Thanos, Mimir, Grafana Cloud,
+  VictoriaMetrics). Alerts come from the `ALERTS` series; traffic from two
+  PromQL queries (defaults for OpenTelemetry HTTP metrics). Bearer or basic
+  auth from environment variables
+  ([ADR-0012](docs/adr/0012-prometheus-source.md)).
+- With no error source configured (Prometheus only), the verdict can still
+  call a traffic surge, at most medium confidence, and otherwise says
+  `UNKNOWN` because the errors cannot be classified, instead of claiming the
+  error samples "could not be read".
+
+### Changed
+- When SigNoz and Prometheus are both configured, traffic comes from
+  Prometheus and error samples from SigNoz.
+- When SigNoz rejects the API key, the verdict is now `UNKNOWN` (error samples
+  could not be read) instead of being left out.
+
 ## [0.1.2] - 2026-12-01
 
 ### Added
