@@ -222,6 +222,9 @@ sources:
   signoz:
     url: http://localhost:8080
     api_key_env: SIGNOZ_API_KEY # secrets only ever come from env vars
+  prometheus:                    # optional; traffic + ALERTS (ADR-0012)
+    url: http://localhost:9090
+    service_label: job
   github:
     token_env: GITHUB_TOKEN     # read-only, fine-grained token
     repos: [alloteyphil/wasitus]

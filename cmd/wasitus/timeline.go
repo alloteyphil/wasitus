@@ -13,6 +13,7 @@ import (
 	"github.com/alloteyphil/wasitus/internal/collector"
 	"github.com/alloteyphil/wasitus/internal/collector/changesfile"
 	"github.com/alloteyphil/wasitus/internal/collector/github"
+	"github.com/alloteyphil/wasitus/internal/collector/prometheus"
 	"github.com/alloteyphil/wasitus/internal/collector/signoz"
 	"github.com/alloteyphil/wasitus/internal/config"
 	"github.com/alloteyphil/wasitus/internal/event"
@@ -77,20 +78,19 @@ func runTimeline(args []string, stdout, stderr io.Writer, now time.Time) int {
 		return exitError
 	}
 
-	collectors, sz, err := buildCollectors(cfg, os.LookupEnv)
+	built, err := buildCollectors(cfg, os.LookupEnv)
 	if err != nil {
 		fmt.Fprintf(stderr, "wasitus: %v\n", err)
 		return exitError
 	}
+	collectors := built.collectors
 
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
 	res := collector.Run(ctx, win.WithLookback(cfg.Lookback), collectors)
 
 	var analysis analysisResult
-	if sz != nil && !hasFatalSigNozFailure(res.Failures) && ctx.Err() == nil {
-		// SigNoz is the only backend so far, and provides both capabilities.
-		src := analysisSources{Errors: sz.Client(), Traffic: sz.Client()}
+	if src := built.analysisSources(res.Failures); src.any() && ctx.Err() == nil {
 		analysis = analyzeIncident(ctx, src, cfg, userRules, win, res.Events, changeSourceFailed(res.Failures))
 	}
 
@@ -140,23 +140,27 @@ func runTimeline(args []string, stdout, stderr io.Writer, now time.Time) int {
 	return exitOK
 }
 
-// hasFatalSigNozFailure reports whether the SigNoz collector already failed
-// with an auth error, so analyzeIncident does not repeat doomed requests.
-func hasFatalSigNozFailure(failures []collector.Failure) bool {
+// hasFatalFailure reports whether the named collector already failed in a way
+// that dooms further requests (bad credentials), per fatal.
+func hasFatalFailure(failures []collector.Failure, name string, fatal func(error) bool) bool {
 	for _, f := range failures {
-		if f.Collector == signoz.Source && (errors.Is(f.Err, signoz.ErrUnauthorized) || errors.Is(f.Err, signoz.ErrForbidden)) {
+		if f.Collector == name && fatal(f.Err) {
 			return true
 		}
 	}
 	return false
 }
 
-// changeSourceFailed reports whether any collector other than SigNoz (that is,
-// a source of change events such as GitHub or the changes file) failed, so the
-// verdict does not claim "no changes" when it could not read them.
+func signozFatal(err error) bool {
+	return errors.Is(err, signoz.ErrUnauthorized) || errors.Is(err, signoz.ErrForbidden)
+}
+
+// changeSourceFailed reports whether a source of change events (GitHub, the
+// changes file) failed, so the verdict does not claim "no changes" when it
+// could not read them. Observability backends are not change sources.
 func changeSourceFailed(failures []collector.Failure) bool {
 	for _, f := range failures {
-		if f.Collector != signoz.Source {
+		if f.Collector != signoz.Source && f.Collector != prometheus.Source {
 			return true
 		}
 	}
@@ -175,31 +179,95 @@ var githubAPI = github.DefaultBaseURL
 // httpRequestTimeout bounds each individual API request; --timeout bounds the run.
 const httpRequestTimeout = 30 * time.Second
 
+// builtSources are the configured collectors, plus the observability backends
+// the analysis reads from directly.
+type builtSources struct {
+	collectors []collector.Collector
+	signoz     *signoz.Collector     // nil when not configured
+	prometheus *prometheus.Collector // nil when not configured
+}
+
 // buildCollectors creates a collector for each configured source. Secrets are
 // read with lookupEnv (normally os.LookupEnv).
-func buildCollectors(cfg *config.Config, lookupEnv func(string) (string, bool)) (cs []collector.Collector, szCollector *signoz.Collector, err error) {
+func buildCollectors(cfg *config.Config, lookupEnv func(string) (string, bool)) (builtSources, error) {
+	var b builtSources
 	if p := cfg.ChangesFilePath(); p != "" {
-		cs = append(cs, changesfile.New(p, cfg.Location()))
+		b.collectors = append(b.collectors, changesfile.New(p, cfg.Location()))
 	}
 	if sz := cfg.Sources.SigNoz; sz != nil {
 		c, err := newSigNozCollector(sz, lookupEnv)
 		if err != nil {
-			return nil, nil, err
+			return builtSources{}, err
 		}
-		cs = append(cs, c)
-		szCollector = c
+		b.collectors = append(b.collectors, c)
+		b.signoz = c
+	}
+	if p := cfg.Sources.Prometheus; p != nil {
+		c, err := newPrometheusCollector(p, lookupEnv)
+		if err != nil {
+			return builtSources{}, err
+		}
+		b.collectors = append(b.collectors, c)
+		b.prometheus = c
 	}
 	if gh := cfg.Sources.GitHub; gh != nil {
 		c, err := newGitHubCollector(gh, cfg.ServiceFor, lookupEnv)
 		if err != nil {
-			return nil, nil, err
+			return builtSources{}, err
 		}
-		cs = append(cs, c)
+		b.collectors = append(b.collectors, c)
 	}
-	if len(cs) == 0 {
-		return nil, nil, errors.New("no collectors configured for the enabled sources")
+	if len(b.collectors) == 0 {
+		return builtSources{}, errors.New("no collectors configured for the enabled sources")
 	}
-	return cs, szCollector, nil
+	return b, nil
+}
+
+// analysisSources picks a backend per capability (ADR-0012): traffic from
+// Prometheus when configured, otherwise SigNoz; error samples from SigNoz
+// only. A backend whose collector already failed fatally (bad credentials)
+// is left out, so the analysis does not repeat doomed requests; its failure
+// is already reported.
+func (b builtSources) analysisSources(failures []collector.Failure) analysisSources {
+	var src analysisSources
+	if b.signoz != nil {
+		if hasFatalFailure(failures, signoz.Source, signozFatal) {
+			src.ErrorsFailed = true // configured but unusable: not "no error source"
+		} else {
+			src.Errors = b.signoz.Client()
+			src.Traffic = b.signoz.Client()
+		}
+	}
+	if b.prometheus != nil && !hasFatalFailure(failures, prometheus.Source, prometheus.IsFatal) {
+		src.Traffic = b.prometheus.Client()
+	}
+	return src
+}
+
+// newPrometheusCollector reads the credentials from the environment variables
+// named in the config; a named but missing variable is an error.
+func newPrometheusCollector(p *config.Prometheus, lookupEnv func(string) (string, bool)) (*prometheus.Collector, error) {
+	opts := prometheus.Options{
+		URL:          p.URL,
+		ServiceLabel: p.ServiceLabel,
+		Requests:     p.Requests,
+		Errors:       p.Errors,
+	}
+	if p.BearerTokenEnv != "" {
+		t, err := config.Secret(p.BearerTokenEnv, lookupEnv)
+		if err != nil {
+			return nil, fmt.Errorf("sources.prometheus: %w; it must hold a read-only token", err)
+		}
+		opts.BearerToken = t
+	}
+	if a := p.BasicAuth; a != nil {
+		pw, err := config.Secret(a.PasswordEnv, lookupEnv)
+		if err != nil {
+			return nil, fmt.Errorf("sources.prometheus.basic_auth: %w", err)
+		}
+		opts.BasicUser, opts.BasicPassword = a.Username, pw
+	}
+	return prometheus.New(opts, p.AlertsEnabled(), &http.Client{Timeout: httpRequestTimeout})
 }
 
 // newSigNozCollector reads the API key from the environment variable named in

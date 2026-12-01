@@ -59,6 +59,33 @@ func TestParseFullConfig(t *testing.T) {
 	}
 }
 
+func TestParsePrometheus(t *testing.T) {
+	c, err := Parse([]byte(`sources:
+  prometheus:
+    url: https://prometheus-prod.grafana.example/api/prom
+    basic_auth: {username: "123456", password_env: PROM_PASSWORD}
+    service_label: service_name
+    requests: sum by (service_name) (increase(http_requests_total[$bucket]))
+    errors: sum by (service_name) (increase(http_requests_total{code=~"5.."}[$bucket]))
+    alerts: false
+`), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := c.Sources.Prometheus
+	if p == nil || p.BasicAuth.Username != "123456" || p.ServiceLabel != "service_name" || p.AlertsEnabled() {
+		t.Errorf("Prometheus = %+v", p)
+	}
+
+	c, err = Parse([]byte("sources:\n  prometheus:\n    url: http://localhost:9090\n"), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := c.Sources.Prometheus; !p.AlertsEnabled() || p.ServiceLabel != "" || p.Requests != "" {
+		t.Errorf("defaults = %+v (empty label and queries mean the collector's defaults)", p)
+	}
+}
+
 func TestParseDefaults(t *testing.T) {
 	// "/abs/changes.yaml" is absolute on Linux and macOS but not on Windows,
 	// which needs a drive letter. t.TempDir() is absolute on every OS.
@@ -106,6 +133,15 @@ func TestParseErrors(t *testing.T) {
 		{"signoz bad scheme", "sources:\n  signoz:\n    url: ftp://x\n", []string{"must be an http or https URL"}},
 		{"signoz url with user info", "sources:\n  signoz:\n    url: https://admin:hunter2@signoz.example\n", []string{"must not contain user info"}},
 		{"signoz bad env name", "sources:\n  signoz:\n    url: http://x\n    api_key_env: my-key\n", []string{"not a valid environment variable name"}},
+		{"prometheus without url", "sources:\n  prometheus:\n    service_label: app\n", []string{"sources.prometheus.url is required"}},
+		{"prometheus bad scheme", "sources:\n  prometheus:\n    url: unix:///prom\n", []string{"sources.prometheus.url", "http or https"}},
+		{"prometheus url with user info", "sources:\n  prometheus:\n    url: https://123:hunter2@prom.example\n", []string{"must not contain user info"}},
+		{"prometheus bad token env", "sources:\n  prometheus:\n    url: http://p\n    bearer_token_env: prom-token\n", []string{"bearer_token_env"}},
+		{"prometheus two auths", "sources:\n  prometheus:\n    url: http://p\n    bearer_token_env: T\n    basic_auth: {username: u, password_env: P}\n", []string{"not both"}},
+		{"prometheus basic auth incomplete", "sources:\n  prometheus:\n    url: http://p\n    basic_auth: {password_env: p-w}\n", []string{"username is required", "password_env"}},
+		{"prometheus bad label", "sources:\n  prometheus:\n    url: http://p\n    service_label: service.name\n", []string{"not a Prometheus label name"}},
+		{"prometheus one query", "sources:\n  prometheus:\n    url: http://p\n    requests: sum(increase(x[$bucket]))\n", []string{"both requests and errors"}},
+		{"prometheus no placeholder", "sources:\n  prometheus:\n    url: http://p\n    requests: sum(increase(x[5m]))\n    errors: sum(increase(y[$bucket]))\n", []string{"requests must use $bucket"}},
 		{"github without token", "sources:\n  github:\n    repos: [a/b]\n", []string{"sources.github.token_env is required"}},
 		{"github without repos", "sources:\n  github:\n    token_env: T\n", []string{"must list at least one repository"}},
 		{"github bad repo", "sources:\n  github:\n    token_env: T\n    repos: [wasitus]\n", []string{`"wasitus" is not in owner/name form`}},

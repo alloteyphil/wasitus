@@ -95,7 +95,7 @@ func TestTimelineConfigProblems(t *testing.T) {
 	if code != exitError || !strings.Contains(errOut, "read config") {
 		t.Errorf("exit %d, stderr %q; want exit %d and read config", code, errOut, exitError)
 	}
-	if _, _, err := buildCollectors(&config.Config{}, os.LookupEnv); err == nil || !strings.Contains(err.Error(), "no collectors configured") {
+	if _, err := buildCollectors(&config.Config{}, os.LookupEnv); err == nil || !strings.Contains(err.Error(), "no collectors configured") {
 		t.Errorf("buildCollectors(empty) error = %v, want no collectors configured", err)
 	}
 }
@@ -178,12 +178,17 @@ func TestTimelineSigNozFailureIsPartial(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	code, _, errOut := runCLI("timeline", "--config", sigNozConfig(t, srv.URL, testSigNozKeyEnv), "--from", "-1h")
+	code, out, errOut := runCLI("timeline", "--config", sigNozConfig(t, srv.URL, testSigNozKeyEnv), "--from", "-1h")
 	if code != exitPartial {
 		t.Errorf("exit = %d, want %d", code, exitPartial)
 	}
 	if !strings.Contains(errOut, "warning: signoz:") || !strings.Contains(errOut, "unauthorized") {
 		t.Errorf("stderr = %q, want signoz unauthorized warning", errOut)
+	}
+	// The rejected key means the errors were not read, which the verdict
+	// says, rather than "no error source" or no verdict at all.
+	if !strings.Contains(out, "UNKNOWN") || !strings.Contains(out, "error samples could not be read") || strings.Contains(out, "no error source") {
+		t.Errorf("output does not report the unread errors:\n%s", out)
 	}
 	if strings.Contains(errOut, "fake-signoz-secret-99") {
 		t.Errorf("stderr leaked API key: %q", errOut)

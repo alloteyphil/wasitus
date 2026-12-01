@@ -128,6 +128,20 @@ in with a password. Note that in SigNoz v0.149.0 a viewer key can also run raw
 ClickHouse SQL queries, so it can read all telemetry in that SigNoz instance
 (see [ADR-0007](docs/adr/0007-signoz-api.md)).
 
+### Prometheus instead of (or with) SigNoz
+
+`sources.prometheus` reads any server with the Prometheus HTTP API: alert
+history from the built-in `ALERTS` series and request/5xx counts per service.
+The default queries read OpenTelemetry HTTP metrics grouped by `job`; set
+`requests`, `errors` and `service_label` for other metric names (see
+`examples/wasitus.example.yaml`). Prometheus counts errors but does not say what
+they were, so on its own wasitus can call a traffic surge (at most medium
+confidence) and otherwise answers `UNKNOWN` with that reason. With SigNoz as
+well, traffic comes from Prometheus and error samples from SigNoz
+([ADR-0012](docs/adr/0012-prometheus-source.md)). Credentials come only from
+environment variables (`bearer_token_env`, or `basic_auth.password_env`), and
+only the read-only `query_range` endpoint is called.
+
 ## Example verdict output
 
 Real table output from `wasitus` on an S7-style red-herring incident: a deploy

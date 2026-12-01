@@ -1,6 +1,6 @@
 # ADR-0012: How wasitus reads Prometheus
 
-Date: 1 Dec 2026 · Status: proposed
+Date: 1 Dec 2026 · Status: accepted
 
 ## Context
 

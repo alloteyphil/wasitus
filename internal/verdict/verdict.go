@@ -60,6 +60,13 @@ type Input struct {
 	// traffic surge (S6) from a spike that triggered new failure modes (S4).
 	BaselineErrors map[fingerprint.Class]int
 
+	// NoErrorSource means no configured source can return error samples (for
+	// example Prometheus only, which counts errors but has no messages). It
+	// differs from Missing.Errors, where a source exists but failed. Decide
+	// can then only call a traffic surge, at most at medium confidence, and
+	// otherwise returns UNKNOWN saying why (ADR-0012).
+	NoErrorSource bool
+
 	// Missing records inputs whose source failed or timed out. Decide never
 	// reads a missing input as "nothing found": it returns UNKNOWN when the
 	// error samples are missing, and otherwise names each gap in Evidence and
@@ -145,6 +152,9 @@ func Decide(in Input, cfg Config) Result {
 	candidates := sortedCandidates(in.Candidates)
 	classes := rankClasses(in.Errors)
 
+	if in.NoErrorSource {
+		return withMissing(decideWithoutErrorSource(in, candidates, cfg), in.Missing)
+	}
 	// Without the window's errors, neither the class shares nor "no new error
 	// classes" can be trusted, so no rule below may decide.
 	if in.Missing.Errors {
@@ -393,6 +403,51 @@ func decideMissingErrors(in Input, candidates []correlate.Candidate, classes []C
 		Evidence:   ev,
 		Candidates: topN(candidates, maxCandidates),
 		TopClasses: classes,
+	}
+}
+
+// decideWithoutErrorSource decides when no source can return error samples.
+// A surge needs only traffic: request counts far above baseline with the 5xx
+// rate steady. Every other verdict needs to know what the errors were, so it
+// is UNKNOWN. Changes are listed but never blamed: a 5xx rise alone cannot
+// tell our bug from a provider failure our code reports as 5xx.
+func decideWithoutErrorSource(in Input, candidates []correlate.Candidate, cfg Config) Result {
+	const noSource = "no error source is configured: the traffic source counts errors but does not say what they were, " +
+		"so wasitus cannot tell our failures from a provider's (add sources.signoz to classify errors)"
+	t := in.Traffic
+	if t != nil && t.IsSpike && errorRateSteady(t, cfg.SurgeMaxErrorRateIncrease) {
+		ev := []string{
+			t.Reason,
+			fmt.Sprintf("error rate %.1f%% vs %.1f%% at baseline", t.WindowErrorRate*100, t.BaselineErrorRate*100),
+			"no error source is configured, so the mix of errors could not be checked",
+		}
+		if len(candidates) > 0 && candidates[0].Score+shareEpsilon >= cfg.MinChangeScore {
+			ev = append(ev, notBlamedChangeLine(candidates[0], "traffic surged with a steady error rate"))
+		}
+		return Result{
+			Side:       SideExternal,
+			Cause:      CauseTraffic,
+			Confidence: ConfidenceMedium,
+			Evidence:   ev,
+			Candidates: topN(candidates, maxCandidates),
+		}
+	}
+
+	ev := []string{noSource}
+	if t != nil {
+		if t.Reason != "" {
+			ev = append(ev, t.Reason)
+		}
+		if t.WindowBuckets > 0 {
+			ev = append(ev, fmt.Sprintf("error rate %.1f%% vs %.1f%% at baseline", t.WindowErrorRate*100, t.BaselineErrorRate*100))
+		}
+	}
+	ev = append(ev, candidateLine(in, candidates)...)
+	return Result{
+		Side:       SideUnknown,
+		Confidence: ConfidenceLow,
+		Evidence:   ev,
+		Candidates: topN(candidates, maxCandidates),
 	}
 }
 

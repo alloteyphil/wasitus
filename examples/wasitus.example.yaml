@@ -19,6 +19,23 @@ sources:
   #   url: http://localhost:8080
   #   api_key_env: SIGNOZ_API_KEY
 
+  # Prometheus, or anything with its HTTP API (Thanos, Mimir, Grafana Cloud,
+  # VictoriaMetrics): alert history from the ALERTS series and 5-minute
+  # traffic buckets (docs/adr/0012-prometheus-source.md). It counts errors but
+  # does not say what they were, so without signoz wasitus can call a traffic
+  # surge and otherwise says UNKNOWN. With both, traffic comes from Prometheus
+  # and error samples from SigNoz.
+  # prometheus:
+  #   url: http://localhost:9090
+  #   bearer_token_env: PROM_TOKEN        # optional; or basic_auth below
+  #   # basic_auth: {username: "123456", password_env: PROM_PASSWORD}
+  #   service_label: job                  # label naming the service (default job)
+  #   # Defaults read OpenTelemetry HTTP metrics. Override both or neither;
+  #   # $bucket is replaced with the bucket width.
+  #   # requests: sum by (job) (increase(http_requests_total[$bucket]))
+  #   # errors: sum by (job) (increase(http_requests_total{code=~"5.."}[$bucket]))
+  #   alerts: true                        # put ALERTS on the timeline
+
   # GitHub: merged pull requests, deployments and releases in the window
   # become change events. Commented out so this example runs offline (the
   # tests run it); uncomment it to read real repositories. The token must be a
