@@ -145,3 +145,27 @@ func TestIdleServiceSpikeIsIgnored(t *testing.T) {
 	}, tr, map[fingerprint.Class]int{fingerprint.ClassCode: 3})
 	wantBlamed(t, v, "orders-v1.4.0")
 }
+
+func TestOwnRateLimiterIsNotAProviderLimit(t *testing.T) {
+	// We lowered storefront's own rate limit; storefront now answers 429 with
+	// no provider involved. Before ADR-0010 the bare 429 read as a provider
+	// limit: EXTERNAL / limit, and the change that caused it was not blamed.
+	ss := make([]fingerprint.Sample, 40)
+	for i := range ss {
+		ss[i] = fingerprint.Sample{Time: blameT0.Add(time.Duration(i) * time.Second), Service: "storefront", HTTPStatus: 429}
+	}
+	v := blameDecide(t, ss, []event.Event{
+		blameChange("storefront-limit", "storefront", "config", blameT0.Add(-3*time.Minute)),
+	}, nil, nil)
+	wantBlamed(t, v, "storefront-limit")
+}
+
+func TestOwnServiceUnavailableIsNotAProviderOutage(t *testing.T) {
+	// orders-service sheds load after a deploy and says "ServiceUnavailable";
+	// no call to a third party failed.
+	ss := blameSamples(40, "orders-service", "HTTP 503 ServiceUnavailable: too many open requests", blameT0)
+	v := blameDecide(t, ss, []event.Event{
+		blameChange("orders-v3", "orders-service", "deploy", blameT0.Add(-4*time.Minute)),
+	}, nil, nil)
+	wantBlamed(t, v, "orders-v3")
+}
