@@ -660,18 +660,23 @@ func errorRateSteady(t *traffic.Result, maxIncrease float64) bool {
 	return t.WindowErrorRate <= t.BaselineErrorRate+maxIncrease+shareEpsilon
 }
 
-// minRateRequestsPerBucket is the least window traffic, in requests per
-// bucket, a service needs before its error rate counts. On a near-idle
+// minRateRequestsPerBucket is the least traffic, in requests per bucket
+// (in the window or expected from the baseline), a service needs before its
+// error rate counts. On a near-idle
 // service one failed request is a large rate (1 of 9 is 11%), which must not
 // block a real surge elsewhere or count as errors rising. It matches the
 // floor below which a service's own spike is ignored.
 const minRateRequestsPerBucket = 10
 
 // rateComparable reports whether r's error rate can be compared with its
-// baseline: both were read, and the window has enough traffic.
+// baseline: both were read, and the service is not near-idle. Volume counts
+// from either side: a busy service whose traffic collapses while all of it
+// fails (clients giving up on a broken checkout) is the rise to catch, not
+// an idle service.
 func rateComparable(r traffic.Result) bool {
+	volume := max(r.WindowRequests, r.ExpectedRequests)
 	return r.WindowBuckets > 0 && r.BaselineBuckets > 0 &&
-		r.WindowRequests >= minRateRequestsPerBucket*r.WindowBuckets
+		volume >= minRateRequestsPerBucket*r.WindowBuckets
 }
 
 // errorRatesSteady is errorRateSteady for in.Traffic and every service in

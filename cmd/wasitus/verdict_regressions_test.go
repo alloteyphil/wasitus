@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -116,9 +117,21 @@ func TestNearIdleFailureDoesNotBlockASurge(t *testing.T) {
 }
 
 // Service "web" has an unrelated surge with steady errors; service "orders"
-// has normal traffic but its 5xx rate jumps from 1% to 60% right after a
-// deploy to orders. The surge on web must not clear the orders deploy.
+// has its 5xx rate jump from 1% right after a deploy to orders. The surge on
+// web must not clear the orders deploy, also when orders' traffic collapses
+// while all of it fails (second review: a window-only volume floor hid it).
 func TestSurgeOnOneServiceDoesNotHideErrorsOnAnother(t *testing.T) {
+	for _, orders := range []collector.TrafficBucket{
+		{Requests: 100, Errors: 60}, // traffic normal, 60% failing
+		{Requests: 9, Errors: 9},    // traffic collapsed, all failing
+	} {
+		t.Run(fmt.Sprintf("orders %d of %d failing", orders.Errors, orders.Requests), func(t *testing.T) {
+			surgeHidesOrders(t, orders)
+		})
+	}
+}
+
+func surgeHidesOrders(t *testing.T, orders collector.TrafficBucket) {
 	cfg := traffic.DefaultConfig()
 	from := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
 	win := event.Window{From: from, To: from.Add(30 * time.Minute)}
@@ -126,7 +139,7 @@ func TestSurgeOnOneServiceDoesNotHideErrorsOnAnother(t *testing.T) {
 	baseB := map[string][]collector.TrafficBucket{}
 	for ts := win.From; ts.Before(win.To); ts = ts.Add(cfg.BucketSize) {
 		winB["web"] = append(winB["web"], collector.TrafficBucket{Start: ts, Requests: 600, Errors: 6})
-		winB["orders"] = append(winB["orders"], collector.TrafficBucket{Start: ts, Requests: 100, Errors: 60})
+		winB["orders"] = append(winB["orders"], collector.TrafficBucket{Start: ts, Requests: orders.Requests, Errors: orders.Errors})
 	}
 	for ts := win.From.Add(-8 * 24 * time.Hour); ts.Before(win.From); ts = ts.Add(cfg.BucketSize) {
 		baseB["web"] = append(baseB["web"], collector.TrafficBucket{Start: ts, Requests: 100, Errors: 1})
