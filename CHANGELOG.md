@@ -39,7 +39,6 @@ All notable changes to this project are documented here. The format follows
   recent change scores high enough, the verdict is now `OUR_SIDE / change`
   (medium); with no such change it stays `EXTERNAL / account` but at most
   medium, and says the denial may be ours.
->>>>>>> origin/main
 
 ## [0.1.1] - 2026-12-01
 
