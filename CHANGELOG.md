@@ -57,6 +57,13 @@ All notable changes to this project are documented here. The format follows
   could not be read) instead of being left out.
 
 ### Fixed
+- Python errors that name their host as `host='...'` with no URL (urllib3
+  under requests: `HTTPConnectionPool(host='agent', port=8080): Max retries
+  exceeded`) now count that host as the failed call's peer. Before, a
+  client call's failure to reach one of `internal_hosts` was read as a third
+  party's, so the OpenTelemetry Demo bench got `EXTERNAL / dependency`, high,
+  for two failures in the shop's own code. Host names holding a colon (other
+  than IPv6), white space or control characters are no longer accepted.
 - The traffic check rounded the window's end down to 5 minutes, so with
   `--to now` up to the last 5 minutes were invisible to it: an incident that
   began in the current bucket looked like normal traffic. The running bucket

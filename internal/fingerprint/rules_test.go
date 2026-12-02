@@ -354,6 +354,18 @@ func TestFallbacks(t *testing.T) {
 			Sample{Outbound: true, Message: `Post "http://orders-service:8081/orders": EOF`},
 			ClassCode, FallbackOurs,
 		},
+		{
+			// Found by the OpenTelemetry Demo bench: the load generator's
+			// failed calls to its own "agent" counted as a third party.
+			"outbound python error naming our own host",
+			Sample{Outbound: true, Message: `HTTPConnectionPool(host='orders-service', port=8081): Max retries exceeded with url: /orders`},
+			ClassCode, FallbackOurs,
+		},
+		{
+			"outbound python error naming a third party",
+			Sample{Outbound: true, Message: `HTTPSConnectionPool(host='api.mockpay.test', port=443): Read timed out.`},
+			ClassDependency, FallbackOutbound,
+		},
 		{"inbound", Sample{HTTPStatus: 500, ExceptionType: "runtime.boundsError"}, ClassCode, FallbackOurs},
 		{
 			"inbound naming a third party is still ours without a rule",
@@ -389,6 +401,25 @@ func TestPeerOf(t *testing.T) {
 		{"escaped JSON quotes", Sample{Message: `Post \"http://mockpay:8090/v1/charges\": EOF`}, "mockpay"},
 		{"no URL", Sample{Message: "dial tcp 10.0.0.1:8090: connection refused"}, ""},
 		{"empty authority", Sample{Message: `Post "http:///x"`}, ""},
+		{
+			"python urllib3 names the host without a URL",
+			Sample{Message: `HTTPConnectionPool(host='agent', port=8080): Max retries exceeded with url: /prompt (Caused by NameResolutionError("HTTPConnection(host='agent', port=8080): Failed to resolve 'agent'"))`},
+			"agent",
+		},
+		{"python HTTPS pool, double quotes", Sample{Message: `HTTPSConnectionPool(host="API.MockPay.test", port=443): Read timed out.`}, "api.mockpay.test"},
+		{"host argument in escaped JSON", Sample{Message: `{"error":"HTTPConnectionPool(host=\'mockpay\', port=8090)"}`}, "mockpay"},
+		{
+			"a host argument after a URL is the innermost call",
+			Sample{Message: `Post "http://orders-service:8081/orders": HTTP 502: HTTPSConnectionPool(host='api.mockpay.test', port=443): timeout`},
+			"api.mockpay.test",
+		},
+		{
+			"a URL after a host argument is the innermost call",
+			Sample{Message: `HTTPConnectionPool(host='orders-service', port=8081): HTTP 502: Post "https://api.mockpay.test/v1/charges": timeout`},
+			"api.mockpay.test",
+		},
+		{"ghost= is not a host argument", Sample{Message: `ghost='agent' failed`}, ""},
+		{"empty host argument", Sample{Message: `HTTPConnectionPool(host='', port=80)`}, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

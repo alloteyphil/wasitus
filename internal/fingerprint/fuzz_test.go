@@ -43,6 +43,34 @@ func FuzzSignature(f *testing.F) {
 	})
 }
 
+// FuzzPeerOf feeds arbitrary error text to the peer finder. It must never
+// panic, and a host it returns is already reduced: lower case, no port, no
+// scheme, no quotes, no white space.
+func FuzzPeerOf(f *testing.F) {
+	seeds := []string{
+		"",
+		`Post "http://mockpay:8090/v1/charges": EOF`,
+		`HTTPConnectionPool(host='agent', port=8080): Max retries exceeded with url: /prompt`,
+		`HTTPSConnectionPool(host="API.example", port=443): Read timed out.`,
+		`{"e":"HTTPConnectionPool(host=\'mockpay\', port=8090)"}`,
+		`host='' host=" " host=''' http:///x`,
+		`GET http://user:pw@[2001:db8::1]:8443/x then host='a:1'`,
+		"\xff host='\xfe'",
+	}
+	for _, s := range seeds {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, msg string) {
+		got := peerOf(&Sample{Message: msg})
+		if got != hostOf(got) {
+			t.Fatalf("peerOf(%q) = %q, not reduced (hostOf gives %q)", msg, got, hostOf(got))
+		}
+		if strings.ContainsAny(got, "'\"\\ \t\n") {
+			t.Fatalf("peerOf(%q) = %q contains a quote or white space", msg, got)
+		}
+	})
+}
+
 // FuzzLoadRules feeds arbitrary bytes to LoadRules as user rules. It must
 // never panic, and a rule set it accepts must classify any sample into a
 // valid class.
