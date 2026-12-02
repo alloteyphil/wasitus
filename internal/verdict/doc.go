@@ -29,7 +29,7 @@
 //
 // Without an error source (Input.NoErrorSource, Prometheus only) the order
 // is: traffic surge, then a certificate or credential expired now
-// (ADR-0014), then a provider's probe failing at the rise of errors
+// (ADR-0014), then a provider's probe that started failing at the rise
 // (ADR-0015 rule 4), then a provider's declared major incident (ADR-0013),
 // then UNKNOWN. Status pages, expiry findings and probe failure runs are
 // evidence on every verdict; probes of several providers failing together

@@ -50,7 +50,7 @@ With dependency probes (ADR-0015: a `blackbox_exporter` probing mockpay, plus a
 healthy comparison probe, listed under `probes`), S2 on Prometheus reaches
 `EXTERNAL / dependency` at **medium**: errors rose while mockpay's probe was
 failing and the comparison stayed healthy. It stays **low** when a deploy (for
-example from an earlier S1 or S7 run) came just before the rise, by design.
+example from an earlier S1 or S7 run) came just before or during the rise, by design.
 The lab's prober and probe config come in a later change.
 
 mockpay's status page (`/status/api/v2/incidents.json`) opens an incident for

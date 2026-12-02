@@ -602,7 +602,7 @@ func decideWithoutErrorSource(in Input, candidates []correlate.Candidate, cfg Co
 		}
 	}
 
-	// Errors rose while one provider's probe was failing at the rise
+	// Errors rose as one provider's probe started failing
 	// (ADR-0015 rule 4). After expiry, because an HTTPS probe also fails on
 	// an expired certificate; before the status page, which then only adds
 	// evidence.

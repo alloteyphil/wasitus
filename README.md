@@ -198,10 +198,12 @@ only a note. Missing samples are never read as healthy. Without
 `blackbox_exporter` (or another exporter of `probe_success`) there is no
 history, and wasitus cannot use probes to explain a past incident.
 
-With no error source (Prometheus only), errors that rose while one provider's
-probe was failing give `EXTERNAL / dependency`: **medium** when another
-provider's probe stayed healthy over the same time and no likely change came
-just before the rise, otherwise **low**. When probes of several providers fail
+With no error source (Prometheus only), errors that rose just as one
+provider's probe started failing give `EXTERNAL / dependency`: **medium** when
+another provider's probe stayed healthy over the same time and no likely
+change came just before or during the rise, otherwise **low**. A probe that
+was already failing long before the rise (a wrong URL, an unrelated outage)
+is listed but never blamed. When probes of several providers fail
 together, the cause may be our own outbound network (NAT, DNS, firewall,
 proxy), so probes decide nothing and the evidence says to check it. The
 comparison probe only helps if it **uses the same outbound path** as your

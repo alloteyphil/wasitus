@@ -5,14 +5,20 @@ Date: 2 Dec 2026 · Status: accepted
 Implementation notes: notes (blips, live results, no history, gaps) go in the
 timeline's warnings, as the output has no separate notes section. Live probes
 are not sent at all when the window does not reach now. A run ended by a gap
-ends one step after its last failing step, moved back like any other. When
-two runs overlap the deciding range without failing together, the earliest
-decides. The comparison probe is read from the run's start to its end (or the
-end of the history). A change source that failed keeps rule 4 at low, since
-"no change before the rise" is then unknown. Changes are ranked against the
-rise once per service whose errors rose, keeping each change's best score.
-`probes.targets` must not be empty, and a live probe's URL must be http or
-https without user info.
+ends one step after its last failing step, moved back like any other. A run
+whose first failing step is the first sample (the first step, or the first
+after nothing but missing steps) is "already failing". When two runs start in
+the deciding range without failing together, the earliest decides. Rule 3's
+match is evidence only, so it keeps any run that overlaps the range. The
+comparison probe is read from the run's start to its end (or the end of the
+history). A change source that failed keeps rule 4 at low, since "no change
+before or during the rise" is then unknown. Changes are ranked against the
+end of the rise bucket once per service whose errors rose, keeping each
+change's best score. Live probes run at the same time (at most 16 at once).
+`probes.targets` must not be empty, and a live probe's URL (`live_url` is
+checked even with `live` off) must be http or https without user info.
+Review fixes (2 Dec 2026): a deciding run must start in the deciding range,
+and changes inside the rise bucket count.
 
 ## Context
 
@@ -148,9 +154,10 @@ probes:
   - With error samples: from 5 minutes before the first symptom to 15
     minutes after it.
 - **Several providers fail together:** the probes of two or more providers
-  each have a failure run that overlaps the same 5-minute bucket, and that
-  bucket overlaps the deciding range. Unrelated failures later in the window
-  do not count.
+  each have a failure run that starts in the deciding range (as in rule 4)
+  and overlaps the same 5-minute bucket. Unrelated failures later in the
+  window do not count, and neither does a probe that was failing long
+  before.
 - **Healthy comparison probe:** another provider's probe whose steps during
   the deciding run are present for at least 80% of the run and all read 1.
 
@@ -178,22 +185,28 @@ probes:
 4. **Without an error source** (Prometheus only). The verdict is `EXTERNAL /
    dependency` when all of these hold:
    - there is a rise;
-   - one provider's failure run is failing at some point in the deciding
-     range. A run that starts later in the window does not count, so a
-     provider blip after our own deploy broke things is only evidence.
+   - one provider's failure run **starts** in the deciding range, at a known
+     time. A run that starts later in the window does not count, so a
+     provider blip after our own deploy broke things is only evidence. A
+     run that started earlier, or that was already failing when the
+     history began, does not count either: a permanently broken probe (a
+     wrong URL) or an unrelated long outage would otherwise be blamed for
+     any later rise. Such runs stay evidence (rule 1).
 
    Confidence is:
    - **medium** when a healthy comparison probe exists, and no change
-     candidate at or above `MinChangeScore` comes before the rise. For this
-     check, changes are ranked against the rise, not the first symptom.
-     Today's ranking drops changes made after the first symptom, and with no
-     alert the first symptom is the window start, so a deploy just before
-     the rise would otherwise never be seen;
+     candidate at or above `MinChangeScore` comes before or during the
+     rise. For this check, changes are ranked against the end of the rise
+     bucket, not the first symptom. Today's ranking drops changes made
+     after the first symptom, and with no alert the first symptom is the
+     window start, so a deploy just before the rise would otherwise never be
+     seen; and the rise is known only to its bucket, so a deploy inside the
+     rise bucket may have caused it too;
    - **low** otherwise: no comparison, a comparison with gaps or failed
-     queries, or a likely change before the rise. When such a change is
-     the reason for low, the evidence names it ("deploy orders-service
-     v1.4.0 at 10:00 came before the rise"), even if the first-symptom
-     ranking shows no changes.
+     queries, or a likely change before or during the rise. When such a
+     change is the reason for low, the evidence names it ("deploy
+     orders-service v1.4.0 at 10:00 came before or during the rise"), even
+     if the first-symptom ranking shows no changes.
 5. **Order without an error source.** Surge, then expiry (ADR-0014), then
    rule 4, then the status page (ADR-0013 rule 3), then `UNKNOWN`. Expiry
    comes before rule 4 because an HTTPS probe also fails on an expired
