@@ -190,6 +190,9 @@ failures except through that one parsing bug.
 6. **Each flag at least twice, in a shuffled order**, so one noisy window
    does not decide a score.
 7. **Both passes kept.** The difference shows what noise costs wasitus.
+8. **A start dry-run tool.** ADR-0016's dry run was a throwaway test (its
+   output is in `results/pass1/dryrun-adr0016.txt`). It becomes a bench
+   tool, not a unit test, as unit tests must not query SigNoz.
 
 Changes to wasitus itself that these runs suggest are listed in
 [docs/PLAN.md §5c](../../docs/PLAN.md). They wait for the scorecard.

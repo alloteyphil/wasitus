@@ -287,7 +287,8 @@ above.
   real incident is dropped too. In pass 1, every run gave the same verdict
   with and without its flag flip. Decided in
   [ADR-0016](adr/0016-incident-start-ongoing-errors.md) (accepted after a
-  dry run on pass 1, where it kept 2 of the 6 flips instead of none): error
+  dry run on pass 1, where it kept 2 of the 6 flips instead of none; start
+  only, verdicts not yet re-scored): error
   groups that were already happening through the lookback no longer set
   the start (the error-rate rise is kept for later). Next: invariant tests,
   the code, then a re-score of pass 1. Its evidence
