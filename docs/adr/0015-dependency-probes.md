@@ -1,6 +1,18 @@
 # ADR-0015: Synthetic dependency probes
 
-Date: 2 Dec 2026 · Status: proposed
+Date: 2 Dec 2026 · Status: accepted
+
+Implementation notes: notes (blips, live results, no history, gaps) go in the
+timeline's warnings, as the output has no separate notes section. Live probes
+are not sent at all when the window does not reach now. A run ended by a gap
+ends one step after its last failing step, moved back like any other. When
+two runs overlap the deciding range without failing together, the earliest
+decides. The comparison probe is read from the run's start to its end (or the
+end of the history). A change source that failed keeps rule 4 at low, since
+"no change before the rise" is then unknown. Changes are ranked against the
+rise once per service whose errors rose, keeping each change's best score.
+`probes.targets` must not be empty, and a live probe's URL must be http or
+https without user info.
 
 ## Context
 

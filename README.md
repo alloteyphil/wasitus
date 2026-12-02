@@ -171,6 +171,48 @@ error source, errors up, and something expired right now in a window that
 reaches now: `EXTERNAL / expiry` at low confidence. A certificate that is fine
 today is never taken as evidence about a past incident.
 
+### Dependency probes
+
+The top-level `probes` block lists provider endpoints that a prober checks
+([ADR-0015](docs/adr/0015-dependency-probes.md)):
+
+```yaml
+probes:
+  probe_label: instance          # default: blackbox_exporter's target label
+  range: 2m                      # default; whole minutes, at least twice the scrape interval
+  targets:
+    - provider: mockpay
+      target: https://api.mockpay.example/v1/ping
+      hosts: [api.mockpay.example]   # optional; default: the target URL's host
+    - provider: outbound-check       # a comparison: an external host on the same outbound path
+      target: https://www.example.com/
+      live: true                     # optional: also probe once now
+```
+
+**Probe history needs a prober that ran during the incident.** wasitus reads
+`probe_success` from `sources.prometheus`, as Prometheus's
+[blackbox_exporter](https://github.com/prometheus/blackbox_exporter) records
+it, at a 1-minute step. Each failure run (at least two failed probes) is an
+event on the timeline and a line in the evidence; a single failed probe is
+only a note. Missing samples are never read as healthy. Without
+`blackbox_exporter` (or another exporter of `probe_success`) there is no
+history, and wasitus cannot use probes to explain a past incident.
+
+With no error source (Prometheus only), errors that rose while one provider's
+probe was failing give `EXTERNAL / dependency`: **medium** when another
+provider's probe stayed healthy over the same time and no likely change came
+just before the rise, otherwise **low**. When probes of several providers fail
+together, the cause may be our own outbound network (NAT, DNS, firewall,
+proxy), so probes decide nothing and the evidence says to check it. The
+comparison probe only helps if it **uses the same outbound path** as your
+services: a host inside your own network proves nothing about the way out.
+
+`live: true` sends one `GET` to `live_url` (default: `target`) from the machine
+running wasitus: no redirects, no credentials, no body read, 5-second timeout.
+It **describes only now** and only from that machine, so it is shown as a note
+when the window ends within 10 minutes of the run, and never changes the
+verdict.
+
 ## Example verdict output
 
 Real table output from `wasitus` on an S7-style red-herring incident: a deploy

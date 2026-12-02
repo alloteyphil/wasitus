@@ -7,6 +7,15 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `probes`: synthetic dependency probes. Probe history (`probe_success` from
+  `blackbox_exporter`, read through `sources.prometheus`) puts provider
+  failure runs on the timeline and in every verdict's evidence. With no error
+  source, errors rising while one provider's probe failed give `EXTERNAL /
+  dependency`, medium with a healthy comparison probe and no change just
+  before the rise, else low; probes of several providers failing together
+  decide nothing and cap a dependency verdict at low. Optional live probes
+  (`live: true`) add a note about now
+  ([ADR-0015](docs/adr/0015-dependency-probes.md)).
 - `expiry` checks for listed certificates (TLS handshake, not verified),
   domains (RDAP via rdap.org) and credential end dates. Findings in the
   window, or still expired now, are listed in the evidence; with no error
