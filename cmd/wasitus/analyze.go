@@ -227,6 +227,7 @@ func analyzeIncident(
 		BaselineErrors:    baselineErrors,
 		NoErrorSource:     src.Errors == nil && !src.ErrorsFailed,
 		NoChangeSource:    cfg.Sources.GitHub == nil && cfg.Sources.ChangesFile == "",
+		LateChanges:       lateChanges(events, fpReport, win),
 		ProviderIncidents: providerIncidents(events, fpReport, win),
 		Probes:            probeHistories(src.Probes),
 		FirstSymptom:      firstSymptom(events, fpReport, win),
@@ -540,14 +541,9 @@ func rankChanges(
 	// A change made after the incident had already started (a responder's
 	// rollback or hotfix) cannot have caused it, even if it came before a
 	// later cascaded symptom in another service.
-	start := targets[0].Start
-	for _, sym := range targets[1:] {
-		if sym.Start.Before(start) {
-			start = sym.Start
-		}
-	}
+	start := incidentStart(targets)
 	events = slices.DeleteFunc(slices.Clone(events), func(e event.Event) bool {
-		return e.Kind == event.KindChange && e.Time.After(start)
+		return isLateChange(e, start)
 	})
 
 	type changeKey struct {
@@ -580,6 +576,39 @@ func rankChanges(
 		)
 	})
 	return out
+}
+
+// incidentStart is the earliest of the symptom targets: when the incident
+// began, for deciding which changes can have caused it.
+func incidentStart(targets []correlate.Symptom) time.Time {
+	start := targets[0].Start
+	for _, sym := range targets[1:] {
+		if sym.Start.Before(start) {
+			start = sym.Start
+		}
+	}
+	return start
+}
+
+// isLateChange reports whether e is a change made after the incident began.
+func isLateChange(e event.Event, start time.Time) bool {
+	return e.Kind == event.KindChange && e.Time.After(start)
+}
+
+// lateChanges counts the changes rankChanges leaves out because they came
+// after the incident began (its start is firstSymptom's), once per change
+// ID and source as rankChanges keys them, so the verdict does not read "no
+// changes" as "none at all".
+func lateChanges(events []event.Event, fp fingerprint.Report, win event.Window) int {
+	start := incidentStart(symptomTargets(events, fp, win))
+	type changeKey struct{ id, source string }
+	seen := make(map[changeKey]bool)
+	for _, e := range events {
+		if isLateChange(e, start) {
+			seen[changeKey{e.ID, e.Source}] = true
+		}
+	}
+	return len(seen)
 }
 
 // minSymptomShare is the least share of the window's errors a service needs

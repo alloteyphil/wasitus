@@ -80,6 +80,12 @@ type Input struct {
 	// read. It keeps the probe rule (ADR-0015 rule 4) at low.
 	NoChangeSource bool
 
+	// LateChanges counts recorded changes (one per change ID and source)
+	// left out of Candidates because they came after FirstSymptom; the rule
+	// is that a rollback or hotfix is not a cause. With no candidate, the
+	// evidence names them, so "no changes" does not read as "none at all".
+	LateChanges int
+
 	// ProviderIncidents are incidents providers declared on their status
 	// pages that overlap the first symptom (ADR-0013). They are evidence,
 	// listed on every verdict; only without an error source can a major one
@@ -436,7 +442,7 @@ func decideExternalClass(
 		ev = append(ev, notBlamedChangeLine(candidates[0],
 			fmt.Sprintf("%s of errors are %s failures", pct(top.Share), top.Class)))
 	} else if len(candidates) == 0 && !in.Missing.Changes {
-		ev = append(ev, "no changes recorded in the lookback window")
+		ev = append(ev, noCandidateLine(in, "no changes recorded in the lookback window"))
 	}
 
 	return Result{
@@ -487,7 +493,7 @@ func decideCodeClass(
 	case len(candidates) == 0 && in.Missing.Changes:
 		ev = append(ev, "no readable change to attribute the code errors to")
 	case len(candidates) == 0:
-		ev = append(ev, "no changes in the lookback window to attribute the code errors to")
+		ev = append(ev, noCandidateLine(in, "no changes in the lookback window to attribute the code errors to"))
 	default:
 		ev = append(ev, fmt.Sprintf("best change candidate %q scored %.2f, below the %.2f threshold",
 			candidates[0].Change.Title, candidates[0].Score, cfg.MinChangeScore))
@@ -660,8 +666,25 @@ func candidateLine(in Input, candidates []correlate.Candidate) []string {
 	case in.Missing.Changes:
 		return nil // Missing.evidence says the change source failed
 	default:
-		return []string{"no changes recorded in the lookback window"}
+		return []string{noCandidateLine(in, "no changes recorded in the lookback window")}
 	}
+}
+
+// noCandidateLine explains an empty candidate list: none (no change in the
+// lookback window before the first symptom), plus any changes left out
+// because they came after it. It states the rule, not that a late change
+// could not have caused the incident: when errors that were already there
+// set the first symptom, a late change may well be the real cause.
+func noCandidateLine(in Input, none string) string {
+	if in.LateChanges <= 0 {
+		return none
+	}
+	what := "1 change after it is"
+	if in.LateChanges > 1 {
+		what = fmt.Sprintf("%d changes after it are", in.LateChanges)
+	}
+	return fmt.Sprintf("%s (first symptom at %s UTC); %s not considered as a cause",
+		none, in.FirstSymptom.UTC().Format("2006-01-02 15:04"), what)
 }
 
 func errorMixStable(in Input, tolerance float64) bool {
