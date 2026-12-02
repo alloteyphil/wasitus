@@ -301,7 +301,7 @@ func TestFirstRise(t *testing.T) {
 		ok   bool
 	}{
 		{"earliest across rising services", Input{ServiceTraffic: map[string]traffic.Result{
-			"a": r(0.2, t0.Add(20*time.Minute)), "b": r(0.2, t0.Add(10*time.Minute))}}, t0.Add(10 * time.Minute), "b", true},
+			"a": r(0.2, t0.Add(20*time.Minute)), "b": r(0.2, t0.Add(10*time.Minute))}}, t0.Add(10 * time.Minute), "a,b", true},
 		// b's own bucket rose, but its window-wide rate did not: it cannot set the rise.
 		{"only services whose errors rose", Input{ServiceTraffic: map[string]traffic.Result{
 			"a": r(0.2, t0.Add(20*time.Minute)), "b": r(0.03, t0.Add(10*time.Minute))}}, t0.Add(20 * time.Minute), "a", true},
@@ -312,8 +312,8 @@ func TestFirstRise(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			at, svc, ok := FirstRise(tt.in)
-			if !at.Equal(tt.want) || svc != tt.svc || ok != tt.ok {
+			at, svcs, ok := FirstRise(tt.in)
+			if svc := strings.Join(svcs, ","); !at.Equal(tt.want) || svc != tt.svc || ok != tt.ok {
 				t.Errorf("FirstRise = %v, %q, %v; want %v, %q, %v", at, svc, ok, tt.want, tt.svc, tt.ok)
 			}
 		})

@@ -73,22 +73,37 @@ type rise struct {
 // FirstRise returns the start of the earliest rise bucket
 // (traffic.Result.FirstRiseBucket) across the services whose window-wide
 // error rate rose by at least 5 points over a comparable baseline, as in
-// the status-page rule, and that service's name ("" for in.Traffic). The
-// analysis ranks changes against it (Input.RiseCandidates).
-func FirstRise(in Input) (time.Time, string, bool) {
-	r, ok := firstRise(in)
-	return r.at, r.service, ok
+// the status-page rule, and the names of those services, sorted ("" for
+// in.Traffic). The analysis ranks changes against the rise for each of them
+// (Input.RiseCandidates).
+func FirstRise(in Input) (time.Time, []string, bool) {
+	all := risingBuckets(in)
+	if len(all) == 0 {
+		return time.Time{}, nil, false
+	}
+	services := make([]string, len(all))
+	for i, r := range all {
+		services[i] = r.service
+	}
+	return earliest(all).at, services, true
 }
 
+// firstRise is the earliest rise bucket, with its service.
 func firstRise(in Input) (rise, bool) {
-	var best rise
-	found := false
+	all := risingBuckets(in)
+	if len(all) == 0 {
+		return rise{}, false
+	}
+	return earliest(all), true
+}
+
+// risingBuckets returns each service, by name, whose error rate rose and
+// that has a rise bucket.
+func risingBuckets(in Input) []rise {
+	var out []rise
 	consider := func(svc string, r traffic.Result) {
-		if !rateComparable(r) || r.WindowErrorRate < r.BaselineErrorRate+statusPageErrorRise-shareEpsilon || r.FirstRiseBucket.IsZero() {
-			return
-		}
-		if !found || r.FirstRiseBucket.Before(best.at) {
-			best, found = rise{at: r.FirstRiseBucket, service: svc, result: r}, true
+		if rateComparable(r) && r.WindowErrorRate >= r.BaselineErrorRate+statusPageErrorRise-shareEpsilon && !r.FirstRiseBucket.IsZero() {
+			out = append(out, rise{at: r.FirstRiseBucket, service: svc, result: r})
 		}
 	}
 	for _, svc := range slices.Sorted(maps.Keys(in.ServiceTraffic)) {
@@ -98,7 +113,19 @@ func firstRise(in Input) (rise, bool) {
 	if len(in.ServiceTraffic) == 0 && in.Traffic != nil {
 		consider("", *in.Traffic)
 	}
-	return best, found
+	return out
+}
+
+// earliest returns the rise with the earliest bucket; the first by name on
+// a tie.
+func earliest(all []rise) rise {
+	best := all[0]
+	for _, r := range all[1:] {
+		if r.at.Before(best.at) {
+			best = r
+		}
+	}
+	return best
 }
 
 // decidingRange is where a probe failure must fall to count (ADR-0015):
