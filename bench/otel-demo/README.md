@@ -1,0 +1,209 @@
+# Bench: the OpenTelemetry Demo
+
+The scenario suite only proves wasitus on incidents we staged in our own lab.
+This bench runs it against the
+[OpenTelemetry Demo](https://github.com/open-telemetry/opentelemetry-demo)
+(release 3.1.0): a shop of about 15 services written by other people, with
+feature flags that make its own code fail. It is the first source of the
+real-incident scorecard planned for v0.3.
+
+No employer data is involved: everything runs on this machine (ADR-0002).
+
+## What it measures
+
+- `expected.yaml`: the right answer for each flag, written **before** any run
+  from the flag's own description. Labels are never changed after a result.
+- `wasitus.yaml`: the config the shop's team would write: their SigNoz, their
+  feature-flag change log, and their own hosts.
+- `score.sh` runs wasitus on each incident twice, with and without the flag
+  flips in the change log, and scores every verdict as `correct`,
+  `abstained` (UNKNOWN), `wrong-cause` (right side, wrong cause) or
+  `wrong-side`.
+
+Every flag in this first set is the shop's own fault except the homepage
+flood, so it mostly tests that wasitus does **not** blame a provider for our
+own failures. External causes come from other v0.3 sources (public
+postmortems).
+
+## Run it
+
+Needs Docker with about 8 GB of memory, jq and Ruby (for reading YAML).
+
+```sh
+git clone --branch 3.1.0 --depth 1 https://github.com/open-telemetry/opentelemetry-demo.git ../opentelemetry-demo
+export OTEL_DEMO_DIR=$PWD/../opentelemetry-demo
+
+bench/otel-demo/run.sh up       # lab SigNoz + the demo (shop on http://localhost:8070)
+bench/otel-demo/run.sh flags    # 60 min baseline, then each flag 10 min on, 15 min off (~3.5 h)
+go build -o wasitus ./cmd/wasitus
+set -a && source demo/.env && set +a
+bench/otel-demo/score.sh        # writes out/scorecard.md
+bench/otel-demo/run.sh down && make lab-down
+```
+
+`out/` is working output and is not committed. A finished pass is copied to
+`results/pass<N>/` (without the empty `.stderr` files) and kept as scored.
+
+`run.sh up` stops the lab's own services (storefront, mockpay, trafficgen,
+Prometheus) so only the demo's traffic reaches SigNoz, and moves the demo's
+front door from 8080 (SigNoz) to 8070. `run.sh reset` turns every flag off.
+
+## First pass: results (2 Dec 2026)
+
+Six flags, each 10 minutes on, scored at 20:04 UTC by wasitus built from
+`main` at b771c7a. Kept in [`results/pass1/`](results/pass1/): the scorecard,
+each verdict as JSON, the flag log and the configs used.
+
+| run | expected | verdict (same with and without changes) | score |
+|---|---|---|---|
+| payment-failure | OUR_SIDE | UNKNOWN, low | abstained, mixed |
+| payment-unreachable | OUR_SIDE | UNKNOWN, low | abstained |
+| product-catalog-failure | OUR_SIDE | EXTERNAL / dependency, high | **wrong side** |
+| ad-failure | OUR_SIDE | UNKNOWN, low | abstained, mixed |
+| catalog-lock-contention | OUR_SIDE | UNKNOWN, low | abstained, mixed |
+| homepage-flood | EXTERNAL / traffic | EXTERNAL / dependency, high | wrong cause |
+
+**0 of 6 correct**; two wrong at high confidence. *Mixed* means a demo
+service restarted on its own inside the run's window: payment-failure
+(checkout 17:25, product-catalog 17:39), ad-failure (product-catalog 18:58),
+catalog-lock-contention (checkout 19:16). Docker keeps only each container's
+last start, so runs 2 and 3 were not checked for restarts.
+
+**Two rows show no sign of their fault** (independent review of #64), so
+they score the background noise, not wasitus on the flag:
+product-catalog-failure's window (18:08–18:38) has no product-catalog
+errors and no alert, and homepage-flood's has no traffic symptom at all. In
+this setup `EXTERNAL / traffic` could not be reached. Pass 2 checks that
+each flag takes effect before scoring it.
+
+**The windows overlap.** The 15-minute lead equals the gap between runs, so
+each window starts at the previous run's "off" flip, and the 60-minute
+lookback reaches the two runs before. Every run read one change log with all
+the flips, so in the with-changes reports the top change candidate was the
+previous run's flag (payment-unreachable: "set paymentFailure to off",
+0.72; catalog-lock-contention: "set adFailure to off", 0.79). That is the
+bench's layout, not wasitus picking a wrong change. Pass 2 fixes it (below).
+
+Both findings come from one source of noise: the load generator calls the
+demo's `agent`, which core mode does not run, about 110 failed calls per
+window.
+
+1. **Python errors hid the host (fixed in #63).** urllib3 writes
+   `HTTPConnectionPool(host='agent', port=8080): Max retries exceeded`, with
+   no URL. wasitus found no host, so although `agent` was in
+   `internal_hosts`, these failed calls counted as a third party's and
+   decided both wrong verdicts. With the fix, the same windows give
+   `UNKNOWN`, low, all six, with 94–98% of errors read as code. The
+   scorecard above is kept as scored.
+2. **A flag flip during constant errors is never a candidate (open).** A
+   change made after the incident's first symptom is dropped, so a
+   responder's rollback is never blamed. With errors all the time, the
+   "first symptom" is the start of the window, and every flag flip 15
+   minutes later is dropped: with and without changes gave the same
+   verdict in every run. The start of an incident should probably be where
+   errors rise, not the first error. This changes the verdict, so it needs
+   a decision first ([docs/PLAN.md §5c](../../docs/PLAN.md)). A related
+   message is wrong too: payment-failure says "no changes recorded in the
+   lookback window" although its flip is in the log; it was dropped, not
+   missing.
+
+What went right: wasitus never blamed a provider for the shop's own
+failures except through that one parsing bug.
+
+### Notes from running it
+
+- **The images must be pinned.** The demo's `.env` says `DEMO_VERSION=latest`
+  even at the 3.1.0 tag, so newer images ran against the 3.1.0 compose files
+  (the newest recommendation image failed its health check). `run.sh` pins
+  `DEMO_VERSION=3.1.0`.
+- **The baseline is noisy.** With no flag on, the error-rate alert fired and
+  resolved on its own several times. flagd answers "Flag not found" all the
+  time. product-catalog and checkout restarted on their own: product-catalog
+  runs at about 86% of its 20 MiB limit, and its health check times out now
+  and then (Docker did not report it as killed for memory). wasitus read the
+  quiet hour (16:35–17:10 UTC) as `UNKNOWN`, low: 67% of errors were code
+  and nothing had changed. That is the right answer: it did not blame a
+  provider.
+- **Restarts fall inside run windows.** In the first run (`paymentFailure`
+  50%, 17:33–17:43 UTC), checkout restarted at 17:25, inside the window's
+  lead, and product-catalog at 17:39, while the flag was on. Such runs
+  are scored, but reported as **mixed**: their verdict rests on the flag
+  and an unplanned failure together.
+- **One config gap, fixed before the first flag.** The load generator also
+  calls the demo's own AI agent (`agent`), which core mode does not start.
+  It was missing from `internal_hosts`, so its errors counted as a third
+  party. It was added at 17:15 UTC, before any flag ran (see the note in
+  `wasitus.yaml`).
+- **Not exactly reproducible from these scripts.** Runs 1–3 ran under an
+  earlier `run.sh` (its first log line, "waiting 60m for a traffic
+  baseline", differs); resume support was added before runs 4–6. The
+  baseline lasted 63m47s, not 60m (16:29:51 to 17:33:38), most likely
+  because the Mac slept: that run had no `caffeinate`. Not verified. The
+  labels and config were written before the first flag, but they are
+  committed together with the results, so the history cannot show that
+  order. Pass 2 commits `expected.yaml` and `wasitus.yaml` first.
+
+## Second pass
+
+### Already changed (after the reviews of #64)
+
+- **Each run's own flips only.** `score.sh` gives each run's with-changes
+  config only that run's flips, so a window no longer sees the previous
+  run's flag in the change log.
+- **A blamed change must be this run's flag.** A verdict of `OUR_SIDE /
+  change` that does not name the run's own flip scores `wrong-change`.
+- **No change logged for an external cause.** A run labelled `EXTERNAL`
+  (the homepage flood) gets an empty change log: a real customer surge has
+  no change-log entry. In pass 1 the flip was logged as a load-generator
+  change, so blaming it would have scored `wrong-side` although the log
+  said so. The label is unchanged.
+- **`run.sh` turns a flag off if stopped while it is on**, logs that, and
+  refuses a flag or variant the flags file does not define. `reset` only
+  touches flags with an `off` variant, and does not log (use it only with
+  no run going).
+- **`score.sh` runs on Linux too** (times shifted with Ruby, no `sed -i`),
+  and stamps the commit the wasitus binary was built from (Go build info).
+  The pass 1 binary reports `b771c7a`, with uncommitted changes in the
+  working tree (the bench files).
+
+### Still to do before pass 2
+
+1. **Commit the labels and config first.** `expected.yaml` and
+   `wasitus.yaml` go in their own commit before the run, so the history
+   shows they came first.
+2. **Check each flag takes effect.** Before scoring, check the window holds
+   the fault's own symptom (errors in the flag's service, or a traffic rise
+   for the flood); a run without one is reported as **no signal**, not
+   scored. Find out whether the load generator requests the product that
+   `productCatalogFailure` breaks, and whether SigNoz traffic sees the
+   flood.
+3. **No `agent` noise.** Start the demo's agent (`compose.agent.yaml`) or
+   stop the load generator calling it. Pass 1 measured that noise more than
+   the flags; it found a real bug, and a later pass can bring it back on
+   purpose.
+4. **Fewer unplanned restarts.** `compose.bench.yaml` will raise the memory
+   limits of the services that restart on their own (the demo's limits suit
+   a Kubernetes cluster, not an 8 GB Docker VM; its own files stay
+   unchanged).
+5. **Restarts recorded automatically.** `score.sh` will mark a run as mixed
+   when a demo container restarted inside its window.
+6. **Each flag at least twice, in a shuffled order**, so one noisy window
+   does not decide a score.
+7. **Both passes kept.** The difference shows what noise costs wasitus.
+
+Changes to wasitus itself that these runs suggest are listed in
+[docs/PLAN.md §5c](../../docs/PLAN.md). They wait for the scorecard.
+
+`run.sh` must not be edited while `run.sh flags` is running: bash reads a
+script as it runs, so an edit can break the loop.
+
+## How the demo is connected
+
+- `otelcol-config-extras.yml` is the demo collector's documented extension
+  point: it also exports traces and logs to the lab's SigNoz and tags them
+  `deployment.environment.name=otel-demo`.
+- `compose.bench.yaml` joins the demo's collector to the lab's
+  `signoz-network`.
+- `alerts/otel-demo-error-rate.json` is the lab's error-rate rule for the
+  demo's services, created by `demo/signoz/setup.sh` through
+  `EXTRA_ALERT_RULES`.

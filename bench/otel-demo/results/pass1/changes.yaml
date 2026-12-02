@@ -1,0 +1,49 @@
+# Feature-flag flips during the bench, written by run.sh.
+- time: "2026-12-02T17:33:38Z"
+  kind: change
+  service: payment
+  title: "flagd: set paymentFailure to 50%"
+- time: "2026-12-02T17:43:38Z"
+  kind: change
+  service: payment
+  title: "flagd: set paymentFailure to off"
+- time: "2026-12-02T17:58:38Z"
+  kind: change
+  service: checkout
+  title: "flagd: set paymentUnreachable to on"
+- time: "2026-12-02T18:08:38Z"
+  kind: change
+  service: checkout
+  title: "flagd: set paymentUnreachable to off"
+- time: "2026-12-02T18:23:38Z"
+  kind: change
+  service: product-catalog
+  title: "flagd: set productCatalogFailure to on"
+- time: "2026-12-02T18:33:38Z"
+  kind: change
+  service: product-catalog
+  title: "flagd: set productCatalogFailure to off"
+- time: "2026-12-02T18:49:15Z"
+  kind: change
+  service: ad
+  title: "flagd: set adFailure to on"
+- time: "2026-12-02T18:59:15Z"
+  kind: change
+  service: ad
+  title: "flagd: set adFailure to off"
+- time: "2026-12-02T19:14:15Z"
+  kind: change
+  service: product-catalog
+  title: "flagd: set productCatalogLockContention to on"
+- time: "2026-12-02T19:24:15Z"
+  kind: change
+  service: product-catalog
+  title: "flagd: set productCatalogLockContention to off"
+- time: "2026-12-02T19:39:15Z"
+  kind: change
+  service: load-generator
+  title: "flagd: set loadGeneratorFloodHomepage to on"
+- time: "2026-12-02T19:49:15Z"
+  kind: change
+  service: load-generator
+  title: "flagd: set loadGeneratorFloodHomepage to off"

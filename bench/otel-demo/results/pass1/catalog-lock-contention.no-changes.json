@@ -1,0 +1,459 @@
+{
+  "window": {
+    "from": "2026-12-02T18:59:15Z",
+    "to": "2026-12-02T19:29:15Z",
+    "lookback": "60m",
+    "timezone": "UTC"
+  },
+  "events": [
+    {
+      "id": "signoz:errors:load-generator:1796234377338",
+      "time": "2026-12-02T17:59:37.338636711Z",
+      "end": "2026-12-02T19:29:10.783714879Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "load-generator",
+      "title": "415 error spans (HTTPConnectionPool(host='agent', port=8010): Max retries exceeded with url: /prompt (Caused by...)",
+      "severity": "critical",
+      "attrs": {
+        "error_count": "415",
+        "exception_type": "requests.exceptions.ConnectionError",
+        "signal": "traces"
+      }
+    },
+    {
+      "id": "signoz:errors:frontend:1796234377340",
+      "time": "2026-12-02T17:59:37.34Z",
+      "end": "2026-12-02T19:16:51.038Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "frontend",
+      "title": "238 error spans (13 INTERNAL: failed to charge card: could not charge the card: rpc error: code = Unavailable desc =...)",
+      "severity": "critical",
+      "attrs": {
+        "error_count": "238",
+        "exception_type": "13",
+        "http_status": "500",
+        "signal": "traces"
+      }
+    },
+    {
+      "id": "signoz:errors:frontend-proxy:1796234377340",
+      "time": "2026-12-02T17:59:37.340418Z",
+      "end": "2026-12-02T19:23:51.418808Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "frontend-proxy",
+      "title": "197 error spans (HTTP 500)",
+      "severity": "critical",
+      "attrs": {
+        "error_count": "197",
+        "http_status": "500",
+        "signal": "traces"
+      }
+    },
+    {
+      "id": "signoz:errors:checkout:1796234377366",
+      "time": "2026-12-02T17:59:37.366668002Z",
+      "end": "2026-12-02T19:15:33.656821292Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "checkout",
+      "title": "57 error spans (could not charge the card: rpc error: code = Unavailable desc = name resolver error: produced zero...)",
+      "severity": "critical",
+      "attrs": {
+        "error_count": "57",
+        "exception_type": "*errors.errorString",
+        "server_address": "172.19.0.18",
+        "signal": "traces"
+      }
+    },
+    {
+      "id": "signoz:alert:01a2378d-ff71-7d3f-ab9a-be96310a9511:[card]:1796234466610:firing",
+      "time": "2026-12-02T18:01:06.61Z",
+      "end": "2026-12-02T18:16:06.61Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "checkout",
+      "title": "Alert FIRED: OTel Demo service error rate above 5%",
+      "severity": "critical",
+      "link": "http://localhost:8080/compositeQuery=%257B%2522queryType%2522%253A%2522builder%2522%252C%2522builder%2522%253A%257B%2522queryData%2522%253A%255B%257B%2522dataSource%2522%253A%2522traces%2522%252C%2522filter%2522%253A%257B%2522expression%2522%253A%2522%2528%2528deployment.environment.name%253D%2527otel-demo%2527%2BAND%2Bkind_string%253D%2527Server%2527%2BAND%2Bhas_error%253Dtrue%2529%2BAND%2Bservice.name%253D%2527checkout%2527%2529%2BOR%2B%2528%2528deployment.environment.name%253D%2527otel-demo%2527%2BAND%2Bkind_string%253D%2527Server%2527%2529%2BAND%2Bservice.name%253D%2527checkout%2527%2529%2522%257D%257D%255D%252C%2522queryFormulas%2522%253A%255B%255D%257D%257D&endTime=1796234466000000000&startTime=1796233986000000000",
+      "attrs": {
+        "alert_type": "TRACES_BASED_ALERT",
+        "fingerprint": "[card]",
+        "rule_id": "01a2378d-ff71-7d3f-ab9a-be96310a9511",
+        "rule_name": "OTel Demo service error rate above 5%",
+        "state": "firing",
+        "value": "12.5"
+      }
+    },
+    {
+      "id": "signoz:errors:ad:1796234619941",
+      "time": "2026-12-02T18:03:39.941325004Z",
+      "end": "2026-12-02T19:24:20.001155383Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "ad",
+      "title": "24 error spans (UNAVAILABLE)",
+      "severity": "critical",
+      "attrs": {
+        "error_count": "24",
+        "server_address": "ad",
+        "signal": "traces"
+      }
+    },
+    {
+      "id": "signoz:errors:flagd:1796234619943",
+      "time": "2026-12-02T18:03:39.943144295Z",
+      "end": "2026-12-02T19:24:42.779730838Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "flagd",
+      "title": "20 error spans (stream closed due to server-side timeout)",
+      "severity": "critical",
+      "attrs": {
+        "error_count": "20",
+        "signal": "traces"
+      }
+    },
+    {
+      "id": "signoz:errors:payment:1796234642588",
+      "time": "2026-12-02T18:04:02.588Z",
+      "end": "2026-12-02T19:24:42.777Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "payment",
+      "title": "9 error spans (4 DEADLINE_EXCEEDED: Deadline exceeded after 599.998s,metadata filters: 0.004s,LB pick:...)",
+      "severity": "critical",
+      "attrs": {
+        "error_count": "9",
+        "server_address": "flagd",
+        "signal": "traces"
+      }
+    },
+    {
+      "id": "signoz:errors:recommendation:1796234686781",
+      "time": "2026-12-02T18:04:46.781893299Z",
+      "end": "2026-12-02T19:26:22.846766885Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "recommendation",
+      "title": "15 error spans (<_MultiThreadedRendezvous of RPC that terminated with: status = StatusCode.DEADLINE_EXCEEDED details...)",
+      "severity": "critical",
+      "attrs": {
+        "error_count": "15",
+        "exception_type": "grpc._channel._MultiThreadedRendezvous",
+        "signal": "traces"
+      }
+    },
+    {
+      "id": "signoz:alert:01a2378d-ff71-7d3f-ab9a-be96310a9511:[card]:1796235366610:resolved",
+      "time": "2026-12-02T18:16:06.61Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "checkout",
+      "title": "Alert RESOLVED: OTel Demo service error rate above 5%",
+      "severity": "info",
+      "link": "http://localhost:8080/compositeQuery=%257B%2522queryType%2522%253A%2522builder%2522%252C%2522builder%2522%253A%257B%2522queryData%2522%253A%255B%257B%2522dataSource%2522%253A%2522traces%2522%252C%2522filter%2522%253A%257B%2522expression%2522%253A%2522%2528%2528deployment.environment.name%253D%2527otel-demo%2527%2BAND%2Bkind_string%253D%2527Server%2527%2BAND%2Bhas_error%253Dtrue%2529%2BAND%2Bservice.name%253D%2527checkout%2527%2529%2BOR%2B%2528%2528deployment.environment.name%253D%2527otel-demo%2527%2BAND%2Bkind_string%253D%2527Server%2527%2529%2BAND%2Bservice.name%253D%2527checkout%2527%2529%2522%257D%257D%255D%252C%2522queryFormulas%2522%253A%255B%255D%257D%257D&endTime=1796235366000000000&startTime=1796234886000000000",
+      "attrs": {
+        "alert_type": "TRACES_BASED_ALERT",
+        "fingerprint": "[card]",
+        "rule_id": "01a2378d-ff71-7d3f-ab9a-be96310a9511",
+        "rule_name": "OTel Demo service error rate above 5%",
+        "state": "resolved",
+        "value": "20"
+      }
+    },
+    {
+      "id": "signoz:errors:frontend-web:1796237534219",
+      "time": "2026-12-02T18:52:14.219Z",
+      "end": "2026-12-02T18:58:37.297Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "frontend-web",
+      "title": "10 error spans (HTTP 500)",
+      "severity": "critical",
+      "attrs": {
+        "error_count": "10",
+        "http_status": "500",
+        "server_address": "frontend-proxy",
+        "signal": "traces"
+      }
+    },
+    {
+      "id": "signoz:alert:01a2378d-ff71-7d3f-ab9a-be96310a9511:14393017380961843648:1796237706610:firing",
+      "time": "2026-12-02T18:55:06.61Z",
+      "end": "2026-12-02T19:03:06.61Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "ad",
+      "title": "Alert FIRED: OTel Demo service error rate above 5%",
+      "severity": "critical",
+      "link": "http://localhost:8080/compositeQuery=%257B%2522queryType%2522%253A%2522builder%2522%252C%2522builder%2522%253A%257B%2522queryData%2522%253A%255B%257B%2522dataSource%2522%253A%2522traces%2522%252C%2522filter%2522%253A%257B%2522expression%2522%253A%2522%2528%2528deployment.environment.name%253D%2527otel-demo%2527%2BAND%2Bkind_string%253D%2527Server%2527%2BAND%2Bhas_error%253Dtrue%2529%2BAND%2Bservice.name%253D%2527ad%2527%2529%2BOR%2B%2528%2528deployment.environment.name%253D%2527otel-demo%2527%2BAND%2Bkind_string%253D%2527Server%2527%2529%2BAND%2Bservice.name%253D%2527ad%2527%2529%2522%257D%257D%255D%252C%2522queryFormulas%2522%253A%255B%255D%257D%257D&endTime=1796237706000000000&startTime=1796237226000000000",
+      "attrs": {
+        "alert_type": "TRACES_BASED_ALERT",
+        "fingerprint": "14393017380961843648",
+        "rule_id": "01a2378d-ff71-7d3f-ab9a-be96310a9511",
+        "rule_name": "OTel Demo service error rate above 5%",
+        "state": "firing",
+        "value": "5.795454545454545"
+      }
+    },
+    {
+      "id": "signoz:alert:01a2378d-ff71-7d3f-ab9a-be96310a9511:[card]:1796238066610:firing",
+      "time": "2026-12-02T19:01:06.61Z",
+      "end": "2026-12-02T19:06:06.61Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "checkout",
+      "title": "Alert FIRED: OTel Demo service error rate above 5%",
+      "severity": "critical",
+      "link": "http://localhost:8080/compositeQuery=%257B%2522queryType%2522%253A%2522builder%2522%252C%2522builder%2522%253A%257B%2522queryData%2522%253A%255B%257B%2522dataSource%2522%253A%2522traces%2522%252C%2522filter%2522%253A%257B%2522expression%2522%253A%2522%2528%2528deployment.environment.name%253D%2527otel-demo%2527%2BAND%2Bkind_string%253D%2527Server%2527%2BAND%2Bhas_error%253Dtrue%2529%2BAND%2Bservice.name%253D%2527checkout%2527%2529%2BOR%2B%2528%2528deployment.environment.name%253D%2527otel-demo%2527%2BAND%2Bkind_string%253D%2527Server%2527%2529%2BAND%2Bservice.name%253D%2527checkout%2527%2529%2522%257D%257D%255D%252C%2522queryFormulas%2522%253A%255B%255D%257D%257D&endTime=1796238066000000000&startTime=1796237586000000000",
+      "attrs": {
+        "alert_type": "TRACES_BASED_ALERT",
+        "fingerprint": "[card]",
+        "rule_id": "01a2378d-ff71-7d3f-ab9a-be96310a9511",
+        "rule_name": "OTel Demo service error rate above 5%",
+        "state": "firing",
+        "value": "10"
+      }
+    },
+    {
+      "id": "signoz:alert:01a2378d-ff71-7d3f-ab9a-be96310a9511:14393017380961843648:1796238186610:resolved",
+      "time": "2026-12-02T19:03:06.61Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "ad",
+      "title": "Alert RESOLVED: OTel Demo service error rate above 5%",
+      "severity": "info",
+      "link": "http://localhost:8080/compositeQuery=%257B%2522queryType%2522%253A%2522builder%2522%252C%2522builder%2522%253A%257B%2522queryData%2522%253A%255B%257B%2522dataSource%2522%253A%2522traces%2522%252C%2522filter%2522%253A%257B%2522expression%2522%253A%2522%2528%2528deployment.environment.name%253D%2527otel-demo%2527%2BAND%2Bkind_string%253D%2527Server%2527%2BAND%2Bhas_error%253Dtrue%2529%2BAND%2Bservice.name%253D%2527ad%2527%2529%2BOR%2B%2528%2528deployment.environment.name%253D%2527otel-demo%2527%2BAND%2Bkind_string%253D%2527Server%2527%2529%2BAND%2Bservice.name%253D%2527ad%2527%2529%2522%257D%257D%255D%252C%2522queryFormulas%2522%253A%255B%255D%257D%257D&endTime=1796238186000000000&startTime=1796237706000000000",
+      "attrs": {
+        "alert_type": "TRACES_BASED_ALERT",
+        "fingerprint": "14393017380961843648",
+        "rule_id": "01a2378d-ff71-7d3f-ab9a-be96310a9511",
+        "rule_name": "OTel Demo service error rate above 5%",
+        "state": "resolved",
+        "value": "6.538461538461538"
+      }
+    },
+    {
+      "id": "signoz:alert:01a2378d-ff71-7d3f-ab9a-be96310a9511:[card]:1796238366610:resolved",
+      "time": "2026-12-02T19:06:06.61Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "checkout",
+      "title": "Alert RESOLVED: OTel Demo service error rate above 5%",
+      "severity": "info",
+      "link": "http://localhost:8080/compositeQuery=%257B%2522queryType%2522%253A%2522builder%2522%252C%2522builder%2522%253A%257B%2522queryData%2522%253A%255B%257B%2522dataSource%2522%253A%2522traces%2522%252C%2522filter%2522%253A%257B%2522expression%2522%253A%2522%2528%2528deployment.environment.name%253D%2527otel-demo%2527%2BAND%2Bkind_string%253D%2527Server%2527%2BAND%2Bhas_error%253Dtrue%2529%2BAND%2Bservice.name%253D%2527checkout%2527%2529%2BOR%2B%2528%2528deployment.environment.name%253D%2527otel-demo%2527%2BAND%2Bkind_string%253D%2527Server%2527%2529%2BAND%2Bservice.name%253D%2527checkout%2527%2529%2522%257D%257D%255D%252C%2522queryFormulas%2522%253A%255B%255D%257D%257D&endTime=1796238366000000000&startTime=1796237886000000000",
+      "attrs": {
+        "alert_type": "TRACES_BASED_ALERT",
+        "fingerprint": "[card]",
+        "rule_id": "01a2378d-ff71-7d3f-ab9a-be96310a9511",
+        "rule_name": "OTel Demo service error rate above 5%",
+        "state": "resolved",
+        "value": "10"
+      }
+    },
+    {
+      "id": "signoz:errors:product-catalog:1796239011940",
+      "time": "2026-12-02T19:16:51.940049968Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "product-catalog",
+      "title": "1 error span (Product Not Found: LS4PSXUNUM)",
+      "severity": "warning",
+      "attrs": {
+        "error_count": "1",
+        "server_address": "172.19.0.16",
+        "signal": "traces"
+      }
+    }
+  ],
+  "error_groups": [
+    {
+      "class": "dependency",
+      "service": "load-generator",
+      "signature": "HTTPConnectionPool(host='agent', port=<n>): Max retries exceeded with url: /prompt (Caused by NameResolutionError(\"HTTPConnection(host='agent', port=<n>): Failed to resolve 'agent' ([Errno -<n>] Name or service not known)\"))",
+      "rule_id": "fallback-outbound",
+      "count": 99,
+      "share": 0.32247557003257327
+    },
+    {
+      "class": "code",
+      "service": "frontend-proxy",
+      "signature": "HTTP 504",
+      "rule_id": "fallback-ours",
+      "count": 90,
+      "share": 0.2931596091205212
+    },
+    {
+      "class": "dependency",
+      "service": "load-generator",
+      "signature": "HTTP 504",
+      "rule_id": "fallback-outbound",
+      "count": 58,
+      "share": 0.18892508143322476
+    },
+    {
+      "class": "code",
+      "service": "load-generator",
+      "signature": "Error in add to cart task: Timeout <n>ms exceeded while waiting for event \"response\" =========================== logs =========================== waiting for event \"response\" ============================================================",
+      "rule_id": "fallback-ours",
+      "count": 32,
+      "share": 0.10423452768729642
+    },
+    {
+      "class": "code",
+      "service": "flagd",
+      "signature": "stream closed due to server-side timeout",
+      "rule_id": "fallback-ours",
+      "count": 5,
+      "share": 0.016286644951140065
+    },
+    {
+      "class": "code",
+      "service": "ad",
+      "signature": "(no message)",
+      "rule_id": "fallback-ours",
+      "count": 3,
+      "share": 0.009771986970684038
+    },
+    {
+      "class": "dependency",
+      "service": "recommendation",
+      "signature": "<_MultiThreadedRendezvous of RPC that terminated with: status = StatusCode.DEADLINE_EXCEEDED details = \"Stream removed (Deadline Exceeded)\" debug_error_string = \"DEADLINE_EXCEEDED:Stream removed (Deadline Exceeded)\" >",
+      "rule_id": "fallback-outbound",
+      "count": 3,
+      "share": 0.009771986970684038
+    },
+    {
+      "class": "code",
+      "service": "checkout",
+      "signature": "context deadline exceeded",
+      "rule_id": "fallback-ours",
+      "count": 2,
+      "share": 0.006514657980456026
+    },
+    {
+      "class": "code",
+      "service": "frontend",
+      "signature": "HTTP 500",
+      "rule_id": "fallback-ours",
+      "count": 2,
+      "share": 0.006514657980456026
+    },
+    {
+      "class": "code",
+      "service": "frontend",
+      "signature": "(no message)",
+      "rule_id": "fallback-ours",
+      "count": 1,
+      "share": 0.003257328990228013
+    },
+    {
+      "class": "code",
+      "service": "frontend",
+      "signature": "<n> UNAVAILABLE: Connection dropped",
+      "rule_id": "fallback-ours",
+      "count": 1,
+      "share": 0.003257328990228013
+    },
+    {
+      "class": "code",
+      "service": "frontend",
+      "signature": "Checkout failed to place order: <n> UNAVAILABLE: Connection dropped",
+      "rule_id": "fallback-ours",
+      "count": 1,
+      "share": 0.003257328990228013
+    },
+    {
+      "class": "code",
+      "service": "frontend-proxy",
+      "signature": "HTTP 500",
+      "rule_id": "fallback-ours",
+      "count": 1,
+      "share": 0.003257328990228013
+    },
+    {
+      "class": "code",
+      "service": "otelcol-contrib",
+      "signature": "Error scraping metrics: error reading cpu times for process \"postgres\" (pid <n>): open /hostfs/proc/<n>/stat: no such file or directory; error reading memory info for process \"postgres\" (pid <n>): open /hostfs/proc/<n>/statm: no such file or directory; error reading cpu times for process \"php\" (pid <n>): open /hostfs/proc/<n>/stat: no such file or directory; error reading memory info for process \"php\" (pid <n>): open /hostfs/proc/<n>/statm: no such file or directory",
+      "rule_id": "fallback-ours",
+      "count": 1,
+      "share": 0.003257328990228013
+    },
+    {
+      "class": "code",
+      "service": "otelcol-contrib",
+      "signature": "Error scraping metrics: error reading process name for pid <n>: open /hostfs/proc/<n>/status: no such file or directory",
+      "rule_id": "fallback-ours",
+      "count": 1,
+      "share": 0.003257328990228013
+    },
+    {
+      "class": "code",
+      "service": "otelcol-contrib",
+      "signature": "Error scraping metrics: error reading process name for pid <n>: open /hostfs/proc/<n>/status: no such file or directory; error reading process name for pid <n>: open /hostfs/proc/<n>/status: no such file or directory",
+      "rule_id": "fallback-ours",
+      "count": 1,
+      "share": 0.003257328990228013
+    },
+    {
+      "class": "code",
+      "service": "payment",
+      "signature": "<n> DEADLINE_EXCEEDED: Deadline exceeded after <n>s,LB pick: <n>s,remote_addr=<ip>:<n>",
+      "rule_id": "fallback-ours",
+      "count": 1,
+      "share": 0.003257328990228013
+    },
+    {
+      "class": "code",
+      "service": "payment",
+      "signature": "<n> DEADLINE_EXCEEDED: Deadline exceeded after <n>s,metadata filters: <n>s,remote_addr=<ip>:<n>",
+      "rule_id": "fallback-ours",
+      "count": 1,
+      "share": 0.003257328990228013
+    },
+    {
+      "class": "code",
+      "service": "payment",
+      "signature": "<n> DEADLINE_EXCEEDED: Deadline exceeded after <n>s,name resolution: <n>s,remote_addr=<ip>:<n>",
+      "rule_id": "fallback-ours",
+      "count": 1,
+      "share": 0.003257328990228013
+    },
+    {
+      "class": "code",
+      "service": "product-catalog",
+      "signature": "Product Not Found: LS4PSXUNUM",
+      "rule_id": "fallback-ours",
+      "count": 1,
+      "share": 0.003257328990228013
+    },
+    {
+      "class": "dependency",
+      "service": "frontend-proxy",
+      "signature": "HTTP 500",
+      "rule_id": "fallback-outbound",
+      "count": 1,
+      "share": 0.003257328990228013
+    },
+    {
+      "class": "dependency",
+      "service": "load-generator",
+      "signature": "HTTP 500",
+      "rule_id": "fallback-outbound",
+      "count": 1,
+      "share": 0.003257328990228013
+    }
+  ],
+  "verdict": {
+    "label": "UNKNOWN",
+    "side": "UNKNOWN",
+    "confidence": "low",
+    "evidence": [
+      "no error class reached 60% (dependency 53%, code 47% across 307 samples)",
+      "no changes recorded in the lookback window"
+    ]
+  }
+}

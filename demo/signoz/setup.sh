@@ -118,8 +118,11 @@ api() {
 
 # Alert rules (milestone M1): one file per rule in signoz/alerts/, created
 # once, matched by name so editing a rule in SigNoz's UI is not overwritten.
+# EXTRA_ALERT_RULES adds more rule files (space-separated paths), for example
+# the OpenTelemetry Demo bench's (bench/otel-demo/run.sh).
 existing=$(api GET /api/v3/rules | jq -r '.data.rules[]?.alert')
-for rule in signoz/alerts/*.json; do
+# shellcheck disable=SC2086 # word splitting of EXTRA_ALERT_RULES is intended
+for rule in signoz/alerts/*.json ${EXTRA_ALERT_RULES:-}; do
   name=$(jq -r .alert "$rule")
   if ! grep -Fxq "$name" <<<"$existing"; then
     api POST /api/v2/rules body <"$rule" >/dev/null
