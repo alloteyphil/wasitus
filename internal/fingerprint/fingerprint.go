@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Class is the kind of cause behind an error.
@@ -166,29 +167,44 @@ func (rs *RuleSet) prepare(s *Sample) input {
 }
 
 // peerOf returns the host a failed call went to: the server address of an
-// outbound sample, or else the host of the last URL in the message. Error
+// outbound sample, or else the last host named in the message. Error
 // messages wrap from the outside in (Go's client writes
 // `Post "http://mockpay:8090/v1/charges": context deadline exceeded`), so the
-// last URL is the innermost call, the one that failed first.
+// last host is the innermost call, the one that failed first.
 func peerOf(s *Sample) string {
 	if s.Outbound {
 		if h := hostOf(s.ServerAddress); h != "" {
 			return h
 		}
 	}
-	return lastURLHost(s.Message)
+	return lastMessageHost(s.Message)
 }
 
 // urlAuthority finds the host[:port] part of URLs in free text. Quotes and
 // backslashes end it, so URLs inside escaped JSON are found too.
 var urlAuthority = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://([^\s/?#"'<>\\]+)`)
 
-func lastURLHost(msg string) string {
-	all := urlAuthority.FindAllStringSubmatch(msg, -1)
-	if len(all) == 0 {
+// hostArgument finds a host written as an argument, as Python's urllib3 (under
+// requests) names it with no URL:
+// `HTTPConnectionPool(host='agent', port=8080): Max retries exceeded with url: /prompt`.
+var hostArgument = regexp.MustCompile(`(?i)\bhost=\\?['"]([^\s'"\\]+)\\?['"]`)
+
+// lastMessageHost returns the host of the last URL or host argument in msg.
+func lastMessageHost(msg string) string {
+	last, host := -1, ""
+	for _, re := range []*regexp.Regexp{urlAuthority, hostArgument} {
+		all := re.FindAllStringSubmatchIndex(msg, -1)
+		if len(all) == 0 {
+			continue
+		}
+		if m := all[len(all)-1]; m[2] > last {
+			last, host = m[2], msg[m[2]:m[3]]
+		}
+	}
+	if last < 0 {
 		return ""
 	}
-	return hostOf(all[len(all)-1][1])
+	return hostOf(host)
 }
 
 // hostOf reduces an address ("mockpay", "mockpay:8090", "[::1]:8080",
@@ -207,7 +223,14 @@ func hostOf(addr string) string {
 	if host, _, err := net.SplitHostPort(h); err == nil {
 		h = host
 	}
-	return strings.TrimSuffix(strings.Trim(h, "[]"), ".")
+	h = strings.TrimRight(strings.TrimLeft(h, "["), "].")
+	// Only an IPv6 address keeps a colon ("]:0" is no host), and no host
+	// holds white space or control characters.
+	if strings.Contains(h, ":") && net.ParseIP(h) == nil ||
+		strings.IndexFunc(h, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0 {
+		return ""
+	}
+	return h
 }
 
 // hostSet is the set of our own hosts.

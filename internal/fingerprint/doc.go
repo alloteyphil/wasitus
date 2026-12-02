@@ -52,13 +52,17 @@
 // Options.InternalHosts lists the host names of our own services. A failed
 // call to one of them is a failure inside our system, not a third party's.
 // The host a failed call went to is the server address of an outbound
-// sample, or else the host of the last URL in the message: Go's HTTP client
-// writes errors like
+// sample, or else the last host named in the message, as a URL or as a host
+// argument. Go's HTTP client writes errors like
 //
 //	Post "http://mockpay:8090/v1/charges": context deadline exceeded
 //
-// and each service that passes an error on wraps it in its own words, so the
-// last URL belongs to the innermost call, the one that failed first. The
+// and Python's urllib3 (under requests) names the host with no URL:
+//
+//	HTTPConnectionPool(host='mockpay', port=8090): Max retries exceeded with url: /v1/charges
+//
+// Each service that passes an error on wraps it in its own words, so the
+// last host belongs to the innermost call, the one that failed first. The
 // third_party condition is how a rule asks "was this a call to someone else?",
 // which the rule file cannot know by itself.
 //
@@ -118,8 +122,10 @@
 //     carry no message, or count failures per trace by their root cause.
 //   - Missing context. Timeouts and unreachable hosts count as dependency only
 //     when a third-party peer is known: the server address of a client span,
-//     or a URL in the message. If messages are truncated before the URL,
-//     those errors fall back to code.
+//     or a URL or host='...' argument in the message. If messages are
+//     truncated before the host, or name it some other way, those errors
+//     fall back to the outbound rule: dependency when the sample is a
+//     client call, code otherwise.
 //   - Host names. Our hosts are the InternalHosts entries (plus .domain
 //     suffixes), any host whose first DNS label is one of them (Kubernetes
 //     names like "wallet-service.payments.svc.cluster.local"), and private,
