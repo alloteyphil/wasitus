@@ -10,18 +10,53 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/alloteyphil/wasitus/internal/collector/prometheus"
+	"github.com/alloteyphil/wasitus/internal/config"
+)
+
+const (
+	mockpayProbe = "http://mockpay:8090/v1/ping"
+	controlProbe = "http://prometheus:9090/-/healthy"
 )
 
 // fakeProbeProm serves an S2-like outage on Prometheus only: storefront's
 // 5xx rise from the 09:10 bucket, mockpay's probe fails from 09:11 to 09:20,
-// and lab-control's probe passes throughout.
+// and lab-control's probe passes throughout. Probe queries must be exactly
+// the ones the config asks for (label and range); any other is an error.
 type fakeProbeProm struct {
+	t          *testing.T
+	label      string
+	rng        time.Duration
 	failProbes bool // answer probe queries with an error
+}
+
+// newFakeProbeProm expects the default probe label and range.
+func newFakeProbeProm(t *testing.T) *fakeProbeProm {
+	return &fakeProbeProm{t: t, label: config.DefaultProbeLabel, rng: config.DefaultProbeRange}
+}
+
+// probeTarget returns the target an exact probe query asks for.
+func (f *fakeProbeProm) probeTarget(q string) (string, bool) {
+	for _, target := range []string{mockpayProbe, controlProbe} {
+		want, err := prometheus.ProbeQuery(f.label, target, f.rng)
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		if q == want {
+			return target, true
+		}
+	}
+	return "", false
 }
 
 func (f *fakeProbeProm) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	q := r.PostForm.Get("query")
+	target, isProbe := f.probeTarget(q)
+	if !isProbe && strings.Contains(q, "probe_success") {
+		f.t.Errorf("unexpected probe query %q (want label %s, range %s)", q, f.label, f.rng)
+	}
 	num := func(k string) float64 { v, _ := strconv.ParseFloat(r.PostForm.Get(k), 64); return v }
 	start := time.Unix(int64(num("start")), 0).UTC()
 	end := time.Unix(int64(num("end")), 0).UTC()
@@ -36,14 +71,17 @@ func (f *fakeProbeProm) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case strings.HasPrefix(q, "ALERTS"):
 			continue
 		case strings.Contains(q, "probe_success"):
+			if !isProbe {
+				continue
+			}
 			if f.failProbes {
 				w.WriteHeader(http.StatusInternalServerError)
 				_, _ = w.Write([]byte(`{"status":"error","errorType":"internal","error":"boom"}`))
 				return
 			}
 			v = 1
-			labels = map[string]string{"instance": "probed"}
-			if strings.Contains(q, "mockpay") && !ts.Before(riseFrom.Add(time.Minute)) && !ts.After(riseFrom.Add(10*time.Minute)) {
+			labels = map[string]string{f.label: target}
+			if target == mockpayProbe && !ts.Before(riseFrom.Add(time.Minute)) && !ts.After(riseFrom.Add(10*time.Minute)) {
 				v = 0
 			}
 		case strings.Contains(q, `"5.."`):
@@ -66,41 +104,55 @@ func (f *fakeProbeProm) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 const probesYAML = `probes:
   targets:
     - provider: mockpay
-      target: http://mockpay:8090/v1/ping
+      target: ` + mockpayProbe + `
     - provider: lab-control
-      target: http://prometheus:9090/-/healthy
+      target: ` + controlProbe + `
 `
 
 func TestProbesOnPrometheusOnly(t *testing.T) {
-	srv := httptest.NewServer(&fakeProbeProm{})
-	defer srv.Close()
+	tests := []struct {
+		name, settings string
+		label          string
+		rng            time.Duration
+		end            string // the run's end: the first passing step (09:21) less range-step
+	}{
+		{"defaults", "", "instance", 2 * time.Minute, "09:20"},
+		{"configured label and range", "  probe_label: target\n  range: 3m\n", "target", 3 * time.Minute, "09:19"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(&fakeProbeProm{t: t, label: tt.label, rng: tt.rng})
+			defer srv.Close()
+			cfg := promConfig(srv.URL) + strings.Replace(probesYAML, "probes:\n", "probes:\n"+tt.settings, 1)
 
-	code, got, errOut := runTimelineWindow(t, promConfig(srv.URL)+probesYAML, "2026-11-26T09:00:00Z", "2026-11-26T09:30:00Z")
-	if code != exitOK {
-		t.Fatalf("exit %d, stderr %q", code, errOut)
-	}
-	v := got.Verdict
-	if v == nil || v.Label != "EXTERNAL / dependency" || v.Confidence != "medium" {
-		t.Fatalf("verdict = %+v", v)
-	}
-	joined := strings.Join(v.Evidence, "\n")
-	for _, w := range []string{
-		"mockpay probe started failing at 09:11 UTC, as errors began to rise (from 2026-11-26 09:10 UTC)",
-		"lab-control probe stayed healthy",
-		"mockpay probe failed from 2026-11-26 09:11 to 09:20 UTC",
-	} {
-		if !strings.Contains(joined, w) {
-			t.Errorf("evidence missing %q:\n%s", w, joined)
-		}
-	}
-	var probes []string
-	for _, e := range got.Events {
-		if e.Source == "probe" {
-			probes = append(probes, e.Time.Format("15:04")+" "+e.Title)
-		}
-	}
-	if want := "[09:11 mockpay probe failing (http://mockpay:8090/v1/ping)]"; fmt.Sprint(probes) != want {
-		t.Errorf("probe events = %v, want %s", probes, want)
+			code, got, errOut := runTimelineWindow(t, cfg, "2026-11-26T09:00:00Z", "2026-11-26T09:30:00Z")
+			if code != exitOK {
+				t.Fatalf("exit %d, stderr %q", code, errOut)
+			}
+			v := got.Verdict
+			if v == nil || v.Label != "EXTERNAL / dependency" || v.Confidence != "medium" {
+				t.Fatalf("verdict = %+v", v)
+			}
+			joined := strings.Join(v.Evidence, "\n")
+			for _, w := range []string{
+				"mockpay probe started failing at 09:11 UTC, as errors began to rise (from 2026-11-26 09:10 UTC)",
+				"lab-control probe stayed healthy",
+				"mockpay probe failed from 2026-11-26 09:11 to " + tt.end + " UTC",
+			} {
+				if !strings.Contains(joined, w) {
+					t.Errorf("evidence missing %q:\n%s", w, joined)
+				}
+			}
+			var probes []string
+			for _, e := range got.Events {
+				if e.Source == "probe" {
+					probes = append(probes, e.Time.Format("15:04")+" "+e.Title)
+				}
+			}
+			if want := "[09:11 mockpay probe failing (" + mockpayProbe + ")]"; fmt.Sprint(probes) != want {
+				t.Errorf("probe events = %v, want %s", probes, want)
+			}
+		})
 	}
 }
 
@@ -120,7 +172,7 @@ func TestProbesDeployBeforeRise(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.at, func(t *testing.T) {
-			srv := httptest.NewServer(&fakeProbeProm{})
+			srv := httptest.NewServer(newFakeProbeProm(t))
 			defer srv.Close()
 			dir := t.TempDir()
 			write(t, filepath.Join(dir, "changes.yaml"),
@@ -145,7 +197,9 @@ func TestProbesDeployBeforeRise(t *testing.T) {
 // A failed probe query is a partial result and named in the evidence; the
 // verdict does not decide on probes it could not read.
 func TestProbesFailedQuery(t *testing.T) {
-	srv := httptest.NewServer(&fakeProbeProm{failProbes: true})
+	fake := newFakeProbeProm(t)
+	fake.failProbes = true
+	srv := httptest.NewServer(fake)
 	defer srv.Close()
 
 	code, got, errOut := runTimelineWindow(t, promConfig(srv.URL)+probesYAML, "2026-11-26T09:00:00Z", "2026-11-26T09:30:00Z")
