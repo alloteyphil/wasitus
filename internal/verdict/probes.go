@@ -38,7 +38,7 @@ type ProbeHistory struct {
 type ProbeRun struct {
 	Start          time.Time
 	End            *time.Time
-	AlreadyFailing bool // failing when the history began
+	AlreadyFailing bool // start unknown: failing when the history began or when it resumed after a gap
 }
 
 const (
@@ -58,6 +58,9 @@ const (
 	// minComparisonCoverage is the share of a deciding run's steps a
 	// comparison probe needs samples for.
 	minComparisonCoverage = 0.8
+	// riseChangeWindow is how long before the end of the rise bucket any
+	// recorded change keeps rule 4 at low.
+	riseChangeWindow = time.Hour
 	// defaultTrafficBucket is used when Input.TrafficBucket is not set.
 	defaultTrafficBucket = 5 * time.Minute
 )
@@ -198,12 +201,13 @@ func failingTogether(in Input, from, to time.Time) ([]string, bool) {
 }
 
 // decideFromProbes is rule 4 of ADR-0015, without an error source: errors
-// rose while one provider's probe started failing in the deciding range. A
-// run that started earlier, or whose start is unknown, is evidence only. It
-// reaches medium only with a healthy comparison probe and no likely change
-// before or during the rise. It applies to no other cause: a probe never
-// shows an account, limit or expiry problem.
-func decideFromProbes(in Input, candidates []correlate.Candidate, cfg Config) (Result, bool) {
+// rose while one provider's probe started failing in the deciding range and
+// was still failing in the rise bucket. A run that started earlier, or whose
+// start is unknown, is evidence only. It reaches medium only with a healthy
+// comparison probe, a change source that was configured and read, and no
+// recorded change in the hour before the end of the rise bucket. It applies
+// to no other cause: a probe never shows an account, limit or expiry problem.
+func decideFromProbes(in Input, candidates []correlate.Candidate, _ Config) (Result, bool) {
 	rs, ok := firstRise(in)
 	if !ok || len(in.Probes) == 0 {
 		return Result{}, false
@@ -215,9 +219,13 @@ func decideFromProbes(in Input, candidates []correlate.Candidate, cfg Config) (R
 	var dh ProbeHistory
 	var dr ProbeRun
 	found := false
+	riseTo := rs.at.Add(trafficBucket(in))
 	for _, h := range in.Probes {
 		for _, r := range h.Runs {
-			if !r.startsIn(from, to) {
+			// The provider must still be failing when our errors rise: a
+			// run that ended before the rise bucket cannot have caused it
+			// (review of ADR-0015, R3).
+			if !r.startsIn(from, to) || !r.overlaps(rs.at, riseTo) {
 				continue
 			}
 			if !found || cmp.Or(r.Start.Compare(dr.Start), cmp.Compare(h.Provider, dh.Provider)) < 0 {
@@ -240,10 +248,21 @@ func decideFromProbes(in Input, candidates []correlate.Candidate, cfg Config) (R
 	} else {
 		ev = append(ev, "no other provider's probe stayed healthy with full history over the same time, so a failure of our own outbound network is not ruled out")
 	}
-	riseCands := sortedCandidates(in.RiseCandidates)
-	change := len(riseCands) > 0 && riseCands[0].Score+shareEpsilon >= cfg.MinChangeScore
+	// Any recorded change, to any service and whatever its score, in the
+	// hour before the end of the rise bucket keeps rule 4 at low: the probe
+	// alone cannot tell the provider's failure from ours, and a score
+	// threshold misses a change to a service other than the one whose
+	// errors rose (review of ADR-0015, R4).
+	var near []correlate.Candidate
+	for _, c := range in.RiseCandidates {
+		if c.Before <= riseChangeWindow {
+			near = append(near, c)
+		}
+	}
+	near = sortedCandidates(near)
+	change := len(near) > 0
 	if change {
-		c := riseCands[0].Change
+		c := near[0].Change
 		ev = append(ev, fmt.Sprintf("%s at %s UTC came before or during the rise", c.Title, c.Time.UTC().Format("15:04")))
 	}
 	conf := ConfidenceLow
@@ -251,6 +270,9 @@ func decideFromProbes(in Input, candidates []correlate.Candidate, cfg Config) (R
 	case in.Missing.Changes:
 		// A change source failed, so "no change before the rise" is unknown.
 		ev = append(ev, "a change source could not be read, so a change before or during the rise cannot be ruled out")
+	case in.NoChangeSource:
+		// Nothing was read, so "no change before the rise" is unknown too.
+		ev = append(ev, "no change source is configured, so a change before or during the rise cannot be ruled out")
 	case healthy && !change:
 		conf = ConfidenceMedium
 	}

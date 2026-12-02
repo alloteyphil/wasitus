@@ -55,11 +55,13 @@ type Result struct {
 	WindowBuckets   int
 	BaselineBuckets int
 
-	// FirstRiseBucket is the start of the first window bucket whose volume
-	// (the larger of its requests and its expected requests) is at least
-	// RiseMinRequests and whose error rate is at least RiseMinIncrease over
-	// BaselineErrorRate (ADR-0015). It is zero when no bucket qualifies or
-	// no window bucket has a baseline. It is computed for every result; the
+	// FirstRiseBucket is the start of the first window bucket that, with
+	// the bucket right after it, has a volume (the larger of its requests
+	// and its expected requests) of at least RiseMinRequests and an error
+	// rate at least RiseMinIncrease over BaselineErrorRate (ADR-0015): the
+	// rise must last two buckets, so one noisy bucket is skipped. It is
+	// zero when no two buckets in a row qualify or no window bucket has a
+	// baseline. It is computed for every result; the
 	// verdict uses it only for services whose window-wide error rate rose.
 	FirstRiseBucket time.Time
 }
@@ -187,7 +189,7 @@ func AnalyzeUntil(window, history []Bucket, cfg Config, end time.Time) Result {
 	res.BaselineBuckets = b.covered
 	res.BaselineErrorRate = rate(b.errors, b.requests)
 	if b.covered > 0 {
-		res.FirstRiseBucket = firstRise(keys, win, b.perBucket, res.BaselineErrorRate)
+		res.FirstRiseBucket = firstRise(keys, win, b.perBucket, res.BaselineErrorRate, cfg.BucketSize)
 	}
 	against := fmt.Sprintf("the %d-day median for this time of day", cfg.BaselineDays)
 	if b.covered < len(keys) {
@@ -210,7 +212,7 @@ func AnalyzeUntil(window, history []Bucket, cfg Config, end time.Time) Result {
 		res.RecentBaseline = true
 		res.BaselineBuckets = len(keys)
 		res.BaselineErrorRate = rate(b.errors, b.requests)
-		res.FirstRiseBucket = firstRise(keys, win, b.perBucket, res.BaselineErrorRate)
+		res.FirstRiseBucket = firstRise(keys, win, b.perBucket, res.BaselineErrorRate, cfg.BucketSize)
 		against = fmt.Sprintf("the median of the %s before the window (not enough daily history)",
 			formatDuration(cfg.RecentWindow))
 	}
@@ -243,17 +245,23 @@ type baseline struct {
 }
 
 // firstRise returns the start of the first window bucket (keys, sorted)
-// whose volume, the larger of its requests and its expected requests, is at
-// least RiseMinRequests and whose error rate is at least RiseMinIncrease over
-// baseRate; zero when none is.
-func firstRise(keys []int64, win map[int64]*slot, expected map[int64]float64, baseRate float64) time.Time {
-	for _, k := range keys {
+// that, with the bucket right after it, has a volume (the larger of its
+// requests and its expected requests) of at least RiseMinRequests and an
+// error rate at least RiseMinIncrease over baseRate; zero when no two
+// buckets in a row (size apart) do.
+func firstRise(keys []int64, win map[int64]*slot, expected map[int64]float64, baseRate float64, size time.Duration) time.Time {
+	qualifies := func(k int64) bool {
 		s := win[k]
-		if math.Max(float64(s.requests), expected[k]) < RiseMinRequests {
-			continue
-		}
-		if rate(s.errors, s.requests) >= baseRate+RiseMinIncrease-rateEpsilon {
-			return s.start
+		return math.Max(float64(s.requests), expected[k]) >= RiseMinRequests &&
+			rate(s.errors, s.requests) >= baseRate+RiseMinIncrease-rateEpsilon
+	}
+	// The rise must last: one noisy bucket (2 errors in 20 requests) is not
+	// where an incident began, and taking it would hide the real rise
+	// (review of ADR-0015, R2). The next bucket must follow directly and
+	// qualify too.
+	for i := 0; i+1 < len(keys); i++ {
+		if keys[i+1]-keys[i] == int64(size) && qualifies(keys[i]) && qualifies(keys[i+1]) {
+			return win[keys[i]].start
 		}
 	}
 	return time.Time{}

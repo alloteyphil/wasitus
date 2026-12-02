@@ -226,6 +226,7 @@ func analyzeIncident(
 		ServiceTraffic:    serviceTraffic,
 		BaselineErrors:    baselineErrors,
 		NoErrorSource:     src.Errors == nil && !src.ErrorsFailed,
+		NoChangeSource:    cfg.Sources.GitHub == nil && cfg.Sources.ChangesFile == "",
 		ProviderIncidents: providerIncidents(events, fpReport, win),
 		Probes:            probeHistories(src.Probes),
 		FirstSymptom:      firstSymptom(events, fpReport, win),

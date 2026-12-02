@@ -11,8 +11,10 @@ All notable changes to this project are documented here. The format follows
   `blackbox_exporter`, read through `sources.prometheus`) puts provider
   failure runs on the timeline and in every verdict's evidence. With no error
   source, errors rising as one provider's probe started failing give
-  `EXTERNAL / dependency`, medium with a healthy comparison probe and no
-  change just before or during the rise, else low; probes of several
+  `EXTERNAL / dependency`, medium with a healthy comparison probe, a change
+  source configured and no change to any service in the hour before the
+  rise, else low. The rise must last two buckets, and the probe must still
+  be failing when it comes; probes of several
   providers that started failing together
   decide nothing and cap a dependency verdict at low. Optional live probes
   (`live: true`) add a note about now

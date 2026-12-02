@@ -18,9 +18,10 @@
 // note. Each run is one external event that starts at its first failing step
 // and ends at the first step after it, moved back by range-step (the range
 // would otherwise make every run end late). A run still failing at the last
-// step has no end; one failing at the first sample (the first step, or the
-// first after nothing but missing steps) says "already failing", because
-// its real start is unknown.
+// step has no end; one whose first failing step has no sample in the
+// maxGapSteps steps before it (the first sample, or the first after a longer
+// gap) says "already failing", because its real start is unknown: a probe
+// failing all along can be split by a scrape gap.
 //
 // Missing samples are never read as healthy: a target with none gets a
 // warning, and so does one missing more than 20% of its steps. A failed
@@ -141,7 +142,7 @@ const (
 type Run struct {
 	Start          time.Time  // the first failing step
 	End            *time.Time // nil while still failing at the last step
-	AlreadyFailing bool       // failing at the first sample, so the real start is unknown
+	AlreadyFailing bool       // failing at the first sample or right after a longer gap, so the real start is unknown
 	FailingSteps   int
 }
 
@@ -325,14 +326,18 @@ func FindRuns(steps []StepValue, first time.Time, rng time.Duration) ([]Run, int
 	var runs []Run
 	blips := 0
 	start, lastFail, fails := -1, -1, 0
-	firstSample := slices.IndexFunc(steps, func(v StepValue) bool { return v != StepMissing })
+	// lastPresent is the latest step with a sample; unknownStart is set when
+	// the open stretch began with no sample in the maxGapSteps steps before
+	// it: at the first sample, or right after a longer gap. The probe may
+	// have been failing all through the gap (a wrong URL split by a scrape
+	// outage), so the stretch's start is not a known time.
+	lastPresent, unknownStart := -1, false
 	// end closes the open stretch; next is the first step after it (a
 	// passing step, or the one after the last failure for a gap), or -1
-	// when it is still failing. A stretch that starts at the first sample
-	// (after nothing but missing steps) has an unknown start.
+	// when it is still failing.
 	end := func(next int) {
 		if fails >= need {
-			r := Run{Start: at(start), AlreadyFailing: start == firstSample, FailingSteps: fails}
+			r := Run{Start: at(start), AlreadyFailing: unknownStart, FailingSteps: fails}
 			if next >= 0 {
 				e := at(next).Add(-(rng - Step))
 				r.End = &e
@@ -348,13 +353,16 @@ func FindRuns(steps []StepValue, first time.Time, rng time.Duration) ([]Run, int
 		case StepFail:
 			if start < 0 {
 				start = i
+				unknownStart = lastPresent < 0 || i-lastPresent-1 > maxGapSteps
 			}
 			lastFail = i
+			lastPresent = i
 			fails++
 		case StepPass:
 			if start >= 0 {
 				end(i)
 			}
+			lastPresent = i
 		case StepMissing:
 			if start >= 0 && i-lastFail > maxGapSteps {
 				end(lastFail + 1)

@@ -199,11 +199,14 @@ only a note. Missing samples are never read as healthy. Without
 history, and wasitus cannot use probes to explain a past incident.
 
 With no error source (Prometheus only), errors that rose just as one
-provider's probe started failing give `EXTERNAL / dependency`: **medium** when
-another provider's probe stayed healthy over the same time and no likely
-change came just before or during the rise, otherwise **low**. A probe that
-was already failing long before the rise (a wrong URL, an unrelated outage)
-is listed but never blamed. When probes of several providers fail
+provider's probe started failing (and was still failing as they rose) give
+`EXTERNAL / dependency`: **medium** when another provider's probe stayed
+healthy over the same time, a change source is configured, and no change to
+any service was recorded in the hour before the rise, otherwise **low**. The
+rise must last two 5-minute buckets, so one noisy bucket does not count. A
+probe that was already failing long before the rise (a wrong URL, an
+unrelated outage), or whose start is hidden by a gap in its history, is
+listed but never blamed. When probes of several providers fail
 together, the cause may be our own outbound network (NAT, DNS, firewall,
 proxy), so probes decide nothing and the evidence says to check it. The
 comparison probe only helps if it **uses the same outbound path** as your

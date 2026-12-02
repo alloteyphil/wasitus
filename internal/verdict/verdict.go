@@ -75,6 +75,11 @@ type Input struct {
 	// otherwise returns UNKNOWN saying why (ADR-0012).
 	NoErrorSource bool
 
+	// NoChangeSource means no change source (GitHub, changes file) is
+	// configured, so "no change before the incident" is unknown rather than
+	// read. It keeps the probe rule (ADR-0015 rule 4) at low.
+	NoChangeSource bool
+
 	// ProviderIncidents are incidents providers declared on their status
 	// pages that overlap the first symptom (ADR-0013). They are evidence,
 	// listed on every verdict; only without an error source can a major one

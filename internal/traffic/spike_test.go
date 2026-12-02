@@ -574,6 +574,21 @@ func TestFirstRiseBucket(t *testing.T) {
 		{"recent baseline", series(at10, 12, bucket, from(1, 100, 50)), recentOnly, at10.Add(bucket)},
 		{"partial daily baseline", series(at10, 12, bucket, from(1, 100, 50)),
 			without(pastDays(at10, 7, flat(100, 2)), func(t time.Time) bool { return t.Hour() == 10 && t.Minute() >= 30 }), at10.Add(bucket)},
+		// Review regression (R2): one noisy bucket is not where the incident
+		// began; the sustained rise later is.
+		{"one noisy bucket is skipped for the sustained rise", series(at10, 12, bucket, func(t time.Time) (int, int) {
+			switch {
+			case t.Equal(at10):
+				return 100, 10
+			case !t.Before(at10.Add(6 * bucket)):
+				return 100, 50
+			}
+			return 100, 2
+		}), pastDays(at10, 7, flat(100, 2)), at10.Add(6 * bucket)},
+		{"a rise in the last bucket only is not sustained", series(at10, 12, bucket, from(11, 100, 50)), pastDays(at10, 7, flat(100, 2)), time.Time{}},
+		{"a missing bucket breaks the run", without(series(at10, 12, bucket, from(4, 100, 50)), func(t time.Time) bool {
+			return !t.Before(at10.Add(5*bucket)) && t.Before(at10.Add(11*bucket))
+		}), pastDays(at10, 7, flat(100, 2)), time.Time{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

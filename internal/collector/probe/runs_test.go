@@ -65,8 +65,14 @@ func TestFindRuns(t *testing.T) {
 		{"still failing across a short trailing gap", "PPFFF..", 2 * time.Minute, "2-", 0},
 		{"gaps of up to 2 steps join a stretch", "PF.F..FP", 2 * time.Minute, "1-6", 0},
 		// Ended by the gap: the step after the last failure stands in for
-		// the passing step.
-		{"a gap of 3 steps ends it", "PFFF...FFFP", 2 * time.Minute, "1-3 7-9", 0},
+		// the passing step. The stretch after the gap may have been failing
+		// all through it, so its start is unknown.
+		{"a gap of 3 steps ends it", "PFFF...FFFP", 2 * time.Minute, "1-3 !7-9", 0},
+		// Review regression (R1): a probe failing all along, split by a
+		// scrape gap, must not seem to start failing after the gap.
+		{"failing all along, split by a gap", "FFFF...FFFF", 2 * time.Minute, "!0-3 !7-", 0},
+		{"a pass then a gap: start after the gap unknown", "PPP...FFFP", 2 * time.Minute, "!6-8", 0},
+		{"a gap of 2 steps keeps the start known", "PP..FFFP", 2 * time.Minute, "4-6", 0},
 		{"two blips split by a gap", "PFF...FFP", 2 * time.Minute, "", 2},
 		{"a passing step ends a stretch", "FFPFFPFF", 2 * time.Minute, "", 3},
 		{"no data", ".....", 2 * time.Minute, "", 0},
