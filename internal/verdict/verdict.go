@@ -80,6 +80,13 @@ type Input struct {
 	// read. It keeps the probe rule (ADR-0015 rule 4) at low.
 	NoChangeSource bool
 
+	// LateChanges counts recorded changes left out of Candidates because
+	// they came after the incident's first symptom (IncidentStart): a
+	// rollback or hotfix cannot have caused it. With none in Candidates,
+	// the evidence says so instead of "no changes recorded".
+	LateChanges   int
+	IncidentStart time.Time
+
 	// ProviderIncidents are incidents providers declared on their status
 	// pages that overlap the first symptom (ADR-0013). They are evidence,
 	// listed on every verdict; only without an error source can a major one
@@ -436,7 +443,7 @@ func decideExternalClass(
 		ev = append(ev, notBlamedChangeLine(candidates[0],
 			fmt.Sprintf("%s of errors are %s failures", pct(top.Share), top.Class)))
 	} else if len(candidates) == 0 && !in.Missing.Changes {
-		ev = append(ev, "no changes recorded in the lookback window")
+		ev = append(ev, noCandidateLine(in, "no changes recorded in the lookback window"))
 	}
 
 	return Result{
@@ -487,7 +494,7 @@ func decideCodeClass(
 	case len(candidates) == 0 && in.Missing.Changes:
 		ev = append(ev, "no readable change to attribute the code errors to")
 	case len(candidates) == 0:
-		ev = append(ev, "no changes in the lookback window to attribute the code errors to")
+		ev = append(ev, noCandidateLine(in, "no changes in the lookback window to attribute the code errors to"))
 	default:
 		ev = append(ev, fmt.Sprintf("best change candidate %q scored %.2f, below the %.2f threshold",
 			candidates[0].Change.Title, candidates[0].Score, cfg.MinChangeScore))
@@ -660,8 +667,22 @@ func candidateLine(in Input, candidates []correlate.Candidate) []string {
 	case in.Missing.Changes:
 		return nil // Missing.evidence says the change source failed
 	default:
-		return []string{"no changes recorded in the lookback window"}
+		return []string{noCandidateLine(in, "no changes recorded in the lookback window")}
 	}
+}
+
+// noCandidateLine explains an empty candidate list: none recorded (none),
+// or every recorded change came after the incident had started.
+func noCandidateLine(in Input, none string) string {
+	if in.LateChanges <= 0 {
+		return none
+	}
+	what, verb := "1 change was", "it"
+	if in.LateChanges > 1 {
+		what, verb = fmt.Sprintf("%d changes were", in.LateChanges), "they"
+	}
+	return fmt.Sprintf("%s recorded, but only after the incident's first symptom at %s UTC, so %s cannot have caused it",
+		what, in.IncidentStart.UTC().Format("2006-01-02 15:04"), verb)
 }
 
 func errorMixStable(in Input, tolerance float64) bool {

@@ -288,10 +288,11 @@ above.
   with and without its flag flip. Taking the start from where the error rate
   rises (as rule 4 already does for probes) may fix it. It changes which
   changes the verdict can blame, so it needs an ADR, then a re-score of
-  pass 1. Its evidence text is wrong as well: a change dropped this way is
-  reported as "no changes recorded in the lookback window" (bench
-  payment-failure), though the change log holds it. That message fix needs
-  no ADR and can go first.
+  pass 1. Its evidence text was wrong as well: a change dropped this way
+  was reported as "no changes recorded in the lookback window" (bench
+  payment-failure), though the change log held it. Fixed first, as it
+  needed no ADR: the evidence now says the changes came only after the
+  first symptom.
 
 ## 6. How I'll work (senior habits, visible in the repo)
 

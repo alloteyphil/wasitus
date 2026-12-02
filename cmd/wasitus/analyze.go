@@ -216,6 +216,7 @@ func analyzeIncident(
 	}
 
 	candidates := rankChanges(events, fpReport, win, cfg.Lookback)
+	late, start := lateChanges(events, fpReport, win)
 	expired, reachesNow := expiries(src, win)
 	in := verdict.Input{
 		Expiries:          expired,
@@ -227,6 +228,8 @@ func analyzeIncident(
 		BaselineErrors:    baselineErrors,
 		NoErrorSource:     src.Errors == nil && !src.ErrorsFailed,
 		NoChangeSource:    cfg.Sources.GitHub == nil && cfg.Sources.ChangesFile == "",
+		LateChanges:       late,
+		IncidentStart:     start,
 		ProviderIncidents: providerIncidents(events, fpReport, win),
 		Probes:            probeHistories(src.Probes),
 		FirstSymptom:      firstSymptom(events, fpReport, win),
@@ -540,14 +543,9 @@ func rankChanges(
 	// A change made after the incident had already started (a responder's
 	// rollback or hotfix) cannot have caused it, even if it came before a
 	// later cascaded symptom in another service.
-	start := targets[0].Start
-	for _, sym := range targets[1:] {
-		if sym.Start.Before(start) {
-			start = sym.Start
-		}
-	}
+	start := incidentStart(targets)
 	events = slices.DeleteFunc(slices.Clone(events), func(e event.Event) bool {
-		return e.Kind == event.KindChange && e.Time.After(start)
+		return isLateChange(e, start)
 	})
 
 	type changeKey struct {
@@ -580,6 +578,37 @@ func rankChanges(
 		)
 	})
 	return out
+}
+
+// incidentStart is the earliest of the symptom targets: when the incident
+// began, for deciding which changes can have caused it.
+func incidentStart(targets []correlate.Symptom) time.Time {
+	start := targets[0].Start
+	for _, sym := range targets[1:] {
+		if sym.Start.Before(start) {
+			start = sym.Start
+		}
+	}
+	return start
+}
+
+// isLateChange reports whether e is a change made after the incident began.
+func isLateChange(e event.Event, start time.Time) bool {
+	return e.Kind == event.KindChange && e.Time.After(start)
+}
+
+// lateChanges counts the changes rankChanges leaves out because they came
+// after the incident began, and returns that start, so the verdict can say
+// "recorded, but too late" rather than "none recorded".
+func lateChanges(events []event.Event, fp fingerprint.Report, win event.Window) (int, time.Time) {
+	start := incidentStart(symptomTargets(events, fp, win))
+	n := 0
+	for _, e := range events {
+		if isLateChange(e, start) {
+			n++
+		}
+	}
+	return n, start
 }
 
 // minSymptomShare is the least share of the window's errors a service needs
