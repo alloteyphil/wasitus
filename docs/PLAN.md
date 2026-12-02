@@ -169,8 +169,8 @@ flowchart LR
   subgraph collect [Collectors read-only]
     SigNoz[SigNoz v0.1]
     Prom[Prometheus v0.2]
-    Loki[Loki_or_OTLP v0.3]
-    DD[Datadog v0.4]
+    Loki[Loki_or_OTLP v0.4]
+    DD[Datadog v0.5]
   end
   subgraph core [Unchanged core]
     Ev[Event model]
@@ -188,17 +188,79 @@ flowchart LR
 |---|---|---|---|
 | **v0.1** (shipped) | Prove the thesis | SigNoz (alerts+errors+traffic) + GitHub + changes file | Stranger installs and reproduces a verdict |
 | **v0.2** | Reach Prometheus shops + cheap externals | **Prometheus** (traffic + alert history from the `ALERTS` series; [ADR-0012](adr/0012-prometheus-source.md)); status-page JSON; cert/domain/token expiry checks; synthetic dependency probes | Non-SigNoz config documented; ≥1 traffic/alert scenario + ≥2 EXTERNAL scenarios green in CI |
-| **v0.3** | Fingerprints without SigNoz | **Grafana Loki** and/or **OTLP/HTTP** error logs/spans (errors capability); Slack Markdown output | S2/S3-style EXTERNAL class from non-SigNoz errors in CI |
-| **v0.4** | Commercial / cloud reach | **Datadog** collector (subset OK); AWS Health + CloudTrail | Datadog quickstart; S7-style red herring still passes with cloud noise |
+| **v0.3** | Prove it on incidents we did not stage | No new backend. Score verdicts against incidents whose cause was settled without wasitus (see §5c) | Published scorecard: ≥20 scored incidents from at least two of the §5c sources; wrong-side rate and UNKNOWN rate reported; every wrong-side verdict has a write-up and a regression fixture |
+| **v0.4** | Fingerprints without SigNoz | **Grafana Loki** and/or **OTLP/HTTP** error logs/spans (errors capability); Slack Markdown output | S2/S3-style EXTERNAL class from non-SigNoz errors in CI |
+| **v0.5** | Commercial / cloud reach | **Datadog** collector (subset OK); AWS Health + CloudTrail | Datadog quickstart; S7-style red herring still passes with cloud noise |
 | **v1.0** | Agent- and team-ready | Optional third backend (e.g. New Relic or Elastic) only if demanded; opt-in AI summary (cannot change verdict); MCP server | All prior scenario contracts still pass; summary cites evidence only |
 
 **Why this order.** Prometheus is the widest free footprint for rates and alerts.
 Logs/traces (Loki/OTLP) unlock account/limit/expiry classes without SigNoz.
 Datadog unlocks companies that will never run a local SigNoz. Status pages and
-expiry checks in v0.2 help every backend equally and are small PRs.
+expiry checks in v0.2 help every backend equally and are small PRs. v0.3
+comes before more backends: after v0.2, every verdict rule has only been shown
+to work on incidents we staged ourselves, and its thresholds (5 points of error
+rise, 10 requests per bucket, the 15-minute status-page allowance) are guesses.
+More sources feeding unmeasured rules would add reach, not trust.
 
 Hard rules that survive every version: read-only collectors, own-data lab, no
 employer data, verdicts stay deterministic, AI never decides.
+
+## 5c. v0.3: testing verdicts on real incidents
+
+The scenario suite proves the rules do what we designed; it cannot prove the
+design is right, because we wrote the incidents and the rules together. v0.3
+measures wasitus on incidents whose cause was settled by someone else.
+
+### Sources, strongest first
+
+1. **Shadow mode on a real team's incidents.** During an open incident, before
+   the cause is known, someone runs wasitus read-only against that team's own
+   telemetry and records the verdict. It is compared with the cause the team
+   settles on in its review. Nobody knows the answer when wasitus runs, so it
+   cannot be fitted to it. Per ADR-0002 this needs the team's explicit
+   approval, uses a read-only key, and keeps configuration, verdicts and
+   incident details in that team's private records. Only counts may be
+   published ("12 incidents: 9 correct side, 2 UNKNOWN, 1 wrong side"), and only
+   with that team's permission.
+2. **The OpenTelemetry Demo with its fault flags.** A shop of about 15 services
+   built by other people, with feature flags that inject real failures
+   (payment service failure, cart failure, catalog errors, queue problems, a
+   traffic flood). It sends to SigNoz or Prometheus. It removes the "we built
+   the lab for the tool" bias. Almost every fault is our-side, so it mainly
+   measures false EXTERNAL verdicts.
+3. **Public postmortems, reconstructed.** Published incident reports turned
+   into fixtures: deploy times, alerts, quoted errors, provider status-page
+   incidents, and the published cause as the label. They cover EXTERNAL causes
+   that are hard to stage (expired certificates, suspended accounts, rate
+   limits). To limit bias, the fixtures are written by someone (or an agent)
+   who is not told the published cause. They are frozen before any tuning,
+   and a held-out set is never used to tune thresholds.
+
+Replaying public status-page outages through mockpay is the weakest option and
+is used only for gaps the three above leave.
+
+### Scorecard (published in `docs/`)
+
+- **Wrong-side rate:** OUR_SIDE when the cause was external, or the reverse.
+  This is the error that matters most; the target is close to zero.
+- **UNKNOWN rate:** how often wasitus declines to decide. It is acceptable,
+  but it measures usefulness.
+- **Confidence calibration:** high verdicts must be right more often than
+  medium ones, and medium more often than low. If not, the confidence levels
+  are changed or removed.
+- **Cause accuracy:** among correct-side verdicts, whether the class
+  (dependency, account, limit, expiry, traffic, change) was right.
+- **Ambiguous cases** are reported as a separate group, not forced into
+  right or wrong. Example: a provider overloaded by our own bulk send broke
+  externally, but our action caused it.
+
+### Rules for changing the verdict after scoring
+
+- A threshold changes only with the scorecard result that motivates it, and
+  the change is re-scored on the held-out set.
+- Every wrong-side verdict becomes a synthetic regression fixture, written
+  without employer data, before the rule that caused it changes.
+- Rule changes keep the existing scenario contracts (S1–S8) passing.
 
 ## 6. How I'll work (senior habits, visible in the repo)
 
@@ -221,10 +283,11 @@ employer data, verdicts stay deterministic, AI never decides.
 | Status-page feeds (Statuspage-style JSON) | v0.2 | Cheap external evidence for every backend |
 | Certificate, domain and token expiry checks | v0.2 | Common EXTERNAL cause; backend-agnostic |
 | Synthetic dependency probes | v0.2 | Provider outages with no status page |
-| Grafana Loki and/or OTLP errors collector | v0.3 | Fingerprinting without SigNoz |
-| Slack (or chat) Markdown output | v0.3 | Teams live there during incidents |
-| Datadog collector | v0.4 | Commercial reach |
-| AWS Health + CloudTrail collectors | v0.4 | Cloud outages and config changes |
+| Real-incident scorecard (shadow mode, OpenTelemetry Demo, public postmortems; §5c) | v0.3 | Shows whether verdicts are right outside our own lab |
+| Grafana Loki and/or OTLP errors collector | v0.4 | Fingerprinting without SigNoz |
+| Slack (or chat) Markdown output | v0.4 | Teams live there during incidents |
+| Datadog collector | v0.5 | Commercial reach |
+| AWS Health + CloudTrail collectors | v0.5 | Cloud outages and config changes |
 | New Relic / Elastic (if demand) | v1.0 | Extra backend only when justified |
 | AI-written incident summary (opt-in) | v1.0 | Post-incident draft; cites evidence only |
 | MCP server mode | v1.0 | Agents call `wasitus` during investigations |
@@ -236,7 +299,7 @@ employer data, verdicts stay deterministic, AI never decides.
 | Scope creep (it's a tempting problem) | Milestone exit criteria; backlog for everything else |
 | SigNoz APIs change or are under-documented | Spike in M2; isolate behind the collector interface |
 | Lab is heavy on RAM (SigNoz + services) | Keep lab services tiny; document minimum resources |
-| Verdict looks smart on staged data only | Publish the scoring rules openly; include tricky scenarios (S7, S8) |
+| Verdict looks smart on staged data only | Publish the scoring rules openly; include tricky scenarios (S7, S8); v0.3 scores verdicts on incidents we did not stage (§5c) |
 | Motivation dips mid-project | M2 already gives a working, demoable timeline |
 | Employer IP questions | No employer data/time/systems (ADR-0002); optional conversation later |
 
