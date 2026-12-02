@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -35,6 +36,9 @@ type Config struct {
 	InternalHosts []string `yaml:"internal_hosts"`
 	// Expiry lists certificates, domains and credentials to check (ADR-0014).
 	Expiry *Expiry `yaml:"expiry"`
+	// Probes lists provider endpoints whose probe results are read
+	// (ADR-0015).
+	Probes *Probes `yaml:"probes"`
 
 	location *time.Location
 	baseDir  string // directory of the config file; relative paths resolve against it
@@ -85,6 +89,47 @@ type Expiry struct {
 	Domains      []string     `yaml:"domains"`      // looked up over RDAP (sent to rdap.org)
 	Credentials  []Credential `yaml:"credentials"`
 }
+
+// Probes are synthetic dependency probes (ADR-0015): the history of a prober
+// such as blackbox_exporter, read from sources.prometheus, and optional live
+// requests sent when wasitus runs.
+type Probes struct {
+	// ProbeLabel is the label holding the probed target on probe_success;
+	// default DefaultProbeLabel (blackbox_exporter's instance).
+	ProbeLabel string `yaml:"probe_label"`
+	// Range is the min_over_time range, a whole number of minutes, at least
+	// 1m and at least twice the scrape interval; default DefaultProbeRange.
+	Range   time.Duration `yaml:"range"`
+	Targets []ProbeTarget `yaml:"targets"`
+}
+
+// ProbeTarget is one probed provider endpoint.
+type ProbeTarget struct {
+	Provider string `yaml:"provider"` // name used in evidence
+	Target   string `yaml:"target"`   // the probe label's value, usually the probed URL
+	// Hosts are host names that are this provider, to match failing calls;
+	// default: the target URL's host. Lower case after validation.
+	Hosts []string `yaml:"hosts"`
+	// Live also sends one request now (evidence only), to LiveURL or, when
+	// that is empty, to Target.
+	Live    bool   `yaml:"live"`
+	LiveURL string `yaml:"live_url"`
+}
+
+// URL is the address a live probe requests: LiveURL, or Target.
+func (t ProbeTarget) URL() string {
+	if t.LiveURL != "" {
+		return t.LiveURL
+	}
+	return t.Target
+}
+
+const (
+	// DefaultProbeLabel is blackbox_exporter's target label.
+	DefaultProbeLabel = "instance"
+	// DefaultProbeRange is the default probes.range.
+	DefaultProbeRange = 2 * time.Minute
+)
 
 // Credential is a known expiry date for a key or token. Never the secret.
 type Credential struct {
@@ -300,7 +345,83 @@ func (c *Config) validate() error {
 			add("internal_hosts: %q is not a host name or .domain", h)
 		}
 	}
+	if p := c.Probes; p != nil {
+		errs = append(errs, p.validate()...)
+	}
 	return errors.Join(errs...)
+}
+
+// validate applies the probes defaults and checks the block (ADR-0015).
+func (p *Probes) validate() []error {
+	var errs []error
+	add := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
+	if p.ProbeLabel == "" {
+		p.ProbeLabel = DefaultProbeLabel
+	}
+	if !labelPattern.MatchString(p.ProbeLabel) {
+		add("probes.probe_label %q is not a Prometheus label name", p.ProbeLabel)
+	}
+	if p.Range == 0 {
+		p.Range = DefaultProbeRange
+	}
+	if p.Range < time.Minute || p.Range%time.Minute != 0 || p.Range > maxLookback {
+		add("probes.range must be a whole number of minutes, at least 1m and at most %s, got %s", maxLookback, p.Range)
+	}
+	if len(p.Targets) == 0 {
+		add("probes.targets must list at least one target")
+	}
+	type pair struct{ provider, target string }
+	seen := map[pair]bool{}
+	for i := range p.Targets {
+		t := &p.Targets[i]
+		t.Provider = strings.TrimSpace(t.Provider)
+		switch {
+		case t.Provider == "":
+			add("probes.targets[%d].provider is required", i)
+		case hasControl(t.Provider):
+			add("probes.targets[%d].provider must not contain control characters", i)
+		}
+		switch {
+		case strings.TrimSpace(t.Target) == "":
+			add("probes.targets[%d].target is required", i)
+		case hasControl(t.Target):
+			add("probes.targets[%d].target must not contain control characters", i)
+		}
+		k := pair{strings.ToLower(t.Provider), t.Target}
+		if seen[k] {
+			add("probes.targets: provider %q with target %q is listed twice", t.Provider, t.Target)
+		}
+		seen[k] = true
+		for j, h := range t.Hosts {
+			h = strings.ToLower(strings.TrimSpace(h))
+			if h == "" || strings.ContainsAny(h, " \t/") || hasControl(h) {
+				add("probes.targets[%d].hosts: %q is not a host name", i, t.Hosts[j])
+			}
+			t.Hosts[j] = h
+		}
+		if len(t.Hosts) == 0 {
+			if u, err := url.Parse(t.Target); err == nil && u.Hostname() != "" {
+				t.Hosts = []string{strings.ToLower(u.Hostname())}
+			}
+		}
+		// live_url is checked whenever it is set, so a mistake does not wait
+		// until live is turned on; the target only when it will be probed.
+		if t.Live || t.LiveURL != "" {
+			switch u, err := url.Parse(t.URL()); {
+			case err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "":
+				add("probes.targets[%d]: live probes need an http or https URL; set live_url when the target is not one", i)
+			case u.User != nil:
+				// Never echo the URL: it may hold a password.
+				add("probes.targets[%d]: the live probe URL must not contain user info (live probes send no credentials)", i)
+			}
+		}
+	}
+	return errs
+}
+
+// hasControl reports whether s contains a control character.
+func hasControl(s string) bool {
+	return strings.ContainsFunc(s, unicode.IsControl)
 }
 
 // parseDateOrTime reads 2006-01-02 (midnight UTC) or an RFC 3339 time.

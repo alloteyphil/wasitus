@@ -545,6 +545,65 @@ func TestAnalyzeErrorRates(t *testing.T) {
 	}
 }
 
+// FirstRiseBucket is the first bucket with enough volume whose error rate is
+// at least 5 points over the service's own baseline (ADR-0015).
+func TestFirstRiseBucket(t *testing.T) {
+	// from gives buckets from the k-th one on requests and errors, and the
+	// buckets before it the baseline's 100 requests with 2 errors.
+	from := func(k, requests, errors int) counts {
+		return func(t time.Time) (int, int) {
+			if t.Before(at10.Add(time.Duration(k) * bucket)) {
+				return 100, 2
+			}
+			return requests, errors
+		}
+	}
+	recentOnly := series(at10.Add(-2*time.Hour), 24, bucket, flat(100, 2))
+	tests := []struct {
+		name            string
+		window, history []Bucket
+		want            time.Time
+	}{
+		{"errors rise from the third bucket", series(at10, 12, bucket, from(2, 100, 30)), pastDays(at10, 7, flat(100, 2)), at10.Add(2 * bucket)},
+		{"exactly 5 points over counts", series(at10, 12, bucket, from(4, 100, 7)), pastDays(at10, 7, flat(100, 2)), at10.Add(4 * bucket)},
+		{"just under 5 points does not", series(at10, 12, bucket, from(4, 100, 6)), pastDays(at10, 7, flat(100, 2)), time.Time{}},
+		{"collapsed traffic counts by its expected volume", series(at10, 12, bucket, from(3, 5, 5)), pastDays(at10, 7, flat(100, 2)), at10.Add(3 * bucket)},
+		{"no requests is no rate", series(at10, 12, bucket, from(3, 0, 0)), pastDays(at10, 7, flat(100, 2)), time.Time{}},
+		{"a near-idle service cannot set it", series(at10, 12, bucket, flat(3, 3)), pastDays(at10, 7, flat(2, 0)), time.Time{}},
+		{"no baseline, no rise", series(at10, 12, bucket, flat(100, 50)), nil, time.Time{}},
+		{"recent baseline", series(at10, 12, bucket, from(1, 100, 50)), recentOnly, at10.Add(bucket)},
+		{"partial daily baseline", series(at10, 12, bucket, from(1, 100, 50)),
+			without(pastDays(at10, 7, flat(100, 2)), func(t time.Time) bool { return t.Hour() == 10 && t.Minute() >= 30 }), at10.Add(bucket)},
+		// Review regression (R2): one noisy bucket is not where the incident
+		// began; the sustained rise later is.
+		{"one noisy bucket is skipped for the sustained rise", series(at10, 12, bucket, func(t time.Time) (int, int) {
+			switch {
+			case t.Equal(at10):
+				return 100, 10
+			case !t.Before(at10.Add(6 * bucket)):
+				return 100, 50
+			}
+			return 100, 2
+		}), pastDays(at10, 7, flat(100, 2)), at10.Add(6 * bucket)},
+		{"a rise in the last bucket only is not sustained", series(at10, 12, bucket, from(11, 100, 50)), pastDays(at10, 7, flat(100, 2)), time.Time{}},
+		{"a missing bucket breaks the run", without(series(at10, 12, bucket, from(4, 100, 50)), func(t time.Time) bool {
+			return !t.Before(at10.Add(5*bucket)) && t.Before(at10.Add(11*bucket))
+		}), pastDays(at10, 7, flat(100, 2)), time.Time{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := DefaultConfig()
+			if tt.name == "partial daily baseline" {
+				noRecent(&cfg)
+			}
+			got := Analyze(tt.window, tt.history, cfg)
+			if !got.FirstRiseBucket.Equal(tt.want) {
+				t.Errorf("FirstRiseBucket = %v, want %v (%s)", got.FirstRiseBucket, tt.want, got.Reason)
+			}
+		})
+	}
+}
+
 func TestAnalyzeDoesNotChangeItsInput(t *testing.T) {
 	window := series(at10.Add(2*time.Minute), 12, bucket, flat(1000, 20))
 	history := pastDays(at10, 7, flat(100, 2))

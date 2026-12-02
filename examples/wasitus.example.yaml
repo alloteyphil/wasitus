@@ -77,3 +77,18 @@ services:                      # repository -> telemetry service name
 #   domains: [mockpay.example]
 #   credentials:
 #     - {name: mockpay API key, expires: 2026-12-05}
+
+# Dependency probes (docs/adr/0015-dependency-probes.md). History comes from
+# blackbox_exporter's probe_success through sources.prometheus; without it,
+# only live probes run, and they describe only now. List a comparison probe
+# to an external host on the same outbound path as your services.
+# probes:
+#   probe_label: instance        # default
+#   range: 2m                    # default; at least twice the scrape interval
+#   targets:
+#     - provider: mockpay
+#       target: https://api.mockpay.example/v1/ping
+#       hosts: [api.mockpay.example]   # optional; default: the target's host
+#     - provider: outbound-check
+#       target: https://www.example.com/
+#       live: true                     # optional: also GET it once now

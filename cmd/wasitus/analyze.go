@@ -12,6 +12,7 @@ import (
 
 	"github.com/alloteyphil/wasitus/internal/collector"
 	"github.com/alloteyphil/wasitus/internal/collector/expiry"
+	"github.com/alloteyphil/wasitus/internal/collector/probe"
 	"github.com/alloteyphil/wasitus/internal/collector/statuspage"
 	"github.com/alloteyphil/wasitus/internal/config"
 	"github.com/alloteyphil/wasitus/internal/correlate"
@@ -60,7 +61,36 @@ type analysisSources struct {
 	// Expiry holds the expiry checks' findings (ADR-0014), and Now when they
 	// ran, to tell whether the window reaches now. Nil: not configured.
 	Expiry *expiry.Collector
+	// Probes holds the probe histories (ADR-0015). Nil: not configured.
+	Probes *probe.Collector
 	Now    time.Time
+}
+
+// probeHistories turns the probe histories into verdict input.
+func probeHistories(c *probe.Collector) []verdict.ProbeHistory {
+	if c == nil {
+		return nil
+	}
+	var out []verdict.ProbeHistory
+	for _, h := range c.Histories() {
+		vh := verdict.ProbeHistory{
+			Provider: h.Provider, Target: h.Target.Target, Hosts: h.Hosts,
+			First: h.First, Failed: h.Failed, Steps: make([]verdict.ProbeStep, len(h.Steps)),
+		}
+		for i, s := range h.Steps {
+			switch s {
+			case probe.StepFail:
+				vh.Steps[i] = verdict.ProbeFail
+			case probe.StepPass:
+				vh.Steps[i] = verdict.ProbePass
+			}
+		}
+		for _, r := range h.Runs {
+			vh.Runs = append(vh.Runs, verdict.ProbeRun{Start: r.Start, End: r.End, AlreadyFailing: r.AlreadyFailing})
+		}
+		out = append(out, vh)
+	}
+	return out
 }
 
 // windowNowSlack is how far before now a window may end and still "reach
@@ -107,7 +137,8 @@ func analyzeIncident(
 	collected verdict.Missing,
 ) analysisResult {
 	var out analysisResult
-	missing := verdict.Missing{Changes: collected.Changes, StatusPages: collected.StatusPages, Expiry: collected.Expiry, Errors: src.ErrorsFailed}
+	missing := verdict.Missing{Changes: collected.Changes, StatusPages: collected.StatusPages, Expiry: collected.Expiry,
+		Probes: collected.Probes, Errors: src.ErrorsFailed}
 
 	var samples []collector.ErrorSample
 	if src.Errors != nil {
@@ -186,7 +217,7 @@ func analyzeIncident(
 
 	candidates := rankChanges(events, fpReport, win, cfg.Lookback)
 	expired, reachesNow := expiries(src, win)
-	v := verdict.Decide(verdict.Input{
+	in := verdict.Input{
 		Expiries:          expired,
 		WindowReachesNow:  reachesNow,
 		Errors:            fpReport,
@@ -195,9 +226,18 @@ func analyzeIncident(
 		ServiceTraffic:    serviceTraffic,
 		BaselineErrors:    baselineErrors,
 		NoErrorSource:     src.Errors == nil && !src.ErrorsFailed,
+		NoChangeSource:    cfg.Sources.GitHub == nil && cfg.Sources.ChangesFile == "",
 		ProviderIncidents: providerIncidents(events, fpReport, win),
+		Probes:            probeHistories(src.Probes),
+		FirstSymptom:      firstSymptom(events, fpReport, win),
+		WindowEnd:         win.To,
+		TrafficBucket:     tcfg.BucketSize,
 		Missing:           missing,
-	}, verdict.DefaultConfig())
+	}
+	if len(in.Probes) > 0 {
+		in.RiseCandidates = rankChangesAgainstRise(events, in, cfg.Lookback)
+	}
+	v := verdict.Decide(in, verdict.DefaultConfig())
 
 	out.ErrorGroups = toRenderErrorGroups(fpReport.Groups)
 	out.Verdict = toRenderVerdict(v)
@@ -213,13 +253,7 @@ const incidentLead = 15 * time.Minute
 // marked relevant (impact above none, on a listed component) that overlap
 // the time from incidentLead before the first symptom to the window's end.
 func providerIncidents(events []event.Event, fp fingerprint.Report, win event.Window) []verdict.ProviderIncident {
-	first := win.To
-	for _, s := range symptomTargets(events, fp, win) {
-		if s.Start.Before(first) {
-			first = s.Start
-		}
-	}
-	from := first.Add(-incidentLead)
+	from := firstSymptom(events, fp, win).Add(-incidentLead)
 	var out []verdict.ProviderIncident
 	for _, e := range events {
 		if e.Source != statuspage.Source || e.Attrs[statuspage.AttrRelevant] != "true" {
@@ -240,6 +274,55 @@ func providerIncidents(events []event.Event, fp fingerprint.Report, win event.Wi
 			Hosts:    hosts,
 		})
 	}
+	return out
+}
+
+// firstSymptom is the earliest symptom in win (symptomTargets), which is
+// win.From when there is none.
+func firstSymptom(events []event.Event, fp fingerprint.Report, win event.Window) time.Time {
+	first := win.To
+	for _, s := range symptomTargets(events, fp, win) {
+		if s.Start.Before(first) {
+			first = s.Start
+		}
+	}
+	return first
+}
+
+// rankChangesAgainstRise ranks changes against the end of the rise bucket
+// (verdict.RiseEnd) for each service whose errors rose, keeping each
+// change's best score (ADR-0015 rule 4). Without an alert the first symptom
+// is the window start, so rankChanges never sees a deploy made just before
+// the rise; and the rise is only known to a bucket, so a deploy inside the
+// rise bucket may have caused it too. Nil when there is no rise.
+func rankChangesAgainstRise(events []event.Event, in verdict.Input, lookback time.Duration) []correlate.Candidate {
+	rise, services, ok := verdict.RiseEnd(in)
+	if !ok {
+		return nil
+	}
+	w := correlate.DefaultWeights()
+	if lookback > 0 {
+		w.Lookback = lookback
+	}
+	type changeKey struct{ id, source string }
+	best := make(map[changeKey]correlate.Candidate)
+	for _, svc := range services {
+		for _, cand := range correlate.Rank(correlate.Symptom{Start: rise, Service: svc}, events, w) {
+			k := changeKey{id: cand.Change.ID, source: cand.Change.Source}
+			if prev, ok := best[k]; !ok || cand.Score > prev.Score {
+				best[k] = cand
+			}
+		}
+	}
+	out := slices.Collect(maps.Values(best))
+	slices.SortStableFunc(out, func(a, b correlate.Candidate) int {
+		return cmp.Or(
+			cmp.Compare(b.Score, a.Score),
+			cmp.Compare(a.Before, b.Before),
+			cmp.Compare(a.Change.ID, b.Change.ID),
+			cmp.Compare(a.Change.Source, b.Change.Source),
+		)
+	})
 	return out
 }
 

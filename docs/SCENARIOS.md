@@ -46,6 +46,13 @@ and mockpay's status page, but not what the errors said:
 | S5 | `EXTERNAL / expiry`, **low**, when `--to` reaches now | errors rose and the expiry check reads mockpay's certificate as expired now (ADR-0014); for a past window, `UNKNOWN` |
 | S1, S3, S4, S7 | `UNKNOWN` | errors rose, but no declared incident and no messages to classify; mockpay never declares a suspended account or a rate limit |
 
+With dependency probes (ADR-0015: a `blackbox_exporter` probing mockpay, plus a
+healthy comparison probe, listed under `probes`), S2 on Prometheus reaches
+`EXTERNAL / dependency` at **medium**: errors rose while mockpay's probe was
+failing and the comparison stayed healthy. It stays **low** when a deploy (for
+example from an earlier S1 or S7 run) came just before or during the rise, by design.
+The lab's prober and probe config come in a later change.
+
 mockpay's status page (`/status/api/v2/incidents.json`) opens an incident for
 `outage` (major), `slow` (minor) and `badcert` (major), and resolves it when
 the mode changes. In the SigNoz runs it only adds an evidence line; it never
