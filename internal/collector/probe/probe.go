@@ -18,7 +18,9 @@
 // note. Each run is one external event that starts at its first failing step
 // and ends at the first step after it, moved back by range-step (the range
 // would otherwise make every run end late). A run still failing at the last
-// step has no end; one failing at the first step says "already failing".
+// step has no end; one failing at the first sample (the first step, or the
+// first after nothing but missing steps) says "already failing", because
+// its real start is unknown.
 //
 // Missing samples are never read as healthy: a target with none gets a
 // warning, and so does one missing more than 20% of its steps. A failed
@@ -29,7 +31,9 @@
 // A target with live set gets one GET to its URL, only when the window ends
 // at most 10 minutes before the run (a live probe describes now, not the
 // past). It follows no redirect, sends no credentials or cookies, reads no
-// body and gives up after 5 seconds. An answer below 500 is reachable; a 5xx,
+// body and gives up after 5 seconds. Live probes run at the same time (at
+// most 16 at once), so together they take about one timeout. An answer below
+// 500 is reachable; a 5xx,
 // a timeout or no connection is failed. The result is a note only: it is
 // never an event and never changes the verdict.
 package probe
@@ -42,6 +46,7 @@ import (
 	"net"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -64,6 +69,8 @@ const (
 
 	// LiveTimeout bounds one live probe.
 	LiveTimeout = 5 * time.Second
+	// maxLiveProbes is how many live probes run at once.
+	maxLiveProbes = 16
 
 	// NowSlack is how far before the run a window may end and still reach
 	// now, as for expiry checks (ADR-0014).
@@ -107,9 +114,18 @@ type Options struct {
 	// History reads probe history; nil when there is no Prometheus source,
 	// and then only live probes run.
 	History HistorySource
-	// HTTP sends live probes; nil uses a client with LiveTimeout. Redirects
-	// are never followed and no cookie jar is used, whatever it sets.
+	// HTTP sends live probes; nil uses a default client. Redirects are never
+	// followed and no cookie jar is used, whatever it sets.
 	HTTP *http.Client
+	// LiveTimeout bounds each live probe; LiveTimeout when zero.
+	LiveTimeout time.Duration
+}
+
+func (c *Collector) liveTimeout() time.Duration {
+	if c.opts.LiveTimeout > 0 {
+		return c.opts.LiveTimeout
+	}
+	return LiveTimeout
 }
 
 // StepValue is one step of probe history.
@@ -125,7 +141,7 @@ const (
 type Run struct {
 	Start          time.Time  // the first failing step
 	End            *time.Time // nil while still failing at the last step
-	AlreadyFailing bool       // failing at the first step, so the real start is unknown
+	AlreadyFailing bool       // failing at the first sample, so the real start is unknown
 	FailingSteps   int
 }
 
@@ -145,7 +161,7 @@ type LiveResult struct {
 	URL       string
 	Reachable bool
 	Status    int    // the HTTP status; 0 when there was no answer
-	Problem   string // why it failed without a status
+	Problem   string // why it failed without a status, or what went wrong after it
 }
 
 // Note is the one-line description of r.
@@ -154,10 +170,14 @@ func (r LiveResult) Note() string {
 	if r.Reachable {
 		state = "reachable"
 	}
-	detail := r.Problem
+	var parts []string
 	if r.Status != 0 {
-		detail = fmt.Sprint(r.Status)
+		parts = append(parts, strconv.Itoa(r.Status))
 	}
+	if r.Problem != "" {
+		parts = append(parts, r.Problem)
+	}
+	detail := strings.Join(parts, "; ")
 	return fmt.Sprintf("%s probe from this machine now: %s (%s)", r.Provider, state, detail)
 }
 
@@ -176,7 +196,7 @@ type Collector struct {
 
 // New returns a collector. now is the clock (time.Now outside tests).
 func New(opts Options, now func() time.Time) *Collector {
-	hc := &http.Client{Timeout: LiveTimeout}
+	hc := &http.Client{}
 	if opts.HTTP != nil {
 		cp := *opts.HTTP
 		hc = &cp
@@ -241,12 +261,8 @@ func (c *Collector) Collect(ctx context.Context, w event.Window) ([]event.Event,
 
 	var live []LiveResult
 	if now := c.now(); !w.To.Before(now.Add(-NowSlack)) {
-		for _, t := range c.opts.Targets {
-			if !t.Live || ctx.Err() != nil {
-				continue
-			}
-			r := c.probeNow(ctx, t)
-			live = append(live, r)
+		live = c.probeAllNow(ctx)
+		for _, r := range live {
 			warnings = append(warnings, r.Note())
 		}
 	}
@@ -309,12 +325,14 @@ func FindRuns(steps []StepValue, first time.Time, rng time.Duration) ([]Run, int
 	var runs []Run
 	blips := 0
 	start, lastFail, fails := -1, -1, 0
+	firstSample := slices.IndexFunc(steps, func(v StepValue) bool { return v != StepMissing })
 	// end closes the open stretch; next is the first step after it (a
 	// passing step, or the one after the last failure for a gap), or -1
-	// when it is still failing.
+	// when it is still failing. A stretch that starts at the first sample
+	// (after nothing but missing steps) has an unknown start.
 	end := func(next int) {
 		if fails >= need {
-			r := Run{Start: at(start), AlreadyFailing: start == 0, FailingSteps: fails}
+			r := Run{Start: at(start), AlreadyFailing: start == firstSample, FailingSteps: fails}
 			if next >= 0 {
 				e := at(next).Add(-(rng - Step))
 				r.End = &e
@@ -382,10 +400,39 @@ func runEvents(h History, rng time.Duration) []event.Event {
 	return out
 }
 
+// probeAllNow sends the live probes at the same time, at most
+// maxLiveProbes at once, so they take about one timeout in all instead of
+// one each out of the run's --timeout. Results are in target order.
+func (c *Collector) probeAllNow(ctx context.Context) []LiveResult {
+	var targets []Target
+	for _, t := range c.opts.Targets {
+		if t.Live {
+			targets = append(targets, t)
+		}
+	}
+	if len(targets) == 0 || ctx.Err() != nil {
+		return nil
+	}
+	out := make([]LiveResult, len(targets))
+	sem := make(chan struct{}, maxLiveProbes)
+	var wg sync.WaitGroup
+	for i, t := range targets {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			out[i] = c.probeNow(ctx, t)
+		}()
+	}
+	wg.Wait()
+	return out
+}
+
 // probeNow sends one live probe to t.
 func (c *Collector) probeNow(ctx context.Context, t Target) LiveResult {
 	r := LiveResult{Provider: t.Provider, URL: t.liveURL()}
-	ctx, cancel := context.WithTimeout(ctx, LiveTimeout)
+	ctx, cancel := context.WithTimeout(ctx, c.liveTimeout())
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, r.URL, nil)
 	if err != nil {
@@ -397,7 +444,7 @@ func (c *Collector) probeNow(ctx context.Context, t Target) LiveResult {
 	if err != nil {
 		var ne net.Error
 		if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()) {
-			r.Problem = "timed out after " + LiveTimeout.String()
+			r.Problem = "timed out after " + c.liveTimeout().String()
 		} else {
 			r.Problem = "no answer"
 		}

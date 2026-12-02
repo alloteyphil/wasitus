@@ -57,6 +57,10 @@ func TestFindRuns(t *testing.T) {
 		{"longer range pulls back more", "PFFFFFFPP", 5 * time.Minute, "1-3", 0},
 		{"longer range needs more failing steps", "PFFFFFPP", 5 * time.Minute, "", 1},
 		{"already failing at the first step", "FFFPP", 2 * time.Minute, "!0-2", 0},
+		// Review regression: the prober's first samples already fail, after
+		// minutes with no data; the real start is just as unknown.
+		{"already failing at the first sample", "..FFFPP", 2 * time.Minute, "!2-4", 0},
+		{"a pass before the first failure gives a known start", "..PFFFP", 2 * time.Minute, "3-5", 0},
 		{"still failing at the end has no end", "PPFFFF", 2 * time.Minute, "2-", 0},
 		{"still failing across a short trailing gap", "PPFFF..", 2 * time.Minute, "2-", 0},
 		{"gaps of up to 2 steps join a stretch", "PF.F..FP", 2 * time.Minute, "1-6", 0},

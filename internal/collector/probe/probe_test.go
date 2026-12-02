@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -375,10 +376,10 @@ func TestLiveProbes(t *testing.T) {
 		}
 	}
 	mu.Lock()
-	got := strings.Join(seen, ",")
+	got := strings.Join(slices.Sorted(slices.Values(seen)), ",")
 	mu.Unlock()
 	// The redirect is not followed, and the one non-live target is not probed.
-	if got != "GET /ok,GET /auth,GET /down,GET /moved" {
+	if got != "GET /auth,GET /down,GET /moved,GET /ok" {
 		t.Errorf("requests = %s", got)
 	}
 
@@ -415,5 +416,60 @@ func TestLiveProbeTimeout(t *testing.T) {
 	}
 	if got := bad.Live(); len(got) != 1 || got[0].Note() != "x probe from this machine now: failed (bad URL)" {
 		t.Errorf("live = %+v", got)
+	}
+}
+
+// Review regression: live probes ran one after another, 5s each, so a dozen
+// slow targets used up the run's --timeout and left no time for the verdict.
+// They now run at the same time, at most maxLiveProbes at once. Each request
+// here waits until maxLiveProbes are in flight together; one at a time, the
+// first would time out.
+func TestLiveProbesRunConcurrently(t *testing.T) {
+	var mu sync.Mutex
+	inFlight, maxInFlight, arrived := 0, 0, 0
+	release := make(chan struct{})
+	hc := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		mu.Lock()
+		inFlight++
+		arrived++
+		maxInFlight = max(maxInFlight, inFlight)
+		if arrived == maxLiveProbes {
+			close(release)
+		}
+		mu.Unlock()
+		defer func() { mu.Lock(); inFlight--; mu.Unlock() }()
+		select {
+		case <-release:
+			return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody, Request: r}, nil
+		case <-r.Context().Done():
+			return nil, r.Context().Err()
+		}
+	})}
+	var tgts []Target
+	for i := range maxLiveProbes + 4 {
+		tgts = append(tgts, Target{Provider: fmt.Sprintf("p%02d", i), Target: fmt.Sprintf("https://p%02d.example/ping", i), Live: true})
+	}
+	c := New(Options{Targets: tgts, HTTP: hc, LiveTimeout: 10 * time.Second}, func() time.Time { return t0.Add(time.Hour) })
+	if _, err := collect(t, c, event.Window{From: t0, To: t0.Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	live := c.Live()
+	if len(live) != len(tgts) {
+		t.Fatalf("got %d results, want %d", len(live), len(tgts))
+	}
+	for i, r := range live {
+		if r.Provider != tgts[i].Provider || !r.Reachable {
+			t.Errorf("result %d = %+v, want %s reachable, in target order", i, r, tgts[i].Provider)
+		}
+	}
+	if maxInFlight != maxLiveProbes {
+		t.Errorf("at most %d probes were in flight, want %d", maxInFlight, maxLiveProbes)
+	}
+}
+
+func TestLiveResultNote(t *testing.T) {
+	r := LiveResult{Provider: "mockpay", Reachable: true, Status: 200, Problem: "close response: broken pipe"}
+	if got := r.Note(); got != "mockpay probe from this machine now: reachable (200; close response: broken pipe)" {
+		t.Errorf("Note() = %q", got)
 	}
 }
