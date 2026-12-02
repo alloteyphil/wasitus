@@ -54,7 +54,26 @@ type Result struct {
 	// alignment, and BaselineBuckets how many of them have a baseline.
 	WindowBuckets   int
 	BaselineBuckets int
+
+	// FirstRiseBucket is the start of the first window bucket whose volume
+	// (the larger of its requests and its expected requests) is at least
+	// RiseMinRequests and whose error rate is at least RiseMinIncrease over
+	// BaselineErrorRate (ADR-0015). It is zero when no bucket qualifies or
+	// no window bucket has a baseline. It is computed for every result; the
+	// verdict uses it only for services whose window-wide error rate rose.
+	FirstRiseBucket time.Time
 }
+
+const (
+	// RiseMinRequests is the least volume, in requests per bucket (seen or
+	// expected), a bucket needs to set FirstRiseBucket.
+	RiseMinRequests = 10
+	// RiseMinIncrease is how far (absolute) a bucket's error rate must be
+	// over the baseline's to set FirstRiseBucket.
+	RiseMinIncrease = 0.05
+
+	rateEpsilon = 1e-9
+)
 
 // slot is the aligned, summed counts for one bucket.
 type slot struct {
@@ -167,6 +186,9 @@ func AnalyzeUntil(window, history []Bucket, cfg Config, end time.Time) Result {
 	b := baselines(keys, hist, cfg, lastWeight)
 	res.BaselineBuckets = b.covered
 	res.BaselineErrorRate = rate(b.errors, b.requests)
+	if b.covered > 0 {
+		res.FirstRiseBucket = firstRise(keys, win, b.perBucket, res.BaselineErrorRate)
+	}
 	against := fmt.Sprintf("the %d-day median for this time of day", cfg.BaselineDays)
 	if b.covered < len(keys) {
 		r := recentBaseline(keys, hist, cfg, lastWeight)
@@ -188,6 +210,7 @@ func AnalyzeUntil(window, history []Bucket, cfg Config, end time.Time) Result {
 		res.RecentBaseline = true
 		res.BaselineBuckets = len(keys)
 		res.BaselineErrorRate = rate(b.errors, b.requests)
+		res.FirstRiseBucket = firstRise(keys, win, b.perBucket, res.BaselineErrorRate)
 		against = fmt.Sprintf("the median of the %s before the window (not enough daily history)",
 			formatDuration(cfg.RecentWindow))
 	}
@@ -212,10 +235,28 @@ func AnalyzeUntil(window, history []Bucket, cfg Config, end time.Time) Result {
 
 // baseline is the outcome of matching the window buckets with history.
 type baseline struct {
-	expected         float64 // sum of the covered window buckets' medians
-	covered          int     // window buckets with a baseline
-	historyBefore    int     // history buckets that start before the window
-	requests, errors int     // totals over the history buckets the covered baselines used
+	expected         float64           // sum of the covered window buckets' medians
+	covered          int               // window buckets with a baseline
+	historyBefore    int               // history buckets that start before the window
+	requests, errors int               // totals over the history buckets the covered baselines used
+	perBucket        map[int64]float64 // each covered window bucket's expected requests
+}
+
+// firstRise returns the start of the first window bucket (keys, sorted)
+// whose volume, the larger of its requests and its expected requests, is at
+// least RiseMinRequests and whose error rate is at least RiseMinIncrease over
+// baseRate; zero when none is.
+func firstRise(keys []int64, win map[int64]*slot, expected map[int64]float64, baseRate float64) time.Time {
+	for _, k := range keys {
+		s := win[k]
+		if math.Max(float64(s.requests), expected[k]) < RiseMinRequests {
+			continue
+		}
+		if rate(s.errors, s.requests) >= baseRate+RiseMinIncrease-rateEpsilon {
+			return s.start
+		}
+	}
+	return time.Time{}
 }
 
 // baselines computes the baseline of each window bucket (keys, sorted) from
@@ -260,7 +301,11 @@ func baselines(keys []int64, hist map[int64]*slot, cfg Config, lastWeight float6
 		if w == keys[len(keys)-1] {
 			weight = lastWeight // the last bucket may still be running
 		}
-		b.expected += median(samples) * weight
+		if b.perBucket == nil {
+			b.perBucket = make(map[int64]float64, len(keys))
+		}
+		b.perBucket[w] = median(samples) * weight
+		b.expected += b.perBucket[w]
 		for _, h := range sampleKeys {
 			if !used[h] {
 				used[h] = true
@@ -294,8 +339,14 @@ func recentBaseline(keys []int64, hist map[int64]*slot, cfg Config, lastWeight f
 	}
 	r.buckets = len(counts)
 	if r.buckets > 0 {
-		r.expected = median(counts) * (float64(len(keys)-1) + lastWeight)
+		m := median(counts)
+		r.expected = m * (float64(len(keys)-1) + lastWeight)
 		r.covered = len(keys)
+		r.perBucket = make(map[int64]float64, len(keys))
+		for _, k := range keys {
+			r.perBucket[k] = m
+		}
+		r.perBucket[keys[len(keys)-1]] = m * lastWeight
 	}
 	return r
 }
