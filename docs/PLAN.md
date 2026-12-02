@@ -285,10 +285,11 @@ above.
   blamed. When some errors never stop (a missing service, a noisy client),
   the first symptom is the window's start, and a change that started the
   real incident is dropped too. In pass 1, every run gave the same verdict
-  with and without its flag flip. Taking the start from where the error rate
-  rises (as rule 4 already does for probes) may fix it. It changes which
-  changes the verdict can blame, so it needs an ADR, then a re-score of
-  pass 1. Its evidence text was wrong as well: a change dropped this way
+  with and without its flag flip. Proposed in
+  [ADR-0016](adr/0016-incident-start-ongoing-errors.md): error groups that
+  were already happening through the lookback no longer set the start (the
+  error-rate rise is kept for later). Then pass 1 is re-scored. Its evidence
+  text was wrong as well: a change dropped this way
   was reported as "no changes recorded in the lookback window" (bench
   payment-failure), though the change log held it. Fixed first, as it
   needed no ADR: the evidence now names the first symptom and the changes
