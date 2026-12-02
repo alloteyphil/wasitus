@@ -1,0 +1,179 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+// fakeProbeProm serves an S2-like outage on Prometheus only: storefront's
+// 5xx rise from the 09:10 bucket, mockpay's probe fails from 09:11 to 09:20,
+// and lab-control's probe passes throughout.
+type fakeProbeProm struct {
+	failProbes bool // answer probe queries with an error
+}
+
+func (f *fakeProbeProm) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
+	q := r.PostForm.Get("query")
+	num := func(k string) float64 { v, _ := strconv.ParseFloat(r.PostForm.Get(k), 64); return v }
+	start := time.Unix(int64(num("start")), 0).UTC()
+	end := time.Unix(int64(num("end")), 0).UTC()
+	step := time.Duration(num("step") * float64(time.Second))
+	riseFrom := time.Date(2026, 11, 26, 9, 10, 0, 0, time.UTC)
+
+	labels := map[string]string{"job": "storefront"}
+	var values [][2]any
+	for ts := start; !ts.After(end); ts = ts.Add(step) {
+		var v int
+		switch {
+		case strings.HasPrefix(q, "ALERTS"):
+			continue
+		case strings.Contains(q, "probe_success"):
+			if f.failProbes {
+				w.WriteHeader(http.StatusInternalServerError)
+				_, _ = w.Write([]byte(`{"status":"error","errorType":"internal","error":"boom"}`))
+				return
+			}
+			v = 1
+			labels = map[string]string{"instance": "probed"}
+			if strings.Contains(q, "mockpay") && !ts.Before(riseFrom.Add(time.Minute)) && !ts.After(riseFrom.Add(10*time.Minute)) {
+				v = 0
+			}
+		case strings.Contains(q, `"5.."`):
+			v = 3
+			if ts.After(riseFrom) { // the point at t is the bucket before t
+				v = 200
+			}
+		default:
+			v = 600
+		}
+		values = append(values, [2]any{float64(ts.Unix()), strconv.Itoa(v)})
+	}
+	b, _ := json.Marshal(map[string]any{"status": "success", "data": map[string]any{
+		"resultType": "matrix",
+		"result":     []map[string]any{{"metric": labels, "values": values}},
+	}})
+	_, _ = w.Write(b)
+}
+
+const probesYAML = `probes:
+  targets:
+    - provider: mockpay
+      target: http://mockpay:8090/v1/ping
+    - provider: lab-control
+      target: http://prometheus:9090/-/healthy
+`
+
+func TestProbesOnPrometheusOnly(t *testing.T) {
+	srv := httptest.NewServer(&fakeProbeProm{})
+	defer srv.Close()
+
+	code, got, errOut := runTimelineWindow(t, promConfig(srv.URL)+probesYAML, "2026-11-26T09:00:00Z", "2026-11-26T09:30:00Z")
+	if code != exitOK {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	v := got.Verdict
+	if v == nil || v.Label != "EXTERNAL / dependency" || v.Confidence != "medium" {
+		t.Fatalf("verdict = %+v", v)
+	}
+	joined := strings.Join(v.Evidence, "\n")
+	for _, w := range []string{
+		"mockpay probe was failing when errors began to rise (from 2026-11-26 09:10 UTC)",
+		"lab-control probe stayed healthy",
+		"mockpay probe failed from 2026-11-26 09:11 to 09:20 UTC",
+	} {
+		if !strings.Contains(joined, w) {
+			t.Errorf("evidence missing %q:\n%s", w, joined)
+		}
+	}
+	var probes []string
+	for _, e := range got.Events {
+		if e.Source == "probe" {
+			probes = append(probes, e.Time.Format("15:04")+" "+e.Title)
+		}
+	}
+	if want := "[09:11 mockpay probe failing (http://mockpay:8090/v1/ping)]"; fmt.Sprint(probes) != want {
+		t.Errorf("probe events = %v, want %s", probes, want)
+	}
+}
+
+// A deploy just before the rise lowers the verdict to low and is named, even
+// though, ranked against the first symptom (the window start), it is not a
+// candidate.
+func TestProbesDeployBeforeRise(t *testing.T) {
+	srv := httptest.NewServer(&fakeProbeProm{})
+	defer srv.Close()
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "changes.yaml"),
+		"- time: \"2026-11-26T09:07:00Z\"\n  change_type: deploy\n  service: storefront\n  title: Deploy storefront v2.1.0\n")
+	cfg := fmt.Sprintf("timezone: UTC\nlookback: 60m\nsources:\n  prometheus:\n    url: %s\n  changes_file: %s\n%s",
+		srv.URL, filepath.Join(dir, "changes.yaml"), probesYAML)
+
+	code, got, errOut := runTimelineWindow(t, cfg, "2026-11-26T09:00:00Z", "2026-11-26T09:30:00Z")
+	if code != exitOK {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	v := got.Verdict
+	if v == nil || v.Label != "EXTERNAL / dependency" || v.Confidence != "low" ||
+		!strings.Contains(strings.Join(v.Evidence, "\n"), "Deploy storefront v2.1.0 at 09:07 UTC came before the rise") {
+		t.Fatalf("verdict = %+v", v)
+	}
+}
+
+// A failed probe query is a partial result and named in the evidence; the
+// verdict does not decide on probes it could not read.
+func TestProbesFailedQuery(t *testing.T) {
+	srv := httptest.NewServer(&fakeProbeProm{failProbes: true})
+	defer srv.Close()
+
+	code, got, errOut := runTimelineWindow(t, promConfig(srv.URL)+probesYAML, "2026-11-26T09:00:00Z", "2026-11-26T09:30:00Z")
+	if code != exitPartial || !strings.Contains(errOut, "probe: mockpay probe history") {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	v := got.Verdict
+	if v == nil || v.Label != "UNKNOWN" ||
+		!strings.Contains(strings.Join(v.Evidence, "\n"), "probe history could not be read (mockpay, lab-control)") {
+		t.Fatalf("verdict = %+v", v)
+	}
+}
+
+// Without Prometheus only live probes run, and only for a window that
+// reaches now; the result is a note, never an event.
+func TestLiveProbeOnly(t *testing.T) {
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer provider.Close()
+	cfg := fmt.Sprintf("sources:\n  changes_file: changes.yaml\nprobes:\n  targets:\n    - {provider: mockpay, target: %q, live: true}\n", provider.URL)
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "changes.yaml"), "[]\n")
+	path := filepath.Join(dir, "wasitus.yaml")
+	write(t, path, cfg)
+	code, out, errOut := runCLI("timeline", "--config", path, "--from", "2026-11-26T09:30:00Z", "--to", "now", "--format", "json")
+	if code != exitOK {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	var got timelineJSON
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err)
+	}
+	warns := strings.Join(got.Warnings, "\n")
+	for _, w := range []string{
+		"probe: no sources.prometheus is configured, so probe history is not read",
+		"probe: mockpay probe from this machine now: failed (503)",
+	} {
+		if !strings.Contains(warns, w) {
+			t.Errorf("warnings missing %q:\n%s", w, warns)
+		}
+	}
+	if len(got.Events) != 0 {
+		t.Errorf("events = %+v, want none", got.Events)
+	}
+}

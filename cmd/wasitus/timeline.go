@@ -14,6 +14,7 @@ import (
 	"github.com/alloteyphil/wasitus/internal/collector/changesfile"
 	"github.com/alloteyphil/wasitus/internal/collector/expiry"
 	"github.com/alloteyphil/wasitus/internal/collector/github"
+	"github.com/alloteyphil/wasitus/internal/collector/probe"
 	"github.com/alloteyphil/wasitus/internal/collector/prometheus"
 	"github.com/alloteyphil/wasitus/internal/collector/signoz"
 	"github.com/alloteyphil/wasitus/internal/collector/statuspage"
@@ -98,6 +99,7 @@ func runTimeline(args []string, stdout, stderr io.Writer, now time.Time) int {
 			Changes:     changeSourceFailed(res.Failures),
 			StatusPages: sourceFailed(res.Failures, statuspage.Source),
 			Expiry:      sourceFailed(res.Failures, expiry.Source),
+			Probes:      sourceFailed(res.Failures, probe.Source),
 		}
 		analysis = analyzeIncident(ctx, src, cfg, userRules, win, res.Events, collected)
 	}
@@ -170,7 +172,7 @@ func signozFatal(err error) bool {
 func changeSourceFailed(failures []collector.Failure) bool {
 	for _, f := range failures {
 		switch f.Collector {
-		case signoz.Source, prometheus.Source, statuspage.Source, expiry.Source:
+		case signoz.Source, prometheus.Source, statuspage.Source, expiry.Source, probe.Source:
 		default:
 			return true
 		}
@@ -207,6 +209,7 @@ type builtSources struct {
 	signoz     *signoz.Collector     // nil when not configured
 	prometheus *prometheus.Collector // nil when not configured
 	expiry     *expiry.Collector     // nil when nothing is listed
+	probe      *probe.Collector      // nil when no probes are listed
 	now        time.Time
 }
 
@@ -260,6 +263,10 @@ func buildCollectors(cfg *config.Config, lookupEnv func(string) (string, bool), 
 		}
 		b.collectors = append(b.collectors, c)
 	}
+	if p := cfg.Probes; p != nil {
+		b.probe = newProbeCollector(p, b.prometheus, now)
+		b.collectors = append(b.collectors, b.probe)
+	}
 	if len(b.collectors) == 0 {
 		return builtSources{}, errors.New("no collectors configured for the enabled sources")
 	}
@@ -272,7 +279,7 @@ func buildCollectors(cfg *config.Config, lookupEnv func(string) (string, bool), 
 // is left out, so the analysis does not repeat doomed requests; its failure
 // is already reported.
 func (b builtSources) analysisSources(failures []collector.Failure) analysisSources {
-	src := analysisSources{Expiry: b.expiry, Now: b.now}
+	src := analysisSources{Expiry: b.expiry, Probes: b.probe, Now: b.now}
 	if b.signoz != nil {
 		if hasFatalFailure(failures, signoz.Source, signozFatal) {
 			src.ErrorsFailed = true // configured but unusable: not "no error source"
@@ -311,6 +318,22 @@ func newPrometheusCollector(p *config.Prometheus, lookupEnv func(string) (string
 		opts.BasicUser, opts.BasicPassword = a.Username, pw
 	}
 	return prometheus.New(opts, p.AlertsEnabled(), &http.Client{Timeout: httpRequestTimeout})
+}
+
+// newProbeCollector reads probe history through the Prometheus source, when
+// there is one (ADR-0015); without it only live probes run. now is when the
+// run started.
+func newProbeCollector(p *config.Probes, prom *prometheus.Collector, now time.Time) *probe.Collector {
+	opts := probe.Options{Label: p.ProbeLabel, Range: p.Range}
+	for _, t := range p.Targets {
+		opts.Targets = append(opts.Targets, probe.Target{
+			Provider: t.Provider, Target: t.Target, Hosts: t.Hosts, Live: t.Live, LiveURL: t.LiveURL,
+		})
+	}
+	if prom != nil {
+		opts.History = prom.Client()
+	}
+	return probe.New(opts, func() time.Time { return now })
 }
 
 // newSigNozCollector reads the API key from the environment variable named in
