@@ -80,12 +80,11 @@ type Input struct {
 	// read. It keeps the probe rule (ADR-0015 rule 4) at low.
 	NoChangeSource bool
 
-	// LateChanges counts recorded changes left out of Candidates because
-	// they came after the incident's first symptom (IncidentStart): a
-	// rollback or hotfix cannot have caused it. With none in Candidates,
-	// the evidence says so instead of "no changes recorded".
-	LateChanges   int
-	IncidentStart time.Time
+	// LateChanges counts recorded changes (one per change ID and source)
+	// left out of Candidates because they came after FirstSymptom; the rule
+	// is that a rollback or hotfix is not a cause. With no candidate, the
+	// evidence names them, so "no changes" does not read as "none at all".
+	LateChanges int
 
 	// ProviderIncidents are incidents providers declared on their status
 	// pages that overlap the first symptom (ADR-0013). They are evidence,
@@ -671,18 +670,21 @@ func candidateLine(in Input, candidates []correlate.Candidate) []string {
 	}
 }
 
-// noCandidateLine explains an empty candidate list: none recorded (none),
-// or every recorded change came after the incident had started.
+// noCandidateLine explains an empty candidate list: none (no change in the
+// lookback window before the first symptom), plus any changes left out
+// because they came after it. It states the rule, not that a late change
+// could not have caused the incident: when errors that were already there
+// set the first symptom, a late change may well be the real cause.
 func noCandidateLine(in Input, none string) string {
 	if in.LateChanges <= 0 {
 		return none
 	}
-	what, verb := "1 change was", "it"
+	what := "1 change after it is"
 	if in.LateChanges > 1 {
-		what, verb = fmt.Sprintf("%d changes were", in.LateChanges), "they"
+		what = fmt.Sprintf("%d changes after it are", in.LateChanges)
 	}
-	return fmt.Sprintf("%s recorded, but only after the incident's first symptom at %s UTC, so %s cannot have caused it",
-		what, in.IncidentStart.UTC().Format("2006-01-02 15:04"), verb)
+	return fmt.Sprintf("%s (first symptom at %s UTC); %s not considered as a cause",
+		none, in.FirstSymptom.UTC().Format("2006-01-02 15:04"), what)
 }
 
 func errorMixStable(in Input, tolerance float64) bool {

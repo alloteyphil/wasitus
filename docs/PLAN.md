@@ -291,8 +291,8 @@ above.
   pass 1. Its evidence text was wrong as well: a change dropped this way
   was reported as "no changes recorded in the lookback window" (bench
   payment-failure), though the change log held it. Fixed first, as it
-  needed no ADR: the evidence now says the changes came only after the
-  first symptom.
+  needed no ADR: the evidence now names the first symptom and the changes
+  after it that are not considered as a cause.
 
 ## 6. How I'll work (senior habits, visible in the repo)
 

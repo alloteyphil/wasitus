@@ -57,13 +57,12 @@ All notable changes to this project are documented here. The format follows
   could not be read) instead of being left out.
 
 ### Fixed
-- When every recorded change came after the incident's first symptom (and
-  so was left out as a possible cause), the evidence said "no changes
-  recorded in the lookback window". It now says how many changes were
-  recorded and that they came only after the first symptom, with its time.
-  The verdict itself is unchanged. Found by the OpenTelemetry Demo bench,
-  where constant background errors put the first symptom before each flag
-  flip.
+- When no change was a candidate, the evidence said "no changes recorded in
+  the lookback window" even if changes made after the incident's first
+  symptom had been left out by rule. It now adds the first symptom's time
+  and how many changes after it are not considered as a cause. The verdict
+  itself is unchanged. Found by the OpenTelemetry Demo bench, where
+  constant background errors put the first symptom before each flag flip.
 - Python errors that name their host as `host='...'` with no URL (urllib3
   under requests: `HTTPConnectionPool(host='agent', port=8080): Max retries
   exceeded`) now count that host as the failed call's peer. Before, a

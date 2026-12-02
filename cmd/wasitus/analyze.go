@@ -216,7 +216,6 @@ func analyzeIncident(
 	}
 
 	candidates := rankChanges(events, fpReport, win, cfg.Lookback)
-	late, start := lateChanges(events, fpReport, win)
 	expired, reachesNow := expiries(src, win)
 	in := verdict.Input{
 		Expiries:          expired,
@@ -228,8 +227,7 @@ func analyzeIncident(
 		BaselineErrors:    baselineErrors,
 		NoErrorSource:     src.Errors == nil && !src.ErrorsFailed,
 		NoChangeSource:    cfg.Sources.GitHub == nil && cfg.Sources.ChangesFile == "",
-		LateChanges:       late,
-		IncidentStart:     start,
+		LateChanges:       lateChanges(events, fpReport, win),
 		ProviderIncidents: providerIncidents(events, fpReport, win),
 		Probes:            probeHistories(src.Probes),
 		FirstSymptom:      firstSymptom(events, fpReport, win),
@@ -598,17 +596,19 @@ func isLateChange(e event.Event, start time.Time) bool {
 }
 
 // lateChanges counts the changes rankChanges leaves out because they came
-// after the incident began, and returns that start, so the verdict can say
-// "recorded, but too late" rather than "none recorded".
-func lateChanges(events []event.Event, fp fingerprint.Report, win event.Window) (int, time.Time) {
+// after the incident began (its start is firstSymptom's), once per change
+// ID and source as rankChanges keys them, so the verdict does not read "no
+// changes" as "none at all".
+func lateChanges(events []event.Event, fp fingerprint.Report, win event.Window) int {
 	start := incidentStart(symptomTargets(events, fp, win))
-	n := 0
+	type changeKey struct{ id, source string }
+	seen := make(map[changeKey]bool)
 	for _, e := range events {
 		if isLateChange(e, start) {
-			n++
+			seen[changeKey{e.ID, e.Source}] = true
 		}
 	}
-	return n, start
+	return len(seen)
 }
 
 // minSymptomShare is the least share of the window's errors a service needs
