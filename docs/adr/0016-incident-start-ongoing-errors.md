@@ -1,6 +1,6 @@
 # ADR-0016: The incident starts at new errors, not ongoing ones
 
-Date: 2 Dec 2026 · Status: proposed (revised after review)
+Date: 2 Dec 2026 · Status: accepted (2 Dec 2026, after the pass 1 dry run)
 
 ## Context
 
@@ -82,10 +82,11 @@ added later as an extra condition.
    - no alert for its service is firing at the window's start (fired in the
      lookback with no later resolve). If one is, the incident is already
      under way.
-3. **Incident start.** An ongoing group's symptom start is the first
-   5-minute bucket of the window in which its count exceeds **twice** its
-   mean baseline count per 5 minutes: a change can make background errors
-   worse, and that is a symptom from then on. If no bucket does, it sets no
+3. **Incident start.** An ongoing group's symptom start is the start of the
+   first 5-minute bucket of the window (whole buckets, counted from the
+   window's start) in which its count exceeds **twice** its mean baseline
+   count per 5 minutes: a change can make background errors worse, and
+   that is a symptom from then on. If no bucket does, it sets no
    start, and it is left out of the 10% symptom share. Fired alerts still
    set a start. Everything else stays as it is: the earliest start across
    services, and changes after it dropped.
@@ -97,10 +98,12 @@ added later as an extra condition.
 6. **One start.** `FirstSymptom` uses the same start, so the evidence line
    from #65 and the probe evidence (ADR-0015) agree with the ranking.
 7. **Capped and visible.** A change that is a candidate **only** because
-   ongoing groups were left out (it would have been dropped under today's
-   start) can raise a verdict to **medium** at most, never high. The
-   evidence says so: "N error groups were already happening through the
-   lookback and do not set the incident start (start used: T UTC)".
+   the start moved later (it would have been dropped under the start
+   before this ADR, whether rule 0 or ongoing groups moved it) can raise a
+   verdict to **medium** at most, never high. The evidence says so: "N
+   error groups were already happening through the lookback and do not set
+   the incident start (start used: T UTC)", or that a resolved alert was
+   not used as the start.
 
 ## Consequences
 
@@ -118,11 +121,13 @@ added later as an extra condition.
   - such a verdict is capped at medium (rule 7) and the evidence names the
     left-out groups;
   - option E would close it.
+
+  Rule 2's alert check has the same blind spot: an alert that fired
+  before the lookback, and is still firing, is not seen, so it cannot keep
+  a group from counting as ongoing.
 - Verdicts change, so the rules in docs/PLAN.md §5c apply, in this order:
-  1. **A dry run on pass 1 before any verdict code.** A script computes
-     today's start and the proposed start for each run from pass 1's
-     samples in SigNoz, and lists which flips each start admits. This needs
-     the lab running again.
+  1. **A dry run on pass 1 before any verdict code.** Done; see "Dry run"
+     below.
   2. **Invariant tests:** the proposed start is never earlier than today's
      (after rule 0), and equals it when no group is ongoing.
   3. **Fixtures:**
@@ -132,10 +137,10 @@ added later as an extra condition.
   4. Scenario contracts S1–S8 keep passing.
   5. Pass 1 is re-scored with the same labels, windows and per-run change
      logs, and reported next to the original scorecard.
-- **How long pass 1's data lasts is not known yet.** The lab's SigNoz
-  retention is not set in this repo (the 15 days in `demo/compose.yaml` is
-  Prometheus's). It is checked when the lab is next started, before the
-  dry run.
+- **How long pass 1's data lasts.** The lab's SigNoz keeps traces for 360
+  hours (its TTL setting, read on 2 Dec 2026), so pass 1's traces last until
+  about 17 Dec 2026, 16:30 UTC. Logs report no TTL (`-1`), so no date can
+  be given for them. The 15 days in `demo/compose.yaml` is Prometheus's.
 - An error that a change made only slightly worse (under twice) is still
   background, so that change can stay `UNKNOWN`: an abstention rather than
   a wrong blame.
@@ -152,3 +157,47 @@ First review (2 Dec 2026, CHANGES NEEDED) found:
 Its guards are in rules 0–3, 5 and 7, and option E is its suggestion. Its
 open-question answers: require continuity (rule 2); fired alerts set the
 start, resolved ones never (rule 0).
+
+Second review (2 Dec 2026, APPROVE as proposed) asked for three
+clarifications, added on acceptance: whole 5-minute buckets counted from the
+window's start (rule 3); the medium cap also covers a start moved by rule 0
+(rule 7); and an alert that fired before the lookback is not seen by rule
+2's alert check (Remaining risk).
+
+## Dry run (2 Dec 2026)
+
+A throwaway test in `cmd/wasitus` read pass 1's samples and events from the
+lab's SigNoz with wasitus's own collectors and grouping. For each run it
+computed today's start and the start under this ADR. It used each run's own
+flips, as `bench/otel-demo/score.sh` does. It computed only the start, not
+the verdict.
+
+| run | flip | start today | start under this ADR | flip |
+|---|---|---|---|---|
+| payment-failure | 17:33:38 | 17:19:35 | 17:19:35 | dropped |
+| payment-unreachable | 17:58:38 | 17:43:54 | 17:58:44 | **kept** |
+| product-catalog-failure | 18:23:38 | 18:08:39 | 18:08:53 | dropped |
+| ad-failure | 18:49:15 | 18:34:20 | 18:51:43 | **kept** |
+| catalog-lock-contention | 19:14:15 | 18:59:20 | 19:01:06 | dropped |
+| homepage-flood | 19:39:15 | 19:24:32 | 19:24:20 | dropped |
+
+- **Fixed what it targets.** The only group found ongoing was the load
+  generator's failed calls to `agent` (99–111 in each window, 152–215 in the
+  lookback). Nothing else was hidden.
+- **Rule 0 alone changed nothing** in pass 1. The resolved alerts were never
+  the earliest symptom; errors were.
+- **Why four runs still drop their flip.** These are not reasons to loosen the
+  rules:
+  - payment-failure: the demo had started only about an hour before, so a
+    lookback slice had fewer than 2 `agent` errors. The continuity rule
+    worked as designed.
+  - product-catalog-failure and homepage-flood: the start comes from noise
+    that comes and goes (the collector, ad, flagd and payment errors).
+    These are also the two runs that showed no sign of their own fault.
+  - catalog-lock-contention: a checkout alert fired at 19:01, two minutes
+    after the previous run's flag went off. That is the previous run's
+    recovery inside this window (the window lead equals the gap between
+    runs), a bench layout problem.
+- The bench's second pass removes the `agent` noise, raises memory limits
+  and lengthens the gap. The re-score of pass 1 after implementation shows
+  whether the two kept flips also change the verdict.
