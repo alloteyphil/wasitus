@@ -71,23 +71,35 @@ probes:
 - **Step values.** Each step reads 0 (at least one probe failed in the range),
   1 (every probe passed), or no sample (no data). Because `range` is at least
   twice the scrape interval, normal scrape jitter does not leave empty steps.
-- **Failure runs.** A run is two or more failing steps. Gaps of up to 2
-  steps between failing steps are allowed. A passing step ends the run, and
-  so does a gap longer than 2 steps. A single failing step is a blip: it is
-  counted in a note but is not an event. A provider that fails half its
-  probes still forms a run, because each range then contains a failure.
+- **Failure runs.** Failing steps are joined into a stretch, allowing gaps of
+  up to 2 steps between them. A passing step ends the stretch, and so does a
+  gap longer than 2 steps. Because each sample is seen by `range/step` steps
+  (2 by default), one failed probe makes 2 failing steps. So a stretch is a
+  **run** only when it has at least `range/step + 1` failing steps (3 by
+  default), which means at least two failed probes. A shorter stretch is a
+  blip: it is counted in a note but is not an event. A provider that fails
+  half its probes still forms a run, because each range then contains a
+  failure.
 - **Run events.** Each run becomes one event: kind `external`, source
-  `probe`, title `<provider> probe failing (<target>)`. Its time is the first
-  failing step and its end is the first passing step after it, or none if the
-  run is still open. If the first step of the query is already failing, the
-  start is unknown: the title says "already failing at <time>".
+  `probe`, title `<provider> probe failing (<target>)`.
+  - **Time:** the first failing step.
+  - **End:** the first passing step after the run, moved back by
+    `range - step` (1 minute by default). Without that, the range would make
+    every run end late by that much. If the run is still open, there is no
+    end.
+  - **Unknown start:** if the first step of the query is already failing, the
+    title says "already failing at <time>".
 - **Gaps are not failures.** A target with no samples in the collection
   window gets a warning ("no probe history for mockpay"), never the message
-  "healthy".
+  "healthy". A target missing samples on more than 20% of its steps gets a
+  warning too ("mockpay probe history has gaps; is `range` at least twice
+  the scrape interval?"), because wasitus cannot read the scrape interval.
 - **Failed queries.** A query that fails is a collector failure. The verdict
   input marks probe history as missing (`Missing.Probes`, like
   `Missing.StatusPages`), the evidence says "probe history could not be
-  read", and that target counts as unknown, never as healthy.
+  read", and that target counts as unknown, never as healthy. Like
+  `Missing.StatusPages`, it does not cap confidence and is not part of
+  `Missing.Any()`.
 
 ### Live probe
 
@@ -107,16 +119,31 @@ probes:
 ### Verdict
 
 **Definitions:**
-- **Rise:** the first window bucket in which the 5xx rate is at least 5
-  points over baseline (from traffic analysis).
+- **Rise:** the start of the earliest *rise bucket*. Traffic analysis today
+  keeps only window-wide error rates, so it gains a per-service field,
+  `FirstRiseBucket`. It is computed only for services that pass the
+  existing `risingErrors` test (`rateComparable` floor, rate at least 5
+  points over baseline). It is that service's first window bucket that has
+  at least 10 requests and an error rate at least 5 points over that
+  service's own `BaselineErrorRate`. The rise is the earliest of these
+  across services. A nearly idle service cannot set it: it fails the volume
+  floor, both for the window and for the bucket.
+- **Deciding range:** where a probe failure must fall to be counted.
+  - Without an error source: from 5 minutes before the rise to the end of
+    the rise bucket.
+  - With error samples: from 5 minutes before the first symptom to 15
+    minutes after it.
 - **Several providers fail together:** the probes of two or more providers
-  each have a failure run that overlaps the same 5-minute bucket.
+  each have a failure run that overlaps the same 5-minute bucket, and that
+  bucket overlaps the deciding range. Unrelated failures later in the window
+  do not count.
 - **Healthy comparison probe:** another provider's probe whose steps during
   the deciding run are present for at least 80% of the run and all read 1.
 
 **Rules:**
 1. **Evidence on every verdict.** Every verdict lists failure runs that
-   overlap the window from 5 minutes before the first symptom to its end.
+   overlap the window from 5 minutes before the first symptom to the
+   window's end.
    Probe times come from a machine, so the allowance is shorter than the 15
    minutes for status pages. Example: "mockpay probe failed from 10:31 to
    10:52".
@@ -137,21 +164,28 @@ probes:
 4. **Without an error source** (Prometheus only). The verdict is `EXTERNAL /
    dependency` when all of these hold:
    - there is a rise;
-   - one provider's failure run is failing at some point from 5 minutes
-     before the rise bucket's start to that bucket's end. A run that starts
-     later in the window does not count, so a provider blip after our own
-     deploy broke things is only evidence.
+   - one provider's failure run is failing at some point in the deciding
+     range. A run that starts later in the window does not count, so a
+     provider blip after our own deploy broke things is only evidence.
 
    Confidence is:
    - **medium** when a healthy comparison probe exists, and no change
-     candidate at or above `MinChangeScore` comes before the rise;
+     candidate at or above `MinChangeScore` comes before the rise. For this
+     check, changes are ranked against the rise, not the first symptom.
+     Today's ranking drops changes made after the first symptom, and with no
+     alert the first symptom is the window start, so a deploy just before
+     the rise would otherwise never be seen;
    - **low** otherwise: no comparison, a comparison with gaps or failed
      queries, or a likely change before the rise.
 5. **Order without an error source.** Surge, then expiry (ADR-0014), then
    rule 4, then the status page (ADR-0013 rule 3), then `UNKNOWN`. Expiry
    comes before rule 4 because an HTTPS probe also fails on an expired
-   certificate. A certificate listed under `expiry` therefore still gives
-   `EXTERNAL / expiry`. When rule 4 and a status-page incident both apply,
+   certificate. When the window reaches now and the certificate is listed
+   under `expiry`, the verdict is still `EXTERNAL / expiry`. For a past
+   window the expiry check cannot decide (ADR-0014), so a probe failing on a
+   certificate gives `dependency`. blackbox_exporter's
+   `probe_ssl_earliest_cert_expiry` could separate the two later; that is
+   out of scope here. When rule 4 and a status-page incident both apply,
    rule 4 decides and the status page adds an evidence line.
 6. **Never from a probe:** account, limit and expiry causes.
 
@@ -166,8 +200,12 @@ probes:
   version) next to the existing Prometheus service. Its HTTP module times out
   after 4 seconds, below mockpay's slow delay. The scrape timeout is 10
   seconds, so a slow provider shows as a failure, not a gap.
-- **What it probes.** It probes `http://mockpay:8090/v1/ping` and, as the
-  comparison, Prometheus's own `/-/healthy`. The lab comparison runs inside
+- **Scrape config.** Prometheus gets a blackbox `scrape_configs` job with the
+  standard relabelling (`__param_target` to `instance`). The `instance` label
+  then equals the probed URL, and wasitus's default `probe_label` works.
+- **What it probes.** It probes `http://mockpay:8090/v1/ping` (provider
+  `mockpay`) and, as the comparison, Prometheus's own `/-/healthy` (provider
+  `lab-control`). The lab comparison runs inside
   the Docker network, so it never tests an outbound path. In real setups the
   comparison must be an external host reached over the same outbound path
   (the README says so).
