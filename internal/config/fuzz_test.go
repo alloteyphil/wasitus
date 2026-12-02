@@ -17,6 +17,10 @@ func FuzzParse(f *testing.F) {
 	f.Add([]byte("internal_hosts: [\" \", .corp.example]\nsources:\n  changes_file: c.yaml\n"))
 	f.Add([]byte("sources: [not, a, map]"))
 	f.Add([]byte("&a [*a]"))
+	f.Add([]byte("sources:\n  prometheus:\n    url: http://p\nprobes:\n  probe_label: instance\n  range: 2m\n  targets:\n    - {provider: mockpay, target: \"https://api.mockpay.example/v1/ping\", live: true}\n    - {provider: smsgw, target: smsgw, hosts: [api.smsgw.example], live: true, live_url: \"http://x\"}\n"))
+	f.Add([]byte("sources:\n  changes_file: c.yaml\nprobes:\n  range: 90s\n  targets: [{provider: \"\", target: \"a\\\"b\\\\\"}]\n"))
+	f.Add([]byte("sources:\n  changes_file: c.yaml\nprobes: {targets: [{provider: p, target: t}, {provider: P, target: t}]}\n"))
+	f.Add([]byte("sources:\n  changes_file: c.yaml\nprobes: [not, a, map]\n"))
 
 	f.Fuzz(func(t *testing.T, data []byte) {
 		c, err := Parse(data, "/base")
@@ -32,8 +36,18 @@ func FuzzParse(f *testing.F) {
 		if c.Lookback < 0 || c.Lookback > 24*time.Hour {
 			t.Fatalf("accepted lookback %s out of range", c.Lookback)
 		}
-		if c.Sources.SigNoz == nil && c.Sources.GitHub == nil && c.Sources.ChangesFile == "" {
+		if s := c.Sources; s.SigNoz == nil && s.Prometheus == nil && s.GitHub == nil && s.ChangesFile == "" && len(s.StatusPages) == 0 {
 			t.Fatal("accepted a config with no sources")
+		}
+		if p := c.Probes; p != nil {
+			if p.Range < time.Minute || p.Range%time.Minute != 0 || p.ProbeLabel == "" || len(p.Targets) == 0 {
+				t.Fatalf("accepted probes %+v", p)
+			}
+			for _, tg := range p.Targets {
+				if tg.Provider == "" || tg.Target == "" {
+					t.Fatalf("accepted probe target %+v", tg)
+				}
+			}
 		}
 	})
 }

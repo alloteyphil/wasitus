@@ -30,6 +30,12 @@
 // the window. An alert already firing when the window opens gets no FIRED
 // event, because its start is not known.
 //
+// # Probes
+//
+// ProbeSuccess reads one target's probe_success history (blackbox_exporter)
+// at a 1-minute step, for package probe (ADR-0015). The target is written
+// into the query as a quoted string literal (ProbeQuery).
+//
 // Prometheus gives counts, not error messages, so this package provides no
 // error samples to classify (the analysis treats that as "no error source").
 package prometheus

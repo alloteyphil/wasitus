@@ -75,6 +75,11 @@ type Input struct {
 	// otherwise returns UNKNOWN saying why (ADR-0012).
 	NoErrorSource bool
 
+	// NoChangeSource means no change source (GitHub, changes file) is
+	// configured, so "no change before the incident" is unknown rather than
+	// read. It keeps the probe rule (ADR-0015 rule 4) at low.
+	NoChangeSource bool
+
 	// ProviderIncidents are incidents providers declared on their status
 	// pages that overlap the first symptom (ADR-0013). They are evidence,
 	// listed on every verdict; only without an error source can a major one
@@ -89,6 +94,23 @@ type Input struct {
 	// WindowReachesNow means the window ends at (about) the time the checks
 	// ran, so "expired now" also describes the incident.
 	WindowReachesNow bool
+
+	// Probes is each probed provider's history (ADR-0015). Failure runs are
+	// evidence on every verdict; without an error source, one provider's
+	// run at the rise of errors can decide EXTERNAL / dependency.
+	Probes []ProbeHistory
+	// FirstSymptom is the earliest symptom in the window (the window start
+	// when there is none), and WindowEnd the window's end. Probe evidence
+	// and the deciding range use them; zero means unbounded.
+	FirstSymptom time.Time
+	WindowEnd    time.Time
+	// RiseCandidates are the changes ranked against the end of the rise
+	// bucket (RiseEnd) rather than the first symptom: without an alert the
+	// first symptom is the window start, which would hide a deploy just
+	// before or during the rise.
+	RiseCandidates []correlate.Candidate
+	// TrafficBucket is the width of a traffic bucket; 5 minutes when zero.
+	TrafficBucket time.Duration
 
 	// Missing records inputs whose source failed or timed out. Decide never
 	// reads a missing input as "nothing found": it returns UNKNOWN when the
@@ -110,6 +132,9 @@ type Missing struct {
 	StatusPages bool
 	// Expiry: an expiry check failed. Named in the evidence; no cap.
 	Expiry bool
+	// Probes: probe history could not be read (ADR-0015). Named in the
+	// evidence; no cap. The target counts as unknown, never healthy.
+	Probes bool
 }
 
 // Expiry is one expired item (ADR-0014).
@@ -214,7 +239,7 @@ func Decide(in Input, cfg Config) Result {
 	default:
 		r = withMissing(decide(in, candidates, classes, cfg), in.Missing)
 	}
-	return withIncidents(r, in)
+	return withProbes(withIncidents(r, in), in)
 }
 
 // withIncidents lists each provider incident in r's Evidence (ADR-0013): it
@@ -580,6 +605,14 @@ func decideWithoutErrorSource(in Input, candidates []correlate.Candidate, cfg Co
 				}
 			}
 		}
+	}
+
+	// Errors rose as one provider's probe started failing
+	// (ADR-0015 rule 4). After expiry, because an HTTPS probe also fails on
+	// an expired certificate; before the status page, which then only adds
+	// evidence.
+	if r, ok := decideFromProbes(in, candidates, cfg); ok {
+		return r
 	}
 
 	// Errors rose sharply while a provider declared a major incident: the one

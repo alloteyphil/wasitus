@@ -27,6 +27,15 @@
 // the rules run on what was read, each gap is named in Evidence, and
 // confidence is capped at medium.
 //
+// Without an error source (Input.NoErrorSource, Prometheus only) the order
+// is: traffic surge, then a certificate or credential expired now
+// (ADR-0014), then a provider's probe that started failing at the rise
+// (ADR-0015 rule 4), then a provider's declared major incident (ADR-0013),
+// then UNKNOWN. Status pages, expiry findings and probe failure runs are
+// evidence on every verdict; probes of several providers failing together
+// mean our outbound network may be at fault, so they decide nothing and cap
+// an EXTERNAL / dependency verdict from error samples at low.
+//
 // Decide is a pure function with no I/O or clock access; the same input always
 // produces the same result and evidence lines.
 package verdict
