@@ -1,0 +1,38 @@
+2026-12-02T16:29:51Z waiting 60m for a traffic baseline
+2026-12-02T17:33:38Z payment-failure: paymentFailure -> 50% for 10m
+2026-12-02T17:43:38Z payment-failure: off; quiet for 15m
+2026-12-02T17:58:38Z payment-unreachable: paymentUnreachable -> on for 10m
+2026-12-02T18:08:38Z payment-unreachable: off; quiet for 15m
+2026-12-02T18:23:38Z product-catalog-failure: productCatalogFailure -> on for 10m
+2026-12-02T18:33:38Z product-catalog-failure: off; quiet for 15m
+2026-12-02T18:43:15Z waiting 6m (baseline, or quiet time owed when resuming)
+2026-12-02T18:49:15Z payment-failure: done already, skipped
+2026-12-02T18:49:15Z payment-unreachable: done already, skipped
+2026-12-02T18:49:15Z product-catalog-failure: done already, skipped
+2026-12-02T18:49:15Z ad-failure: adFailure -> on for 10m
+2026-12-02T18:59:15Z ad-failure: off; quiet for 15m
+2026-12-02T19:14:15Z catalog-lock-contention: productCatalogLockContention -> on for 10m
+2026-12-02T19:24:15Z catalog-lock-contention: off; quiet for 15m
+2026-12-02T19:39:15Z homepage-flood: loadGeneratorFloodHomepage -> on for 10m
+2026-12-02T19:49:15Z homepage-flood: off; quiet for 15m
+2026-12-02T20:04:15Z all flags done: bench/otel-demo/score.sh
+# OpenTelemetry Demo bench: scorecard
+
+wasitus wasitus 0.0.0-dev, OpenTelemetry Demo 3.1.0, scored 2026-12-02T20:04Z.
+Window per run: flag on − 15 min to flag off + 5 min.
+
+| run | expected | config | verdict | score |
+|---|---|---|---|---|
+| payment-failure | OUR_SIDE | with-changes | UNKNOWN (low) | abstained |
+| payment-failure | OUR_SIDE | no-changes | UNKNOWN (low) | abstained |
+| payment-unreachable | OUR_SIDE | with-changes | UNKNOWN (low) | abstained |
+| payment-unreachable | OUR_SIDE | no-changes | UNKNOWN (low) | abstained |
+| product-catalog-failure | OUR_SIDE | with-changes | EXTERNAL/dependency (high) | wrong-side |
+| product-catalog-failure | OUR_SIDE | no-changes | EXTERNAL/dependency (high) | wrong-side |
+| ad-failure | OUR_SIDE | with-changes | UNKNOWN (low) | abstained |
+| ad-failure | OUR_SIDE | no-changes | UNKNOWN (low) | abstained |
+| catalog-lock-contention | OUR_SIDE | with-changes | UNKNOWN (low) | abstained |
+| catalog-lock-contention | OUR_SIDE | no-changes | UNKNOWN (low) | abstained |
+| homepage-flood | EXTERNAL/traffic | with-changes | EXTERNAL/dependency (high) | wrong-cause |
+| homepage-flood | EXTERNAL/traffic | no-changes | EXTERNAL/dependency (high) | wrong-cause |
+2026-12-02T20:04:27Z pass 1 finished (exit 0)

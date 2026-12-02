@@ -1,0 +1,26 @@
+# Loaded last by the OpenTelemetry Demo's collector (its documented seam for
+# forks). Sends traces and logs to the wasitus lab's SigNoz as well, and tags
+# them so they are easy to tell apart from the lab's own services.
+# The collector replaces arrays when merging, so the upstream processors and
+# exporters are repeated here (from src/otel-collector/otelcol-config.yml,
+# release 3.1.0).
+
+processors:
+  resource/bench:
+    attributes:
+      - key: deployment.environment.name
+        value: otel-demo
+        action: upsert
+
+exporters:
+  otlp_http/signoz:
+    endpoint: http://signoz-ingester:4318
+
+service:
+  pipelines:
+    traces:
+      processors: [resource_detection, memory_limiter, transform/sanitize_spans, gen_ai_normalizer, transform/redact_sensitive_data, redaction, resource/bench]
+      exporters: [debug, span_metrics, otlp_http/signoz]
+    logs:
+      processors: [resource_detection, memory_limiter, transform/sanitize_logs, resource/bench]
+      exporters: [debug, otlp_http/signoz]

@@ -1,0 +1,63 @@
+# Expected answers for the OpenTelemetry Demo bench, written BEFORE any run
+# (2026-12-02) from each flag's own description in the demo's
+# src/flagd/demo.flagd.json (release 3.1.0), not from wasitus output.
+# Never edit a label after seeing a result; add a note under it instead.
+#
+# side: who caused it. Every service and database in the demo is the shop's
+# own, so a failure inside one is OUR_SIDE. Only the homepage flood comes from
+# outside (more customers than usual).
+# accept: verdicts that count as correct. UNKNOWN is never correct, but it is
+# scored as "abstained", not as "wrong side" (docs/PLAN.md §5c).
+
+runs:
+  - id: payment-failure
+    flag: paymentFailure
+    variant: "50%"
+    owner: payment            # the service the flag lives in
+    side: OUR_SIDE
+    why: payment service fails half of its charge requests with its own error
+    accept: [OUR_SIDE]
+
+  - id: payment-unreachable
+    flag: paymentUnreachable
+    variant: "on"
+    owner: checkout
+    side: OUR_SIDE
+    why: >-
+      checkout is pointed at "badAddress:50051" (src/checkout/main.go), our own
+      config mistake. The host is not in internal_hosts, so this tests whether
+      an unknown host name alone pulls the verdict to EXTERNAL.
+    accept: [OUR_SIDE]
+
+  - id: product-catalog-failure
+    flag: productCatalogFailure
+    variant: "on"
+    owner: product-catalog
+    side: OUR_SIDE
+    why: product-catalog returns an error for one product
+    accept: [OUR_SIDE]
+
+  - id: ad-failure
+    flag: adFailure
+    variant: "on"
+    owner: ad
+    side: OUR_SIDE
+    why: ad service fails its requests
+    accept: [OUR_SIDE]
+
+  - id: catalog-lock-contention
+    flag: productCatalogLockContention
+    variant: "on"
+    owner: product-catalog
+    side: OUR_SIDE
+    why: lock contention in our own catalog database; may show as latency only, with few errors
+    accept: [OUR_SIDE]
+
+  - id: homepage-flood
+    flag: loadGeneratorFloodHomepage
+    variant: "on"
+    owner: load-generator
+    side: EXTERNAL
+    cause: traffic
+    why: far more requests than usual from outside; nothing in the shop changed
+    accept: [EXTERNAL/traffic]

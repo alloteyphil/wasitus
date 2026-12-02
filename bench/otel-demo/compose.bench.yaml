@@ -1,0 +1,10 @@
+# Added to the OpenTelemetry Demo's own compose files by run.sh: lets the
+# demo's collector reach the wasitus lab's SigNoz (network signoz-network,
+# created by `make lab-up`).
+services:
+  otel-collector:
+    networks: [default, signoz-network]
+
+networks:
+  signoz-network:
+    external: true
