@@ -95,8 +95,8 @@ added later as an extra condition.
    across services, and changes after it dropped.
 4. **Never earlier.** The start is never earlier than the start rule 0
    alone gives. If rules 2 and 3 give an earlier one (a service that only
-   the smaller total let in, or no target left at all), that start is
-   used. So this ADR can only move the start later, and if every group is
+   the smaller total let in, or no target left at all), the rule 0 start
+   is used. So this ADR can only move the start later, and if every group is
    ongoing and no alert fired, the start is the same as with rule 0
    alone.
 5. **Off** when the baseline errors failed to load (`Missing.BaselineErrors`)
