@@ -1,0 +1,46 @@
+# ADR-0016 dry run on bench pass 1, 2 Dec 2026 (~22:00 UTC).
+# A throwaway test in cmd/wasitus (not committed; it queried the lab's
+# SigNoz, which unit tests must not do) built from main at ff740c0. It ran
+# rules 0-3 as first written, before the 5-error minimum and rule 4 (never
+# earlier) were added. Times UTC. "today" = the start before ADR-0016,
+# "rule0" = only resolved alerts removed, "proposed" = rules 0-4 as then
+# written. "dropped"/"KEPT" = whether the run's own flag flip is before the
+# start (a candidate) or not. Targets are the per-service symptom starts
+# under "proposed". Output verbatim below.
+
+payment-failure          flip 17:33:38 | today 17:19:35 (dropped) | rule0 17:19:35 (dropped) | proposed 17:19:35 (dropped) | groups 34, ongoing 0
+    target 17:37:06 checkout
+    target 17:34:43 frontend
+    target 17:19:35 load-generator
+    target 17:37:06 payment
+payment-unreachable      flip 17:58:38 | today 17:43:54 (dropped) | rule0 17:43:54 (dropped) | proposed 17:58:44 (KEPT) | groups 20, ongoing 1
+    ongoing, no start: load-generator n=99 base=152 HTTPConnectionPool(host='agent', port=<n>): Max re
+    target 17:58:44 checkout
+    target 17:58:44 frontend
+    target 17:58:44 frontend-proxy
+product-catalog-failure  flip 18:23:38 | today 18:08:39 (dropped) | rule0 18:08:39 (dropped) | proposed 18:08:53 (dropped) | groups 10, ongoing 1
+    ongoing, no start: load-generator n=109 base=186 HTTPConnectionPool(host='agent', port=<n>): Max re
+    target 18:13:44 ad
+    target 18:13:44 flagd
+    target 18:08:53 otelcol-contrib
+    target 18:14:07 payment
+    target 18:14:58 recommendation
+ad-failure               flip 18:49:15 | today 18:34:20 (dropped) | rule0 18:34:20 (dropped) | proposed 18:51:43 (KEPT) | groups 36, ongoing 1
+    ongoing, no start: load-generator n=108 base=206 HTTPConnectionPool(host='agent', port=<n>): Max re
+    target 18:55:06 ad
+    target 19:01:06 checkout
+    target 18:51:43 frontend
+    target 18:51:43 frontend-proxy
+catalog-lock-contention  flip 19:14:15 | today 18:59:20 (dropped) | rule0 18:59:20 (dropped) | proposed 19:01:06 (dropped) | groups 22, ongoing 1
+    ongoing, no start: load-generator n=99 base=215 HTTPConnectionPool(host='agent', port=<n>): Max re
+    target 19:01:06 checkout
+    target 19:14:21 frontend-proxy
+    target 19:14:21 load-generator
+    target 19:16:51 product-catalog
+homepage-flood           flip 19:39:15 | today 19:24:32 (dropped) | rule0 19:24:32 (dropped) | proposed 19:24:20 (dropped) | groups 8, ongoing 1
+    ongoing, no start: load-generator n=111 base=203 HTTPConnectionPool(host='agent', port=<n>): Max re
+    target 19:24:20 ad
+    target 19:24:42 flagd
+    target 19:33:53 otelcol-contrib
+    target 19:24:42 payment
+    target 19:26:22 recommendation

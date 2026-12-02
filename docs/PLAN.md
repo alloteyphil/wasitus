@@ -285,10 +285,13 @@ above.
   blamed. When some errors never stop (a missing service, a noisy client),
   the first symptom is the window's start, and a change that started the
   real incident is dropped too. In pass 1, every run gave the same verdict
-  with and without its flag flip. Proposed in
-  [ADR-0016](adr/0016-incident-start-ongoing-errors.md): error groups that
-  were already happening through the lookback no longer set the start (the
-  error-rate rise is kept for later). Then pass 1 is re-scored. Its evidence
+  with and without its flag flip. Decided in
+  [ADR-0016](adr/0016-incident-start-ongoing-errors.md) (accepted after a
+  dry run on pass 1, where it kept 2 of the 6 flips instead of none; start
+  only, verdicts not yet re-scored): error
+  groups that were already happening through the lookback no longer set
+  the start (the error-rate rise is kept for later). Next: invariant tests,
+  the code, then a re-score of pass 1. Its evidence
   text was wrong as well: a change dropped this way
   was reported as "no changes recorded in the lookback window" (bench
   payment-failure), though the change log held it. Fixed first, as it

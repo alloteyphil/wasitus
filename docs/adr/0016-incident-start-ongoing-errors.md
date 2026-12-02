@@ -1,6 +1,6 @@
 # ADR-0016: The incident starts at new errors, not ongoing ones
 
-Date: 2 Dec 2026 · Status: proposed (revised after review)
+Date: 2 Dec 2026 · Status: accepted (2 Dec 2026, after the pass 1 dry run)
 
 ## Context
 
@@ -82,29 +82,40 @@ added later as an extra condition.
    - no alert for its service is firing at the window's start (fired in the
      lookback with no later resolve). If one is, the incident is already
      under way.
-3. **Incident start.** An ongoing group's symptom start is the first
-   5-minute bucket of the window in which its count exceeds **twice** its
-   mean baseline count per 5 minutes: a change can make background errors
-   worse, and that is a symptom from then on. If no bucket does, it sets no
-   start, and it is left out of the 10% symptom share. Fired alerts still
-   set a start. Everything else stays as it is: the earliest start across
-   services, and changes after it dropped.
-4. **Fallback.** If every group is ongoing and no alert fired in the window,
-   the start is computed as today (after rule 0).
+3. **Incident start.** An ongoing group's symptom start is the start of the
+   first 5-minute bucket of the window (whole buckets, counted from the
+   window's start) in which its count exceeds **twice** its mean baseline
+   count per 5 minutes: a change can make background errors worse, and
+   that is a symptom from then on. If no bucket does, it sets no
+   start, and it is left out of the total that the 10% symptom share is
+   taken of. With noise gone from that total, 10% can be a handful of
+   errors, so a service also needs **at least 5** window errors (from
+   groups that are not ongoing) for its first error to count. Fired alerts
+   still set a start. Everything else stays as it is: the earliest start
+   across services, and changes after it dropped.
+4. **Never earlier.** The start is never earlier than the start rule 0
+   alone gives. If rules 2 and 3 give an earlier one (a service that only
+   the smaller total let in, or no target left at all), the rule 0 start
+   is used. So this ADR can only move the start later, and if every group is
+   ongoing and no alert fired, the start is the same as with rule 0
+   alone.
 5. **Off** when the baseline errors failed to load (`Missing.BaselineErrors`)
    or were not fetched, or the lookback is under 30 minutes. Nothing is
    ongoing then.
 6. **One start.** `FirstSymptom` uses the same start, so the evidence line
    from #65 and the probe evidence (ADR-0015) agree with the ranking.
 7. **Capped and visible.** A change that is a candidate **only** because
-   ongoing groups were left out (it would have been dropped under today's
-   start) can raise a verdict to **medium** at most, never high. The
-   evidence says so: "N error groups were already happening through the
-   lookback and do not set the incident start (start used: T UTC)".
+   the start moved later (it would have been dropped under the start
+   before this ADR, whether rule 0 or ongoing groups moved it) can raise a
+   verdict to **medium** at most, never high. The evidence says so: "N
+   error groups were already happening through the lookback and do not set
+   the incident start (start used: T UTC)", or that a resolved alert was
+   not used as the start.
 
 ## Consequences
 
-- The start can only move **later**, so more changes can be candidates.
+- The start can only move **later** (rule 4 makes that hold by
+  construction), so more changes can be candidates.
   Rule 2's continuity test keeps a late window from hiding the real start.
   In the reviewer's case (deploy 08:00, window from 08:45, rollback 08:55
   creating a new group), the deploy's errors are missing from the
@@ -118,13 +129,16 @@ added later as an extra condition.
   - such a verdict is capped at medium (rule 7) and the evidence names the
     left-out groups;
   - option E would close it.
+
+  Rule 2's alert check has the same blind spot: an alert that fired
+  before the lookback, and is still firing, is not seen, so it cannot keep
+  a group from counting as ongoing.
 - Verdicts change, so the rules in docs/PLAN.md §5c apply, in this order:
-  1. **A dry run on pass 1 before any verdict code.** A script computes
-     today's start and the proposed start for each run from pass 1's
-     samples in SigNoz, and lists which flips each start admits. This needs
-     the lab running again.
-  2. **Invariant tests:** the proposed start is never earlier than today's
-     (after rule 0), and equals it when no group is ongoing.
+  1. **A dry run on pass 1 before any verdict code.** Done; see "Dry run"
+     below.
+  2. **Invariant tests:** the start is never earlier than the start before
+     this ADR, nor than the start with rule 0 alone, and equals the rule 0
+     start when no group is ongoing.
   3. **Fixtures:**
      - a late window with a rollback (must stay dropped);
      - a resolved alert before the flip;
@@ -132,10 +146,10 @@ added later as an extra condition.
   4. Scenario contracts S1–S8 keep passing.
   5. Pass 1 is re-scored with the same labels, windows and per-run change
      logs, and reported next to the original scorecard.
-- **How long pass 1's data lasts is not known yet.** The lab's SigNoz
-  retention is not set in this repo (the 15 days in `demo/compose.yaml` is
-  Prometheus's). It is checked when the lab is next started, before the
-  dry run.
+- **How long pass 1's data lasts.** The lab's SigNoz keeps traces for 360
+  hours (its TTL setting, read on 2 Dec 2026), so pass 1's traces last until
+  about 17 Dec 2026, 16:30 UTC. Logs report no TTL (`-1`), so no date can
+  be given for them. The 15 days in `demo/compose.yaml` is Prometheus's.
 - An error that a change made only slightly worse (under twice) is still
   background, so that change can stay `UNKNOWN`: an abstention rather than
   a wrong blame.
@@ -152,3 +166,66 @@ First review (2 Dec 2026, CHANGES NEEDED) found:
 Its guards are in rules 0–3, 5 and 7, and option E is its suggestion. Its
 open-question answers: require continuity (rule 2); fired alerts set the
 start, resolved ones never (rule 0).
+
+Second review (2 Dec 2026, APPROVE as proposed) asked for three
+clarifications, added on acceptance: whole 5-minute buckets counted from the
+window's start (rule 3); the medium cap also covers a start moved by rule 0
+(rule 7); and an alert that fired before the lookback is not seen by rule
+2's alert check (Remaining risk).
+
+Review of the acceptance (2 Dec 2026, CHANGES NEEDED, docs only) found the
+dry run faithful but the start moving earlier in homepage-flood (see Dry
+run). Rule 4 and the 5-error minimum in rule 3 fix that; the dry run's raw
+output is now kept with the pass 1 results.
+
+## Dry run (2 Dec 2026)
+
+A throwaway test in `cmd/wasitus` read pass 1's samples and events from the
+lab's SigNoz with wasitus's own collectors and grouping. For each run it
+computed today's start and the start under this ADR. It used each run's own
+flips, as `bench/otel-demo/score.sh` does. It computed only the start, not
+the verdict, and it ran rules 0–3 as first written, before the review of
+this acceptance added the 5-error minimum and rule 4. Its raw output is in
+[`bench/otel-demo/results/pass1/dryrun-adr0016.txt`](../../bench/otel-demo/results/pass1/dryrun-adr0016.txt).
+
+| run | flip | start today | start under this ADR | flip |
+|---|---|---|---|---|
+| payment-failure | 17:33:38 | 17:19:35 | 17:19:35 | dropped |
+| payment-unreachable | 17:58:38 | 17:43:54 | 17:58:44 | **kept** |
+| product-catalog-failure | 18:23:38 | 18:08:39 | 18:08:53 | dropped |
+| ad-failure | 18:49:15 | 18:34:20 | 18:51:43 | **kept** |
+| catalog-lock-contention | 19:14:15 | 18:59:20 | 19:01:06 | dropped |
+| homepage-flood | 19:39:15 | 19:24:32 | 19:24:20 | dropped |
+
+- **The start moved earlier once (review finding).** In homepage-flood it
+  went from 19:24:32 to 19:24:20. With the `agent` noise out of the total,
+  10% fell from about 12.7 errors to about 1.6, so a service with two stray
+  errors set the start. That broke "only later", so rule 4 (never earlier)
+  and the 5-error minimum were added. Under rule 4 this row's start is
+  19:24:32, as today. The minimum was not dry-run: it can only remove
+  targets, which moves a start later, except when no target is left, where
+  rule 4 gives the rule 0 start. Either way the two kept flips may change,
+  so the re-score after implementation is what counts.
+- **payment-unreachable is kept by 6 seconds.** The start is 17:58:44 and
+  the flip 17:58:38. The margin is real, because new errors began right
+  after the flip, but it is thin.
+- **Fixed what it targets.** The only group found ongoing was the load
+  generator's failed calls to `agent` (99–111 in each window, 152–215 in the
+  lookback). Nothing else was hidden.
+- **Rule 0 alone changed nothing** in pass 1. The resolved alerts were never
+  the earliest symptom; errors were.
+- **Why four runs still drop their flip.** These are not reasons to loosen the
+  rules:
+  - payment-failure: the demo had started only about an hour before, so a
+    lookback slice had fewer than 2 `agent` errors. The continuity rule
+    worked as designed.
+  - product-catalog-failure and homepage-flood: the start comes from noise
+    that comes and goes (the collector, ad, flagd and payment errors).
+    These are also the two runs that showed no sign of their own fault.
+  - catalog-lock-contention: a checkout alert fired at 19:01, two minutes
+    after the previous run's flag went off. That is the previous run's
+    recovery inside this window (the window lead equals the gap between
+    runs), a bench layout problem.
+- The bench's second pass removes the `agent` noise, raises memory limits
+  and lengthens the gap. The re-score of pass 1 after implementation shows
+  whether the two kept flips also change the verdict.
