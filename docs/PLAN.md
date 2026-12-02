@@ -264,6 +264,32 @@ is used only for gaps the three above leave.
   without employer data, before the rule that caused it changes.
 - Rule changes keep the existing scenario contracts (S1–S8) passing.
 
+### Ideas waiting for scorecard evidence
+
+Noted while setting up the OpenTelemetry Demo bench (`bench/otel-demo/`).
+Each one waits for scorecard results that show it is needed, by the rules
+above.
+
+- **Restarts as evidence.** A crash loop or a restart of one of our services
+  points to our side. wasitus cannot see restarts today. In the demo's
+  baseline hour, product-catalog and checkout restarted on their own.
+- **Feature-flag changes as a change source.** A flag flip counts only when
+  someone writes it in the change log. Reading flagd or OpenFeature change
+  history would make "what changed" automatic. Without a change, code errors
+  give UNKNOWN by design (ARCHITECTURE §6), so this decides how many of the
+  demo's incidents wasitus can explain.
+- **More external causes.** In the demo, only the traffic flood comes from
+  outside. External causes must come from the reconstructed postmortems.
+- **Incident start under constant errors (evidence: bench pass 1).** A change
+  made after the incident's first symptom is dropped, so a rollback is never
+  blamed. When some errors never stop (a missing service, a noisy client),
+  the first symptom is the window's start, and a change that started the
+  real incident is dropped too. In pass 1, every run gave the same verdict
+  with and without its flag flip. Taking the start from where the error rate
+  rises (as rule 4 already does for probes) may fix it. It changes which
+  changes the verdict can blame, so it needs an ADR, then a re-score of
+  pass 1.
+
 ## 6. How I'll work (senior habits, visible in the repo)
 
 - **Small PRs, even solo.** One feature per branch, PR description explains why.
@@ -293,6 +319,122 @@ is used only for gaps the three above leave.
 | New Relic / Elastic (if demand) | v1.0 | Extra backend only when justified |
 | AI-written incident summary (opt-in) | v1.0 | Post-incident draft; cites evidence only |
 | MCP server mode | v1.0 | Agents call `wasitus` during investigations |
+
+### Next up (decided 2 Dec 2026)
+
+In this order. Each item is its own pull request.
+
+1. **Finish v0.2: the lab's prober, then release v0.2.0.** Probes are merged
+   (PR #61) but shown only in tests, not in the live lab. A release should
+   not lead with an unproven feature.
+2. **Invariant tests for `verdict.Decide`** (below). Two reviews in a row
+   (PRs #58 and #61) found rules that blamed a provider wrongly or claimed too
+   much confidence, after they were called safe. Scoring on such rules would
+   measure the bugs, not the design, so these come before the scorecard is
+   taken seriously.
+3. **OpenTelemetry Demo bench, second pass.** `score.sh` marks a run as mixed
+   when a demo container restarted inside its window; `compose.bench.yaml`
+   raises the memory limits that cause the restarts; each flag runs twice,
+   in a shuffled order (`bench/otel-demo/README.md`).
+4. **golangci-lint installed locally**, so `make check` runs lint as CI
+   does.
+
+Early in v0.3: **evidence bundles** (below), the safe way to run shadow mode
+and to turn postmortems into fixtures.
+
+Later, after the first scorecard: everything else below.
+
+### Improvement ideas (review of 2 Dec 2026)
+
+Each idea comes from something seen while building v0.2 or setting up the
+OpenTelemetry Demo bench. Ideas that change verdicts wait for scorecard
+evidence (§5c); the rest can go in any version.
+
+**Trust in the verdict**
+
+- **Invariant tests for `verdict.Decide`.** Two bug hunts (PRs #58 and #61)
+  found new verdict rules giving the wrong side or too much confidence, each
+  time after the author called them conservative. A property test can check
+  the claims directly: adding unrelated noise never turns `UNKNOWN` into a
+  confident side; a recorded change never raises an `EXTERNAL` verdict's
+  confidence; removing a source never raises confidence. Every new rule then
+  has to pass them.
+- **"What would decide this".** An `UNKNOWN` verdict could name the missing
+  evidence that would settle it: "log the flag flip or deploy", "no comparison
+  probe". The data is already in `Missing` and the evidence lines.
+
+**Setup and first run**
+
+- **`wasitus doctor`.** Checks each configured source before an incident:
+  the key works, the query returns data, the changes file parses, and probes
+  have history. Today a wrong key or empty source shows up only in the
+  middle of an incident.
+- **Unknown-hosts report.** List the outbound hosts seen as third parties, so
+  the team can add its own to `internal_hosts`. In the bench, the demo's
+  `agent` sends no telemetry and had to be listed by hand. Even then its
+  failed calls counted as a third party's, because wasitus could not read
+  the host in Python's errors (fixed in #63); such a report would have shown
+  `agent` among the third parties at once.
+- **Shorter times.** `--from 16:35` is refused; "today at HH:MM in the config
+  time zone" is what people type during an incident.
+
+**Reading the output**
+
+- **Mark lookback events.** Events from the lookback (before `--from`) are
+  listed on the same timeline without a marker. In the bench, a 16:22
+  startup burst showed in a window that began at 16:35.
+- **Restarts and flag changes as evidence.** See §5c.
+
+**Engineering**
+
+- **Install golangci-lint locally.** `make check` skips lint when it is
+  missing, so a lint failure first showed in CI (PR #56).
+- **macOS CI job cancellations.** Nothing hangs: in the 33 runs to 2 Dec
+  the macOS tests passed in 30–50 s every time they ran. Six cancellations
+  were runs replaced by a newer push (`cancel-in-progress`). One (PR #62,
+  run 46923791796) ran zero steps: GitHub found no macOS runner within
+  15 minutes and marked the job abandoned, so `ci ok` failed. PR #63's
+  job was abandoned the same way twice that evening, during a GitHub
+  Actions incident (githubstatus.com, from 16:26 UTC), and passed on the
+  third run. A rerun fixes it, and `scripts/pr-green.sh` already refuses a
+  missing check.
+  Revisit only if it gets frequent: then run macOS on `main` and release
+  tags only, rather than letting `ci ok` ignore abandoned jobs (that would
+  hide a Mac-only bug).
+
+**Bigger ideas** (each needs an ADR before work starts)
+
+- **Evidence bundles (`wasitus bundle`).** One redacted file with everything
+  a verdict used; replaying it gives the same verdict. It can be attached to
+  a postmortem, kept by a team in shadow mode (only the score is shared), and
+  turned into a regression fixture without sharing raw data. Planned for
+  early v0.3.
+- **Readiness score ("would we even know?").** On a quiet day, wasitus reports
+  what it could tell for each dependency if it failed: "Stripe outage:
+  EXTERNAL, medium (status page + probe)", "SMS gateway: UNKNOWN, no probe,
+  no status page, errors do not name the host". The gaps can be closed
+  before an incident.
+- **Provider support ticket.** For an `EXTERNAL` verdict, a ready-to-send
+  message: times, request IDs, redacted error samples, the error-rate change.
+  A template, so the verdict stays deterministic.
+- **"What would change my mind".** Each verdict also lists the strongest
+  evidence against it and what is missing.
+- **Live verdict (`wasitus watch`).** Re-runs every minute and reports only when
+  the verdict changes. The scorecard can then measure time to the right
+  side, and whether the verdict flips.
+- **Who acts, as well as whose fault.** A suspended account is the provider's
+  doing but our fix; a provider overloaded by our own bulk send is the
+  reverse.
+- **Provider rule packs.** One YAML file per provider (error signatures,
+  status page, hosts), including mobile-money and SMS gateways that global
+  tools ignore. Contributors need no Go.
+- **A public incident benchmark.** The bench runs and reconstructed
+  postmortems, published with a scoring script so other tools can be scored
+  too.
+- **"Is it just us?" across teams.** Opt-in, anonymous signals from many
+  teams' wasitus form a status page for providers that publish none. This
+  breaks local-first (ADR-0003) and raises privacy questions, so it is the
+  most speculative idea.
 
 ## 8. Risks
 
