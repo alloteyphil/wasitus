@@ -108,22 +108,37 @@ func TestProbesOnPrometheusOnly(t *testing.T) {
 // though, ranked against the first symptom (the window start), it is not a
 // candidate.
 func TestProbesDeployBeforeRise(t *testing.T) {
-	srv := httptest.NewServer(&fakeProbeProm{})
-	defer srv.Close()
-	dir := t.TempDir()
-	write(t, filepath.Join(dir, "changes.yaml"),
-		"- time: \"2026-11-26T09:07:00Z\"\n  change_type: deploy\n  service: storefront\n  title: Deploy storefront v2.1.0\n")
-	cfg := fmt.Sprintf("timezone: UTC\nlookback: 60m\nsources:\n  prometheus:\n    url: %s\n  changes_file: %s\n%s",
-		srv.URL, filepath.Join(dir, "changes.yaml"), probesYAML)
-
-	code, got, errOut := runTimelineWindow(t, cfg, "2026-11-26T09:00:00Z", "2026-11-26T09:30:00Z")
-	if code != exitOK {
-		t.Fatalf("exit %d, stderr %q", code, errOut)
+	tests := []struct {
+		at, conf string
+		named    bool
+	}{
+		{"09:07", "low", true},
+		// Review regression (B1): the rise is known only to its bucket
+		// (09:10 to 09:15), so a deploy inside it lowers the verdict too.
+		{"09:11", "low", true},
+		{"09:16", "medium", false}, // after the rise bucket: not a cause
 	}
-	v := got.Verdict
-	if v == nil || v.Label != "EXTERNAL / dependency" || v.Confidence != "low" ||
-		!strings.Contains(strings.Join(v.Evidence, "\n"), "Deploy storefront v2.1.0 at 09:07 UTC came before or during the rise") {
-		t.Fatalf("verdict = %+v", v)
+	for _, tt := range tests {
+		t.Run(tt.at, func(t *testing.T) {
+			srv := httptest.NewServer(&fakeProbeProm{})
+			defer srv.Close()
+			dir := t.TempDir()
+			write(t, filepath.Join(dir, "changes.yaml"),
+				"- time: \"2026-11-26T"+tt.at+":00Z\"\n  change_type: deploy\n  service: storefront\n  title: Deploy storefront v2.1.0\n")
+			cfg := fmt.Sprintf("timezone: UTC\nlookback: 60m\nsources:\n  prometheus:\n    url: %s\n  changes_file: %s\n%s",
+				srv.URL, filepath.Join(dir, "changes.yaml"), probesYAML)
+
+			code, got, errOut := runTimelineWindow(t, cfg, "2026-11-26T09:00:00Z", "2026-11-26T09:30:00Z")
+			if code != exitOK {
+				t.Fatalf("exit %d, stderr %q", code, errOut)
+			}
+			v := got.Verdict
+			named := v != nil && strings.Contains(strings.Join(v.Evidence, "\n"),
+				"Deploy storefront v2.1.0 at "+tt.at+" UTC came before or during the rise")
+			if v == nil || v.Label != "EXTERNAL / dependency" || v.Confidence != tt.conf || named != tt.named {
+				t.Fatalf("verdict = %+v, want %s with the deploy named: %v", v, tt.conf, tt.named)
+			}
+		})
 	}
 }
 

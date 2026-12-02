@@ -288,13 +288,14 @@ func firstSymptom(events []event.Event, fp fingerprint.Report, win event.Window)
 	return first
 }
 
-// rankChangesAgainstRise ranks changes against the rise of errors
-// (verdict.FirstRise) for each service whose errors rose, keeping each
+// rankChangesAgainstRise ranks changes against the end of the rise bucket
+// (verdict.RiseEnd) for each service whose errors rose, keeping each
 // change's best score (ADR-0015 rule 4). Without an alert the first symptom
 // is the window start, so rankChanges never sees a deploy made just before
-// the rise. Nil when there is no rise.
+// the rise; and the rise is only known to a bucket, so a deploy inside the
+// rise bucket may have caused it too. Nil when there is no rise.
 func rankChangesAgainstRise(events []event.Event, in verdict.Input, lookback time.Duration) []correlate.Candidate {
-	rise, services, ok := verdict.FirstRise(in)
+	rise, services, ok := verdict.RiseEnd(in)
 	if !ok {
 		return nil
 	}
