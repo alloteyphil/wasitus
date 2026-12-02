@@ -217,7 +217,9 @@ measures wasitus on incidents whose cause was settled by someone else.
    the cause is known, someone runs wasitus read-only against that team's own
    telemetry and records the verdict. It is compared with the cause the team
    settles on in its review. Nobody knows the answer when wasitus runs, so it
-   cannot be fitted to it. Per ADR-0002 this needs the team's explicit
+   cannot be fitted to it. The team is never the maintainer's employer: no
+   employer incidents, telemetry or verdicts, even as counts (rule 1 above,
+   ADR-0002). For any other team, this needs the team's explicit
    approval, uses a read-only key, and keeps configuration, verdicts and
    incident details in that team's private records. Only counts may be
    published ("12 incidents: 9 correct side, 2 UNKNOWN, 1 wrong side"), and only
