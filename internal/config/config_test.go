@@ -131,6 +131,15 @@ func TestParseDefaults(t *testing.T) {
 	}
 }
 
+// Review regression: an @ in a live URL's path or query is not user info.
+func TestParseProbesAtInPath(t *testing.T) {
+	_, err := Parse([]byte("sources:\n  changes_file: c.yaml\nprobes:\n  targets:\n"+
+		"    - {provider: p, target: \"https://api.p.example/@v1/ping?owner=ops@p.example\", live: true}\n"), ".")
+	if err != nil {
+		t.Fatalf("Parse() error = %v, want an @ in the path or query accepted", err)
+	}
+}
+
 func TestParseProbes(t *testing.T) {
 	c, err := Parse([]byte(`sources:
   prometheus:
@@ -226,6 +235,8 @@ func TestParseErrors(t *testing.T) {
 		{"probe bad host", ok + "probes:\n  targets: [{provider: p, target: t, hosts: [\"a/b\"]}]\n", []string{"targets[0].hosts"}},
 		{"live probe not a url", ok + "probes:\n  targets: [{provider: p, target: mockpay-ping, live: true}]\n", []string{"live probes need an http or https URL"}},
 		{"live probe user info", ok + "probes:\n  targets: [{provider: p, target: t, live: true, live_url: \"https://u:hunter2@x\"}]\n", []string{"must not contain user info"}},
+		{"live_url checked when live is off", ok + "probes:\n  targets: [{provider: p, target: t, live_url: \"ftp://x\"}]\n", []string{"live probes need an http or https URL"}},
+		{"live_url user info when live is off", ok + "probes:\n  targets: [{provider: p, target: t, live_url: \"https://u:hunter2@x\"}]\n", []string{"must not contain user info"}},
 		{"second yaml document", ok + "---\nlookback: 5m\n", []string{"only one YAML document"}},
 		{"several problems at once", "timezone: Mars/Base\nlookback: 48h\n", []string{"timezone", "lookback", "no sources"}},
 	}

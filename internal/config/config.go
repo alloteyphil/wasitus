@@ -404,12 +404,15 @@ func (p *Probes) validate() []error {
 				t.Hosts = []string{strings.ToLower(u.Hostname())}
 			}
 		}
-		if t.Live {
+		// live_url is checked whenever it is set, so a mistake does not wait
+		// until live is turned on; the target only when it will be probed.
+		if t.Live || t.LiveURL != "" {
 			switch u, err := url.Parse(t.URL()); {
-			case strings.Contains(t.URL(), "@"):
-				add("probes.targets[%d]: the live probe URL must not contain user info (live probes send no credentials)", i)
 			case err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "":
 				add("probes.targets[%d]: live probes need an http or https URL; set live_url when the target is not one", i)
+			case u.User != nil:
+				// Never echo the URL: it may hold a password.
+				add("probes.targets[%d]: the live probe URL must not contain user info (live probes send no credentials)", i)
 			}
 		}
 	}
