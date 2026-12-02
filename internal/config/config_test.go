@@ -131,6 +131,45 @@ func TestParseDefaults(t *testing.T) {
 	}
 }
 
+func TestParseProbes(t *testing.T) {
+	c, err := Parse([]byte(`sources:
+  prometheus:
+    url: http://prometheus:9090
+probes:
+  targets:
+    - provider: mockpay
+      target: https://API.mockpay.example/v1/ping
+      live: true
+    - provider: smsgw
+      target: smsgw-health
+      hosts: [" API.SMSGW.example "]
+      live: true
+      live_url: https://api.smsgw.example/health
+`), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := c.Probes
+	if p == nil || p.ProbeLabel != "instance" || p.Range != 2*time.Minute || len(p.Targets) != 2 {
+		t.Fatalf("Probes = %+v, want the defaults and two targets", p)
+	}
+	mp, sg := p.Targets[0], p.Targets[1]
+	if strings.Join(mp.Hosts, ",") != "api.mockpay.example" || mp.URL() != mp.Target {
+		t.Errorf("mockpay = %+v, want hosts from the target URL and the target as live URL", mp)
+	}
+	if strings.Join(sg.Hosts, ",") != "api.smsgw.example" || sg.URL() != "https://api.smsgw.example/health" {
+		t.Errorf("smsgw = %+v, want its own hosts, lower case, and live_url", sg)
+	}
+
+	c, err = Parse([]byte("sources:\n  changes_file: c.yaml\nprobes:\n  probe_label: target\n  range: 5m\n  targets: [{provider: p, target: not-a-url}]\n"), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := c.Probes; p.ProbeLabel != "target" || p.Range != 5*time.Minute || len(p.Targets[0].Hosts) != 0 {
+		t.Errorf("Probes = %+v, want label target, range 5m and no hosts for a non-URL target", p)
+	}
+}
+
 func TestParseErrors(t *testing.T) {
 	const ok = "sources:\n  changes_file: c.yaml\n"
 	tests := []struct {
@@ -174,6 +213,19 @@ func TestParseErrors(t *testing.T) {
 		{"empty service name", ok + "services:\n  a/b: \"\"\n", []string{"maps to an empty service name"}},
 		{"blank internal host", ok + "internal_hosts: [\" \"]\n", []string{"internal_hosts"}},
 		{"internal host with a path", ok + "internal_hosts: [billing/api]\n", []string{`internal_hosts: "billing/api"`}},
+		{"probes bad label", ok + "probes:\n  probe_label: probe.target\n  targets: [{provider: p, target: t}]\n", []string{"probes.probe_label"}},
+		{"probes range in seconds", ok + "probes:\n  range: 90s\n  targets: [{provider: p, target: t}]\n", []string{"probes.range must be a whole number of minutes"}},
+		{"probes range too short", ok + "probes:\n  range: 30s\n  targets: [{provider: p, target: t}]\n", []string{"probes.range"}},
+		{"probes negative range", ok + "probes:\n  range: -2m\n  targets: [{provider: p, target: t}]\n", []string{"probes.range"}},
+		{"probes no targets", ok + "probes:\n  range: 2m\n", []string{"probes.targets must list at least one target"}},
+		{"probe without provider", ok + "probes:\n  targets: [{target: t}]\n", []string{"targets[0].provider is required"}},
+		{"probe without target", ok + "probes:\n  targets: [{provider: p, target: \" \"}]\n", []string{"targets[0].target is required"}},
+		{"probe target control", ok + "probes:\n  targets: [{provider: p, target: \"a\\nb\"}]\n", []string{"targets[0].target must not contain control"}},
+		{"probe provider control", ok + "probes:\n  targets: [{provider: \"p\\tq\", target: t}]\n", []string{"targets[0].provider must not contain control"}},
+		{"probe twice", ok + "probes:\n  targets: [{provider: P, target: t}, {provider: p, target: t}]\n", []string{"is listed twice"}},
+		{"probe bad host", ok + "probes:\n  targets: [{provider: p, target: t, hosts: [\"a/b\"]}]\n", []string{"targets[0].hosts"}},
+		{"live probe not a url", ok + "probes:\n  targets: [{provider: p, target: mockpay-ping, live: true}]\n", []string{"live probes need an http or https URL"}},
+		{"live probe user info", ok + "probes:\n  targets: [{provider: p, target: t, live: true, live_url: \"https://u:hunter2@x\"}]\n", []string{"must not contain user info"}},
 		{"second yaml document", ok + "---\nlookback: 5m\n", []string{"only one YAML document"}},
 		{"several problems at once", "timezone: Mars/Base\nlookback: 48h\n", []string{"timezone", "lookback", "no sources"}},
 	}
