@@ -36,9 +36,12 @@ now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 expected_json() { ruby -ryaml -rjson -e "puts JSON.dump(YAML.load_file(ARGV[0]))" "$here/expected.yaml"; }
 
 # set_flag NAME VARIANT: flagd watches the file. Written in place (not
-# replaced) so the bind mount keeps seeing the same file.
+# replaced) so the bind mount keeps seeing the same file. A flag or variant
+# the file does not define is refused, so a typo cannot add a broken flag.
 set_flag() {
   local tmp
+  jq -e --arg f "$1" --arg v "$2" '.flags[$f].variants | has($v)' "$flags_file" >/dev/null 2>&1 ||
+    { echo "set_flag: $flags_file has no flag $1 with variant $2" >&2; return 1; }
   tmp=$(mktemp)
   jq --arg f "$1" --arg v "$2" '.flags[$f].defaultVariant = $v' "$flags_file" >"$tmp"
   cat "$tmp" >"$flags_file"
@@ -78,10 +81,18 @@ case "${1:-}" in
       set_flag "$flag" "$variant"
       on=$(now)
       record_change "$owner" "flagd: set $flag to $variant"
-      sleep $((on_min * 60))
+      # Stopped while the flag is on: turn it off and log that, so flagd and
+      # the change log agree. The run gets no runs.tsv row and repeats on
+      # resume; score.sh then sees both attempts' flips for it.
+      trap 'set_flag "$flag" off; record_change "$owner" "flagd: set $flag to off (bench stopped)"; echo "$(now) $id: stopped, flag off" >&2; exit 130' INT TERM HUP
+      # In the background and waited for, so a signal runs the trap at once
+      # instead of after the sleep.
+      sleep $((on_min * 60)) &
+      wait $!
       set_flag "$flag" off
       off=$(now)
       record_change "$owner" "flagd: set $flag to off"
+      trap - INT TERM HUP
       printf '%s\t%s\t%s\t%s\n' "$id" "$flag" "$on" "$off" >>"$out/runs.tsv"
       echo "$(now) $id: off; quiet for ${gap_min}m"
       sleep $((gap_min * 60))
@@ -89,7 +100,10 @@ case "${1:-}" in
     echo "$(now) all flags done: bench/otel-demo/score.sh"
     ;;
   reset)
-    for f in $(jq -r '.flags | keys[]' "$flags_file"); do set_flag "$f" off; done
+    # Only flags that have an "off" variant; the others are left as they are.
+    for f in $(jq -r '.flags | to_entries[] | select(.value.variants | has("off")) | .key' "$flags_file"); do
+      set_flag "$f" off
+    done
     ;;
   down)
     "${demo_compose[@]}" down

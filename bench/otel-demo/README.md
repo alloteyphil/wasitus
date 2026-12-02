@@ -69,6 +69,21 @@ service restarted on its own inside the run's window: payment-failure
 catalog-lock-contention (checkout 19:16). Docker keeps only each container's
 last start, so runs 2 and 3 were not checked for restarts.
 
+**Two rows show no sign of their fault** (independent review of #64), so
+they score the background noise, not wasitus on the flag:
+product-catalog-failure's window (18:08–18:38) has no product-catalog
+errors and no alert, and homepage-flood's has no traffic symptom at all. In
+this setup `EXTERNAL / traffic` could not be reached. Pass 2 checks that
+each flag takes effect before scoring it.
+
+**The windows overlap.** The 15-minute lead equals the gap between runs, so
+each window starts at the previous run's "off" flip, and the 60-minute
+lookback reaches the two runs before. Every run read one change log with all
+the flips, so in the with-changes reports the top change candidate was the
+previous run's flag (payment-unreachable: "set paymentFailure to off",
+0.72; catalog-lock-contention: "set adFailure to off", 0.79). That is the
+bench's layout, not wasitus picking a wrong change. Pass 2 fixes it (below).
+
 Both findings come from one source of noise: the load generator calls the
 demo's `agent`, which core mode does not run, about 110 failed calls per
 window.
@@ -85,10 +100,12 @@ window.
    responder's rollback is never blamed. With errors all the time, the
    "first symptom" is the start of the window, and every flag flip 15
    minutes later is dropped: with and without changes gave the same
-   verdict in every run, and product-catalog-failure even named the
-   previous run's flag. The start of an incident should probably be where
+   verdict in every run. The start of an incident should probably be where
    errors rise, not the first error. This changes the verdict, so it needs
-   a decision first ([docs/PLAN.md §5c](../../docs/PLAN.md)).
+   a decision first ([docs/PLAN.md §5c](../../docs/PLAN.md)). A related
+   message is wrong too: payment-failure says "no changes recorded in the
+   lookback window" although its flip is in the log; it was dropped, not
+   missing.
 
 What went right: wasitus never blamed a provider for the shop's own
 failures except through that one parsing bug.
@@ -117,24 +134,62 @@ failures except through that one parsing bug.
   It was missing from `internal_hosts`, so its errors counted as a third
   party. It was added at 17:15 UTC, before any flag ran (see the note in
   `wasitus.yaml`).
+- **Not exactly reproducible from these scripts.** Runs 1–3 ran under an
+  earlier `run.sh` (its first log line, "waiting 60m for a traffic
+  baseline", differs); resume support was added before runs 4–6. The
+  baseline lasted 63m47s, not 60m (16:29:51 to 17:33:38), most likely
+  because the Mac slept: that run had no `caffeinate`. Not verified. The
+  labels and config were written before the first flag, but they are
+  committed together with the results, so the history cannot show that
+  order. Pass 2 commits `expected.yaml` and `wasitus.yaml` first.
 
-## Second pass: planned changes
+## Second pass
 
-The first pass runs as planned, noise included: real systems restart too.
-A second pass then separates the noise from the flags:
+### Already changed (after the reviews of #64)
 
-1. **Fewer unplanned restarts.** `compose.bench.yaml` raises the memory
-   limits of the services that restart on their own. The demo's limits suit a
-   Kubernetes cluster, not an 8 GB Docker VM. The demo's own files stay
-   unchanged.
-2. **Restarts recorded automatically.** `score.sh` marks a run as mixed when a
-   demo container restarted inside its window, instead of someone checking
-   by hand.
-3. **Each flag at least twice, in a shuffled order.** One run per flag lets a
-   single noisy window decide the score. Two show whether a verdict
-   repeats.
-4. **Both passes are kept.** The difference between them shows what noise
-   costs wasitus.
+- **Each run's own flips only.** `score.sh` gives each run's with-changes
+  config only that run's flips, so a window no longer sees the previous
+  run's flag in the change log.
+- **A blamed change must be this run's flag.** A verdict of `OUR_SIDE /
+  change` that does not name the run's own flip scores `wrong-change`.
+- **No change logged for an external cause.** A run labelled `EXTERNAL`
+  (the homepage flood) gets an empty change log: a real customer surge has
+  no change-log entry. In pass 1 the flip was logged as a load-generator
+  change, so blaming it would have scored `wrong-side` although the log
+  said so. The label is unchanged.
+- **`run.sh` turns a flag off if stopped while it is on**, logs that, and
+  refuses a flag or variant the flags file does not define. `reset` only
+  touches flags with an `off` variant, and does not log (use it only with
+  no run going).
+- **`score.sh` runs on Linux too** (times shifted with Ruby, no `sed -i`),
+  and stamps the commit the wasitus binary was built from (Go build info).
+  The pass 1 binary reports `b771c7a`, with uncommitted changes in the
+  working tree (the bench files).
+
+### Still to do before pass 2
+
+1. **Commit the labels and config first.** `expected.yaml` and
+   `wasitus.yaml` go in their own commit before the run, so the history
+   shows they came first.
+2. **Check each flag takes effect.** Before scoring, check the window holds
+   the fault's own symptom (errors in the flag's service, or a traffic rise
+   for the flood); a run without one is reported as **no signal**, not
+   scored. Find out whether the load generator requests the product that
+   `productCatalogFailure` breaks, and whether SigNoz traffic sees the
+   flood.
+3. **No `agent` noise.** Start the demo's agent (`compose.agent.yaml`) or
+   stop the load generator calling it. Pass 1 measured that noise more than
+   the flags; it found a real bug, and a later pass can bring it back on
+   purpose.
+4. **Fewer unplanned restarts.** `compose.bench.yaml` will raise the memory
+   limits of the services that restart on their own (the demo's limits suit
+   a Kubernetes cluster, not an 8 GB Docker VM; its own files stay
+   unchanged).
+5. **Restarts recorded automatically.** `score.sh` will mark a run as mixed
+   when a demo container restarted inside its window.
+6. **Each flag at least twice, in a shuffled order**, so one noisy window
+   does not decide a score.
+7. **Both passes kept.** The difference shows what noise costs wasitus.
 
 Changes to wasitus itself that these runs suggest are listed in
 [docs/PLAN.md §5c](../../docs/PLAN.md). They wait for the scorecard.

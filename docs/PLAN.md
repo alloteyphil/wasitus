@@ -253,8 +253,8 @@ is used only for gaps the three above leave.
 - **Cause accuracy:** among correct-side verdicts, whether the class
   (dependency, account, limit, expiry, traffic, change) was right.
 - **Ambiguous cases** are reported as a separate group, not forced into
-  right or wrong. Example: a provider overloaded by our own bulk send broke
-  externally, but our action caused it.
+  right or wrong. Example: a provider rate-limited us after our own retry
+  loop flooded it: it failed externally, but our code caused it.
 
 ### Rules for changing the verdict after scoring
 
@@ -288,7 +288,10 @@ above.
   with and without its flag flip. Taking the start from where the error rate
   rises (as rule 4 already does for probes) may fix it. It changes which
   changes the verdict can blame, so it needs an ADR, then a re-score of
-  pass 1.
+  pass 1. Its evidence text is wrong as well: a change dropped this way is
+  reported as "no changes recorded in the lookback window" (bench
+  payment-failure), though the change log holds it. That message fix needs
+  no ADR and can go first.
 
 ## 6. How I'll work (senior habits, visible in the repo)
 
@@ -410,9 +413,9 @@ evidence (§5c); the rest can go in any version.
   turned into a regression fixture without sharing raw data. Planned for
   early v0.3.
 - **Readiness score ("would we even know?").** On a quiet day, wasitus reports
-  what it could tell for each dependency if it failed: "Stripe outage:
-  EXTERNAL, medium (status page + probe)", "SMS gateway: UNKNOWN, no probe,
-  no status page, errors do not name the host". The gaps can be closed
+  what it could tell for each dependency if it failed: "payment provider
+  outage: EXTERNAL, medium (status page + probe)", "email provider: UNKNOWN,
+  no probe, no status page, errors do not name the host". The gaps can be closed
   before an incident.
 - **Provider support ticket.** For an `EXTERNAL` verdict, a ready-to-send
   message: times, request IDs, redacted error samples, the error-rate change.
@@ -423,11 +426,11 @@ evidence (§5c); the rest can go in any version.
   the verdict changes. The scorecard can then measure time to the right
   side, and whether the verdict flips.
 - **Who acts, as well as whose fault.** A suspended account is the provider's
-  doing but our fix; a provider overloaded by our own bulk send is the
+  doing but our fix; a rate limit hit because of our own retry loop is the
   reverse.
 - **Provider rule packs.** One YAML file per provider (error signatures,
-  status page, hosts), including mobile-money and SMS gateways that global
-  tools ignore. Contributors need no Go.
+  status page, hosts), including regional providers that global tools
+  ignore. Contributors need no Go.
 - **A public incident benchmark.** The bench runs and reconstructed
   postmortems, published with a scoring script so other tools can be scored
   too.
