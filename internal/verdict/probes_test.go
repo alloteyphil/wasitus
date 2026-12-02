@@ -24,7 +24,7 @@ func probeHistory(provider string, runs [][2]int, gaps ...[2]int) ProbeHistory {
 	}
 	at := func(m int) time.Time { return t0.Add(time.Duration(m) * time.Minute) }
 	for _, r := range runs {
-		run := ProbeRun{Start: at(r[0])}
+		run := ProbeRun{Start: at(r[0]), AlreadyFailing: r[0] <= -60}
 		last := 60
 		if r[1] != stillFailing {
 			end := at(r[1])
@@ -102,7 +102,7 @@ func TestProbes(t *testing.T) {
 			"EXTERNAL / dependency", ConfidenceMedium,
 			[]string{
 				"storefront: error rate 20.0% vs 1.0% at baseline",
-				"mockpay probe was failing when errors began to rise (from 2026-11-26 09:30 UTC)",
+				"mockpay probe started failing at 09:31 UTC, as errors began to rise (from 2026-11-26 09:30 UTC)",
 				"lab-control probe stayed healthy over the same time",
 				"mockpay probe failed from 2026-11-26 09:31 to 09:38 UTC",
 			},
@@ -135,13 +135,13 @@ func TestProbes(t *testing.T) {
 			"a deploy before the rise: low, and named",
 			withDeploy,
 			"EXTERNAL / dependency", ConfidenceLow,
-			[]string{"Deploy orders-service v1.4.0 at 09:25 UTC came before the rise", "lab-control probe stayed healthy"}, nil,
+			[]string{"Deploy orders-service v1.4.0 at 09:25 UTC came before or during the rise", "lab-control probe stayed healthy"}, nil,
 		},
 		{
 			"a change source failed: low",
 			missingChanges,
 			"EXTERNAL / dependency", ConfidenceLow,
-			[]string{"a change source could not be read, so a change before the rise cannot be ruled out"}, nil,
+			[]string{"a change source could not be read, so a change before or during the rise cannot be ruled out"}, nil,
 		},
 		{
 			// Our deploy broke things at 09:30; the provider blipped later.
@@ -151,9 +151,38 @@ func TestProbes(t *testing.T) {
 			[]string{"no error source is configured", "mockpay probe failed from 2026-11-26 09:45 to 09:49 UTC"}, nil,
 		},
 		{
-			"a probe failing since before the window counts",
+			// Review regression (B2): a run that began long before the rise
+			// is not lined up with it, so it stays evidence.
+			"a probe failing since long before the rise does not decide",
 			base(probeHistory("mockpay", [][2]int{{-50, 40}}), control),
+			"UNKNOWN", ConfidenceLow,
+			[]string{"mockpay probe failed from 2026-11-26 08:10 to 09:40 UTC"}, nil,
+		},
+		{
+			// Review regression (B2): a permanently broken probe (a wrong
+			// URL) failing since the history began is never blamed.
+			"a probe already failing when the history began does not decide",
+			base(probeHistory("mockpay", [][2]int{{-60, stillFailing}}), control),
+			"UNKNOWN", ConfidenceLow,
+			[]string{"mockpay probe failing from before 2026-11-26 08:00 UTC, still failing"}, nil,
+		},
+		{
+			"a run starting 5 minutes before the rise decides",
+			base(probeHistory("mockpay", [][2]int{{25, 40}}), control),
 			"EXTERNAL / dependency", ConfidenceMedium, nil, nil,
+		},
+		{
+			"a run starting just before that does not",
+			base(probeHistory("mockpay", [][2]int{{24, 40}}), control),
+			"UNKNOWN", ConfidenceLow, nil, nil,
+		},
+		{
+			// A broken probe does not make a real outage look like an
+			// outbound network failure: it did not start near the rise.
+			"a long-failing probe does not count as failing together",
+			base(mockpay, probeHistory("smsgw", [][2]int{{-60, stillFailing}}), control),
+			"EXTERNAL / dependency", ConfidenceMedium, nil,
+			[]string{"failed together"},
 		},
 		{
 			"a run still failing at the end counts",
@@ -172,7 +201,7 @@ func TestProbes(t *testing.T) {
 			togetherWithIncident,
 			"EXTERNAL / dependency", ConfidenceLow,
 			[]string{"mockpay declared a major incident", "failed together"},
-			[]string{"probe was failing when errors began to rise"},
+			[]string{"probe started failing at"},
 		},
 		{
 			// smsgw and lab-control fail together 20 minutes after the
@@ -192,7 +221,7 @@ func TestProbes(t *testing.T) {
 			"probe and status page: the probe decides, the page is evidence",
 			incident,
 			"EXTERNAL / dependency", ConfidenceMedium,
-			[]string{"mockpay probe was failing when errors began", `mockpay's status page reported "API errors" (major)`}, nil,
+			[]string{"mockpay probe started failing at 09:31", `mockpay's status page reported "API errors" (major)`}, nil,
 		},
 		{
 			"no rise: nothing to decide",
@@ -308,6 +337,9 @@ func TestFirstRise(t *testing.T) {
 		{"a nearly idle service cannot set it", Input{ServiceTraffic: map[string]traffic.Result{
 			"a": {WindowErrorRate: 0.5, WindowBuckets: 12, BaselineBuckets: 12, WindowRequests: 30, FirstRiseBucket: t0}}}, time.Time{}, "", false},
 		{"traffic alone", Input{Traffic: func() *traffic.Result { x := r(0.2, t0); return &x }()}, t0, "", true},
+		// As in risingErrors, the overall result counts alongside the services.
+		{"overall result with services", Input{ServiceTraffic: map[string]traffic.Result{"a": r(0.01, time.Time{})},
+			Traffic: func() *traffic.Result { x := r(0.2, t0); return &x }()}, t0, "", true},
 		{"no rise bucket", Input{ServiceTraffic: map[string]traffic.Result{"a": r(0.2, time.Time{})}}, time.Time{}, "", false},
 	}
 	for _, tt := range tests {
@@ -317,6 +349,21 @@ func TestFirstRise(t *testing.T) {
 				t.Errorf("FirstRise = %v, %q, %v; want %v, %q, %v", at, svc, ok, tt.want, tt.svc, tt.ok)
 			}
 		})
+	}
+}
+
+func TestRiseEnd(t *testing.T) {
+	in := Input{ServiceTraffic: map[string]traffic.Result{"a": {WindowErrorRate: 0.2, BaselineErrorRate: 0.01, WindowBuckets: 12,
+		BaselineBuckets: 12, WindowRequests: 1200, FirstRiseBucket: t0}}}
+	if end, svcs, ok := RiseEnd(in); !ok || !end.Equal(t0.Add(5*time.Minute)) || len(svcs) != 1 {
+		t.Errorf("RiseEnd = %v, %v, %v; want the end of the default 5-minute bucket", end, svcs, ok)
+	}
+	in.TrafficBucket = time.Minute
+	if end, _, _ := RiseEnd(in); !end.Equal(t0.Add(time.Minute)) {
+		t.Errorf("RiseEnd = %v, want a 1-minute bucket's end", end)
+	}
+	if _, _, ok := RiseEnd(Input{}); ok {
+		t.Error("RiseEnd with no rise must report none")
 	}
 }
 

@@ -88,6 +88,24 @@ func FirstRise(in Input) (time.Time, []string, bool) {
 	return earliest(all).at, services, true
 }
 
+// RiseEnd is the end of the earliest rise bucket (FirstRise plus
+// in.TrafficBucket): the time changes are ranked against for rule 4, so a
+// deploy made inside the rise bucket is seen too.
+func RiseEnd(in Input) (time.Time, []string, bool) {
+	at, services, ok := FirstRise(in)
+	if !ok {
+		return time.Time{}, nil, false
+	}
+	return at.Add(trafficBucket(in)), services, true
+}
+
+func trafficBucket(in Input) time.Duration {
+	if in.TrafficBucket <= 0 {
+		return defaultTrafficBucket
+	}
+	return in.TrafficBucket
+}
+
 // firstRise is the earliest rise bucket, with its service.
 func firstRise(in Input) (rise, bool) {
 	all := risingBuckets(in)
@@ -106,11 +124,11 @@ func risingBuckets(in Input) []rise {
 			out = append(out, rise{at: r.FirstRiseBucket, service: svc, result: r})
 		}
 	}
+	// The same results risingErrors reads: every service, then in.Traffic.
 	for _, svc := range slices.Sorted(maps.Keys(in.ServiceTraffic)) {
 		consider(svc, in.ServiceTraffic[svc])
 	}
-	// in.Traffic is one of the services' results when they are given.
-	if len(in.ServiceTraffic) == 0 && in.Traffic != nil {
+	if in.Traffic != nil {
 		consider("", *in.Traffic)
 	}
 	return out
@@ -138,11 +156,7 @@ func decidingRange(in Input) (from, to time.Time, ok bool) {
 		if !ok {
 			return time.Time{}, time.Time{}, false
 		}
-		bucket := in.TrafficBucket
-		if bucket <= 0 {
-			bucket = defaultTrafficBucket
-		}
-		return r.at.Add(-probeLead), r.at.Add(bucket), true
+		return r.at.Add(-probeLead), r.at.Add(trafficBucket(in)), true
 	}
 	if in.FirstSymptom.IsZero() {
 		return time.Time{}, time.Time{}, false
@@ -155,15 +169,23 @@ func (r ProbeRun) overlaps(from, to time.Time) bool {
 	return r.Start.Before(to) && (r.End == nil || r.End.After(from))
 }
 
+// startsIn reports whether run r began in [from, to) at a known time. Only
+// such a run can line up with the incident: a probe failing since long
+// before (a wrong URL, an unrelated outage) or since the history began
+// would otherwise be blamed for any later rise.
+func (r ProbeRun) startsIn(from, to time.Time) bool {
+	return !r.AlreadyFailing && !r.Start.Before(from) && r.Start.Before(to)
+}
+
 // failingTogether returns the providers, sorted, whose probes failed
-// together: two or more providers each have a run overlapping the same
-// 5-minute bucket, and that bucket overlaps [from, to).
+// together: two or more providers each have a run that starts in [from, to)
+// (startsIn) and overlaps the same 5-minute bucket.
 func failingTogether(in Input, from, to time.Time) ([]string, bool) {
 	for b := from.Truncate(togetherBucket); b.Before(to); b = b.Add(togetherBucket) {
 		seen := map[string]bool{}
 		for _, h := range in.Probes {
 			for _, r := range h.Runs {
-				if r.overlaps(b, b.Add(togetherBucket)) {
+				if r.startsIn(from, to) && r.overlaps(b, b.Add(togetherBucket)) {
 					seen[strings.ToLower(h.Provider)] = true
 				}
 			}
@@ -176,10 +198,11 @@ func failingTogether(in Input, from, to time.Time) ([]string, bool) {
 }
 
 // decideFromProbes is rule 4 of ADR-0015, without an error source: errors
-// rose while one provider's probe was failing in the deciding range. It
+// rose while one provider's probe started failing in the deciding range. A
+// run that started earlier, or whose start is unknown, is evidence only. It
 // reaches medium only with a healthy comparison probe and no likely change
-// before the rise. It applies to no other cause: a probe never shows an
-// account, limit or expiry problem.
+// before or during the rise. It applies to no other cause: a probe never
+// shows an account, limit or expiry problem.
 func decideFromProbes(in Input, candidates []correlate.Candidate, cfg Config) (Result, bool) {
 	rs, ok := firstRise(in)
 	if !ok || len(in.Probes) == 0 {
@@ -194,7 +217,7 @@ func decideFromProbes(in Input, candidates []correlate.Candidate, cfg Config) (R
 	found := false
 	for _, h := range in.Probes {
 		for _, r := range h.Runs {
-			if !r.overlaps(from, to) {
+			if !r.startsIn(from, to) {
 				continue
 			}
 			if !found || cmp.Or(r.Start.Compare(dr.Start), cmp.Compare(h.Provider, dh.Provider)) < 0 {
@@ -208,8 +231,8 @@ func decideFromProbes(in Input, candidates []correlate.Candidate, cfg Config) (R
 
 	ev := []string{
 		errorRateLine(rs.service, rs.result),
-		fmt.Sprintf("%s probe was failing when errors began to rise (from %s UTC); with no error source configured, this rests on the probe, not on what the errors said",
-			dh.Provider, rs.at.UTC().Format("2006-01-02 15:04")),
+		fmt.Sprintf("%s probe started failing at %s UTC, as errors began to rise (from %s UTC); with no error source configured, this rests on the probe, not on what the errors said",
+			dh.Provider, dr.Start.UTC().Format("15:04"), rs.at.UTC().Format("2006-01-02 15:04")),
 	}
 	comparison, healthy := healthyComparison(in, dh, dr)
 	if healthy {
@@ -221,13 +244,13 @@ func decideFromProbes(in Input, candidates []correlate.Candidate, cfg Config) (R
 	change := len(riseCands) > 0 && riseCands[0].Score+shareEpsilon >= cfg.MinChangeScore
 	if change {
 		c := riseCands[0].Change
-		ev = append(ev, fmt.Sprintf("%s at %s UTC came before the rise", c.Title, c.Time.UTC().Format("15:04")))
+		ev = append(ev, fmt.Sprintf("%s at %s UTC came before or during the rise", c.Title, c.Time.UTC().Format("15:04")))
 	}
 	conf := ConfidenceLow
 	switch {
 	case in.Missing.Changes:
 		// A change source failed, so "no change before the rise" is unknown.
-		ev = append(ev, "a change source could not be read, so a change before the rise cannot be ruled out")
+		ev = append(ev, "a change source could not be read, so a change before or during the rise cannot be ruled out")
 	case healthy && !change:
 		conf = ConfidenceMedium
 	}

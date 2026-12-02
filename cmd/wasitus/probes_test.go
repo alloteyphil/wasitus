@@ -85,7 +85,7 @@ func TestProbesOnPrometheusOnly(t *testing.T) {
 	}
 	joined := strings.Join(v.Evidence, "\n")
 	for _, w := range []string{
-		"mockpay probe was failing when errors began to rise (from 2026-11-26 09:10 UTC)",
+		"mockpay probe started failing at 09:11 UTC, as errors began to rise (from 2026-11-26 09:10 UTC)",
 		"lab-control probe stayed healthy",
 		"mockpay probe failed from 2026-11-26 09:11 to 09:20 UTC",
 	} {
@@ -122,7 +122,7 @@ func TestProbesDeployBeforeRise(t *testing.T) {
 	}
 	v := got.Verdict
 	if v == nil || v.Label != "EXTERNAL / dependency" || v.Confidence != "low" ||
-		!strings.Contains(strings.Join(v.Evidence, "\n"), "Deploy storefront v2.1.0 at 09:07 UTC came before the rise") {
+		!strings.Contains(strings.Join(v.Evidence, "\n"), "Deploy storefront v2.1.0 at 09:07 UTC came before or during the rise") {
 		t.Fatalf("verdict = %+v", v)
 	}
 }

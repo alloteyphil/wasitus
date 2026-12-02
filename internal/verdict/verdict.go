@@ -99,9 +99,10 @@ type Input struct {
 	// and the deciding range use them; zero means unbounded.
 	FirstSymptom time.Time
 	WindowEnd    time.Time
-	// RiseCandidates are the changes ranked against the rise (FirstRise)
-	// rather than the first symptom: without an alert the first symptom is
-	// the window start, which would hide a deploy just before the rise.
+	// RiseCandidates are the changes ranked against the end of the rise
+	// bucket (RiseEnd) rather than the first symptom: without an alert the
+	// first symptom is the window start, which would hide a deploy just
+	// before or during the rise.
 	RiseCandidates []correlate.Candidate
 	// TrafficBucket is the width of a traffic bucket; 5 minutes when zero.
 	TrafficBucket time.Duration
