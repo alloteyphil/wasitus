@@ -51,7 +51,7 @@ probes:
 - **Validation.** `probe_label` must match the existing label-name pattern
   (`labelPattern` in `internal/config`). Targets must not be empty or contain
   control characters, and provider/target pairs must not repeat. `range` must
-  be at least 1m. The probes config gets fuzz seeds like the rest of the
+  be a whole number of minutes, at least 1m. The probes config gets fuzz seeds like the rest of the
   config.
 - **History source.** Probe history is read from `sources.prometheus`
   (ADR-0012), so it needs no new source or credential. Without a Prometheus
@@ -123,8 +123,10 @@ probes:
   keeps only window-wide error rates, so it gains a per-service field,
   `FirstRiseBucket`. It is computed only for services that pass the
   existing `risingErrors` test (`rateComparable` floor, rate at least 5
-  points over baseline). It is that service's first window bucket that has
-  at least 10 requests and an error rate at least 5 points over that
+  points over baseline). It is that service's first window bucket whose volume
+  (the larger of its requests and its expected requests, as in
+  `rateComparable`) is at least 10, and whose error rate is at least 5
+  points over that
   service's own `BaselineErrorRate`. The rise is the earliest of these
   across services. A nearly idle service cannot set it: it fails the volume
   floor, both for the window and for the bucket.
@@ -176,7 +178,10 @@ probes:
      alert the first symptom is the window start, so a deploy just before
      the rise would otherwise never be seen;
    - **low** otherwise: no comparison, a comparison with gaps or failed
-     queries, or a likely change before the rise.
+     queries, or a likely change before the rise. When such a change is
+     the reason for low, the evidence names it ("deploy orders-service
+     v1.4.0 at 10:00 came before the rise"), even if the first-symptom
+     ranking shows no changes.
 5. **Order without an error source.** Surge, then expiry (ADR-0014), then
    rule 4, then the status page (ADR-0013 rule 3), then `UNKNOWN`. Expiry
    comes before rule 4 because an HTTPS probe also fails on an expired
@@ -213,7 +218,9 @@ probes:
   `live`, because the in-Docker URLs do not resolve from the host.
 - **Expected results.**
   - S2 (provider outage) on Prometheus reaches `EXTERNAL / dependency` at
-    **medium**.
+    **medium**, provided no deploy from an earlier S1 or S7 run is in
+    `demo/scenarios/changes.yaml` within the lookback (otherwise low, by
+    design). The scenario's instructions say so.
   - S1 (bad deploy) shows that a healthy probe adds nothing.
   - S5 (`badcert`) stays `EXTERNAL / expiry`, because the probe is plain
     HTTP.
