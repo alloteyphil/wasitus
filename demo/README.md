@@ -50,12 +50,19 @@ rules run from `prometheus/rules.yml`. That lets you try wasitus without SigNoz
 (ADR-0012). On a fresh lab, let traffic run for an hour before expecting a
 traffic verdict: the baseline needs at least that much history.
 
+A `blackbox_exporter` (v0.29.1) probes mockpay's `GET /v1/ping` every 15s and,
+as the comparison, Prometheus's own `/-/healthy`; Prometheus keeps the
+results as `probe_success` (ADR-0015). The ping fails in `outage`, takes too
+long in `slow`, and answers in every other mode. The comparison runs inside
+the Docker network, so it never tests an outbound path: a real setup compares
+with an external host reached the same way out.
+
 ```
 demo/
 ├── compose.yaml         # the lab: SigNoz + lab services        (done)
 ├── Dockerfile           # one image recipe for every program    (done)
 ├── signoz/              # SigNoz, pinned (from Foundry)         (done)
-├── prometheus/          # Prometheus config + alert rules       (done)
+├── prometheus/          # Prometheus, alert rules, prober config (done)
 ├── scripts/smoke.sh     # end-to-end check of a running lab     (done)
 ├── internal/lab/        # shared: OpenTelemetry, HTTP, errors   (done)
 ├── services/            # the lab's own services                (done)

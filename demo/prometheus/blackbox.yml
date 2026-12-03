@@ -1,0 +1,12 @@
+# blackbox_exporter for the lab's dependency probes (ADR-0015). One HTTP
+# module: a 2xx answer within 4 seconds is a success. mockpay's slow mode
+# answers after 6 seconds, so a slow provider shows as a failed probe, not as
+# a gap in the history.
+modules:
+  http_2xx:
+    prober: http
+    timeout: 4s
+    http:
+      method: GET
+      valid_status_codes: [] # empty: any 2xx
+      preferred_ip_protocol: ip4

@@ -240,6 +240,70 @@ func TestSwitchingModeResetsRateLimit(t *testing.T) {
 	}
 }
 
+// /v1/ping is what the lab's prober checks (ADR-0015): down only in outage,
+// late in slow, up otherwise.
+func TestPingByMode(t *testing.T) {
+	want := map[Mode]int{
+		ModeHealthy: http.StatusOK, ModeOutage: http.StatusServiceUnavailable, ModeSlow: http.StatusOK,
+		ModeSuspended: http.StatusOK, ModeRateLimit: http.StatusOK, ModeBadCert: http.StatusOK,
+	}
+	for _, mode := range allModes {
+		srv, _ := start(t, testConfig(), mode)
+		begin := time.Now()
+		res, err := post(context.Background(), t, srv, "/v1/ping", http.MethodGet, "")
+		if err != nil {
+			t.Fatalf("%s: %v", mode, err)
+		}
+		if res.status != want[mode] {
+			t.Errorf("%s: /v1/ping = %d, want %d", mode, res.status, want[mode])
+		}
+		if mode == ModeOutage && res.code != "ServiceUnavailable" {
+			t.Errorf("outage: code = %q, want ServiceUnavailable", res.code)
+		}
+		if took := time.Since(begin); mode == ModeSlow && took < testConfig().SlowDelay {
+			t.Errorf("slow: answered after %s, want at least %s", took, testConfig().SlowDelay)
+		}
+	}
+}
+
+// A prober that gives up first sees no answer, not a late 200.
+func TestPingSlowStopsWhenTheClientGivesUp(t *testing.T) {
+	cfg := testConfig()
+	cfg.SlowDelay = time.Hour
+	srv, _ := start(t, cfg, ModeSlow)
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := post(ctx, t, srv, "/v1/ping", http.MethodGet, ""); err == nil {
+		t.Fatal("ping in slow mode answered before the client's timeout")
+	}
+}
+
+// Switching modes changes the ping at once, as a prober would see it.
+func TestPingFollowsTheMode(t *testing.T) {
+	srv, _ := start(t, testConfig(), ModeHealthy)
+	ping := func() int {
+		res, err := post(context.Background(), t, srv, "/v1/ping", http.MethodGet, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.status
+	}
+	setMode := func(m Mode) {
+		if _, err := post(context.Background(), t, srv, "/admin/mode", http.MethodPut, `{"mode":"`+string(m)+`"}`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, step := range []struct {
+		mode Mode
+		want int
+	}{{ModeHealthy, 200}, {ModeOutage, 503}, {ModeHealthy, 200}} {
+		setMode(step.mode)
+		if got := ping(); got != step.want {
+			t.Errorf("after %s: ping = %d, want %d", step.mode, got, step.want)
+		}
+	}
+}
+
 func TestHealthzStaysUpInEveryMode(t *testing.T) {
 	for _, mode := range allModes {
 		srv, _ := start(t, testConfig(), mode)
