@@ -69,6 +69,12 @@ service restarted on its own inside the run's window: payment-failure
 catalog-lock-contention (checkout 19:16). Docker keeps only each container's
 last start, so runs 2 and 3 were not checked for restarts.
 
+**Re-scored 3 Dec 2026** on the same data
+([`results/pass1/rescore-adr0016/`](results/pass1/rescore-adr0016/)):
+`main` at 484fbea has 0 correct and 0 wrong out of 12, and ADR-0016's incident start (PR #73) has
+2 correct (payment-unreachable and ad-failure, with changes, at medium)
+and 0 wrong.
+
 **Two rows show no sign of their fault** (independent review of #64), so
 they score the background noise, not wasitus on the flag:
 product-catalog-failure's window (18:08–18:38) has no product-catalog
