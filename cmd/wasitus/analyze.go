@@ -194,8 +194,13 @@ func analyzeIncident(
 	fpReport := rs.Group(toFingerprintSamples(samples))
 	trafficRes, serviceTraffic := analyzeTraffic(winBuckets, baseBuckets, tcfg, runningUntil(trafficWin, src.Now))
 
+	// The lookback's error samples: always fetched when there are window
+	// errors, for the incident start's ongoing test (ADR-0016 rule 1), and on
+	// a traffic spike also for the error mix before the window (S6).
+	spike := trafficRes != nil && trafficRes.IsSpike
 	var baselineErrors map[fingerprint.Class]int
-	if src.Errors != nil && trafficRes != nil && trafficRes.IsSpike && fpReport.Total > 0 && cfg.Lookback > 0 {
+	var base *baselineSamples
+	if src.Errors != nil && fpReport.Total > 0 && cfg.Lookback > 0 && (spike || cfg.Lookback >= minOngoingLookback) {
 		lbFrom := win.From.Add(-cfg.Lookback)
 		lbTo := win.From.Add(-time.Millisecond)
 		if lbTo.After(lbFrom) {
@@ -204,18 +209,25 @@ func analyzeIncident(
 			appendPrefixed(&out.Warnings, src.Errors.Name()+": ", w4)
 			if err != nil {
 				out.Failures = append(out.Failures, fmt.Errorf("%s: baseline errors: %w", src.Errors.Name(), err))
-				missing.BaselineErrors = true
+				// Only the surge check reads the error mix, so only then is
+				// it a missing verdict input; the start just skips the
+				// ongoing test (rule 5).
+				missing.BaselineErrors = spike
+				out.Warnings = append(out.Warnings,
+					"the errors before the window could not be read, so errors already happening were not left out of the incident start")
 			}
 			// Keep partial samples (e.g., spans succeeded while logs failed) and
 			// exclude anything at or after win.From so window errors never leak into baseline.
 			filtered := filterBefore(baseSamples, win.From)
-			if len(filtered) > 0 {
+			base = &baselineSamples{From: lbFrom, Samples: toFingerprintSamples(filtered), Missing: err != nil}
+			if spike && len(filtered) > 0 {
 				baselineErrors = classCounts(rs, filtered)
 			}
 		}
 	}
 
-	candidates := rankChanges(events, fpReport, win, cfg.Lookback)
+	sm := newStartModel(events, fpReport, toFingerprintSamples(samples), base, win)
+	candidates := rankChanges(events, sm, cfg.Lookback)
 	expired, reachesNow := expiries(src, win)
 	in := verdict.Input{
 		Expiries:          expired,
@@ -227,10 +239,11 @@ func analyzeIncident(
 		BaselineErrors:    baselineErrors,
 		NoErrorSource:     src.Errors == nil && !src.ErrorsFailed,
 		NoChangeSource:    cfg.Sources.GitHub == nil && cfg.Sources.ChangesFile == "",
-		LateChanges:       lateChanges(events, fpReport, win),
-		ProviderIncidents: providerIncidents(events, fpReport, win),
+		LateChanges:       lateChanges(events, sm),
+		ProviderIncidents: providerIncidents(events, sm.Start, win),
 		Probes:            probeHistories(src.Probes),
-		FirstSymptom:      firstSymptom(events, fpReport, win),
+		FirstSymptom:      sm.Start,
+		Start:             startEvidence(events, sm),
 		WindowEnd:         win.To,
 		TrafficBucket:     tcfg.BucketSize,
 		Missing:           missing,
@@ -252,9 +265,9 @@ const incidentLead = 15 * time.Minute
 
 // providerIncidents turns status-page events into verdict evidence: those
 // marked relevant (impact above none, on a listed component) that overlap
-// the time from incidentLead before the first symptom to the window's end.
-func providerIncidents(events []event.Event, fp fingerprint.Report, win event.Window) []verdict.ProviderIncident {
-	from := firstSymptom(events, fp, win).Add(-incidentLead)
+// the time from incidentLead before the incident start to the window's end.
+func providerIncidents(events []event.Event, start time.Time, win event.Window) []verdict.ProviderIncident {
+	from := start.Add(-incidentLead)
 	var out []verdict.ProviderIncident
 	for _, e := range events {
 		if e.Source != statuspage.Source || e.Attrs[statuspage.AttrRelevant] != "true" {
@@ -276,18 +289,6 @@ func providerIncidents(events []event.Event, fp fingerprint.Report, win event.Wi
 		})
 	}
 	return out
-}
-
-// firstSymptom is the earliest symptom in win (symptomTargets), which is
-// win.From when there is none.
-func firstSymptom(events []event.Event, fp fingerprint.Report, win event.Window) time.Time {
-	first := win.To
-	for _, s := range symptomTargets(events, fp, win) {
-		if s.Start.Before(first) {
-			first = s.Start
-		}
-	}
-	return first
 }
 
 // rankChangesAgainstRise ranks changes against the end of the rise bucket
@@ -523,27 +524,22 @@ func toTrafficBuckets(in []collector.TrafficBucket) []traffic.Bucket {
 	return out
 }
 
-// rankChanges ranks changes against each failing service's earliest symptom in
-// win, keeping each change's highest score so upstream error propagation does
-// not hide a same-service deploy.
-func rankChanges(
-	events []event.Event,
-	fp fingerprint.Report,
-	win event.Window,
-	lookback time.Duration,
-) []correlate.Candidate {
+// rankChanges ranks changes against each failing service's earliest symptom
+// (sm.Targets), keeping each change's highest score so upstream error
+// propagation does not hide a same-service deploy. Changes after sm.Start
+// are left out.
+func rankChanges(events []event.Event, sm startModel, lookback time.Duration) []correlate.Candidate {
 	w := correlate.DefaultWeights()
 	if lookback > 0 {
 		w.Lookback = lookback
 	}
 
-	targets := symptomTargets(events, fp, win)
+	targets := sm.Targets
 	// A change made after the incident had already started (a responder's
 	// rollback or hotfix) cannot have caused it, even if it came before a
 	// later cascaded symptom in another service.
-	start := incidentStart(targets)
 	events = slices.DeleteFunc(slices.Clone(events), func(e event.Event) bool {
-		return isLateChange(e, start)
+		return isLateChange(e, sm.Start)
 	})
 
 	type changeKey struct {
@@ -578,89 +574,24 @@ func rankChanges(
 	return out
 }
 
-// incidentStart is the earliest of the symptom targets: when the incident
-// began, for deciding which changes can have caused it.
-func incidentStart(targets []correlate.Symptom) time.Time {
-	start := targets[0].Start
-	for _, sym := range targets[1:] {
-		if sym.Start.Before(start) {
-			start = sym.Start
-		}
-	}
-	return start
-}
-
 // isLateChange reports whether e is a change made after the incident began.
 func isLateChange(e event.Event, start time.Time) bool {
 	return e.Kind == event.KindChange && e.Time.After(start)
 }
 
 // lateChanges counts the changes rankChanges leaves out because they came
-// after the incident began (its start is firstSymptom's), once per change
-// ID and source as rankChanges keys them, so the verdict does not read "no
-// changes" as "none at all".
-func lateChanges(events []event.Event, fp fingerprint.Report, win event.Window) int {
-	start := incidentStart(symptomTargets(events, fp, win))
+// after the incident began (sm.Start), once per change ID and source as
+// rankChanges keys them, so the verdict does not read "no changes" as "none
+// at all".
+func lateChanges(events []event.Event, sm startModel) int {
 	type changeKey struct{ id, source string }
 	seen := make(map[changeKey]bool)
 	for _, e := range events {
-		if isLateChange(e, start) {
+		if isLateChange(e, sm.Start) {
 			seen[changeKey{e.ID, e.Source}] = true
 		}
 	}
 	return len(seen)
-}
-
-// minSymptomShare is the least share of the window's errors a service needs
-// for its first error to count as a symptom when ranking changes.
-const minSymptomShare = 0.10
-
-// symptomTargets returns the earliest symptom time per failing service within
-// win (falling back to the earliest unattributed symptom or win.From).
-func symptomTargets(events []event.Event, fp fingerprint.Report, win event.Window) []correlate.Symptom {
-	earliestBySvc := make(map[string]time.Time)
-	record := func(svc string, t time.Time) {
-		if t.IsZero() || t.Before(win.From) || t.After(win.To) {
-			return
-		}
-		if prev, ok := earliestBySvc[svc]; !ok || t.Before(prev) {
-			earliestBySvc[svc] = t
-		}
-	}
-
-	for _, e := range events {
-		if e.Kind == event.KindSymptom {
-			record(e.Service, e.Time)
-		}
-	}
-	// A service with only a stray error or two is not a failing service, so
-	// it must not pull in a change made to it (for example one wallet error
-	// right after a wallet config change, while orders is panicking).
-	perSvc := make(map[string]int)
-	for _, g := range fp.Groups {
-		perSvc[g.Service] += g.Count
-	}
-	for _, g := range fp.Groups {
-		if fp.Total > 0 && float64(perSvc[g.Service]) < minSymptomShare*float64(fp.Total) {
-			continue
-		}
-		record(g.Service, g.First)
-	}
-
-	if len(earliestBySvc) == 0 {
-		return []correlate.Symptom{{Start: win.From}}
-	}
-	// If we have service-attributed symptoms, drop the empty-service bucket so
-	// unattributed alerts do not dilute service matching.
-	if len(earliestBySvc) > 1 {
-		delete(earliestBySvc, "")
-	}
-	svcs := slices.Sorted(maps.Keys(earliestBySvc))
-	out := make([]correlate.Symptom, 0, len(svcs))
-	for _, svc := range svcs {
-		out = append(out, correlate.Symptom{Start: earliestBySvc[svc], Service: svc})
-	}
-	return out
 }
 
 func toRenderErrorGroups(groups []fingerprint.Group) []render.ErrorGroup {

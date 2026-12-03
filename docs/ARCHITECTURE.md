@@ -167,7 +167,14 @@ Two guards keep the wrong change from being blamed:
   just before a later, cascaded symptom in another service.
 - A service counts as failing (and gets its own symptom) only if it has at least
   10% of the window's errors, or an alert fired for it. One stray error must not
-  pull in an unrelated change to that service.
+  pull in an unrelated change to that service. Resolved and no-data alerts and
+  the per-service error summaries never set the incident start (ADR-0016).
+- Errors that were already happening through the lookback (the same service
+  and message, at least 2 in every 10 minutes, no alert firing) do not set
+  the start unless they more than double; they leave the 10% total, and a
+  service then needs at least 5 new errors. The start never moves earlier than
+  it was without this rule, and a change that is a candidate only because the
+  start moved later is blamed at medium at most (ADR-0016).
 
 A traffic spike on a service counts only if its baseline is at least 10 requests
 per 5-minute bucket, so a near-idle service going from 0 to 6 requests is not a

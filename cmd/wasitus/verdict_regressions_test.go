@@ -106,7 +106,7 @@ func TestNearIdleFailureDoesNotBlockASurge(t *testing.T) {
 
 	v := verdict.Decide(verdict.Input{
 		Errors:         rep,
-		Candidates:     rankChanges([]event.Event{deploy}, rep, win, time.Hour),
+		Candidates:     rankChanges([]event.Event{deploy}, startOf([]event.Event{deploy}, rep, win), time.Hour),
 		Traffic:        tr,
 		ServiceTraffic: perService,
 		BaselineErrors: map[fingerprint.Class]int{fingerprint.ClassCode: 3},
@@ -152,7 +152,7 @@ func surgeHidesOrders(t *testing.T, orders collector.TrafficBucket) {
 	rep := fingerprint.Report{Total: 50, Groups: groups, Shares: map[fingerprint.Class]float64{fingerprint.ClassCode: 1}}
 	deploy := event.Event{Kind: event.KindChange, Source: "github", ID: "d1", Service: "orders",
 		Title: "deploy orders", Time: from.Add(-2 * time.Minute), Attrs: map[string]string{"change_type": "deploy"}}
-	cands := rankChanges([]event.Event{deploy}, rep, win, time.Hour)
+	cands := rankChanges([]event.Event{deploy}, startOf([]event.Event{deploy}, rep, win), time.Hour)
 
 	v := verdict.Decide(verdict.Input{
 		Errors:         rep,

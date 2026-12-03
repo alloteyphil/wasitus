@@ -1,7 +1,7 @@
 # ADR-0016: The incident starts at new errors, not ongoing ones
 
 Date: 2 Dec 2026 · Status: accepted (2 Dec 2026, after the pass 1 dry run;
-rule 0 clarified 3 Dec 2026)
+rule 0 clarified 3 Dec 2026; implemented 3 Dec 2026)
 
 ## Context
 
