@@ -400,7 +400,9 @@ func decideExternalClass(
 	cfg Config,
 ) Result {
 	conf := ConfidenceMedium
-	if top.Share+shareEpsilon >= cfg.HighConfidenceShare && in.Errors.Total >= cfg.HighConfidenceSamples {
+	// The sample floor counts the class's own errors: errors of other
+	// classes are not evidence for this one, so they must not lift it to high.
+	if top.Share+shareEpsilon >= cfg.HighConfidenceShare && top.Count >= cfg.HighConfidenceSamples {
 		conf = ConfidenceHigh
 	}
 	hasChange := len(candidates) > 0 && candidates[0].Score+shareEpsilon >= cfg.MinChangeScore
@@ -473,7 +475,7 @@ func decideCodeClass(
 		best := candidates[0]
 		conf := ConfidenceMedium
 		if top.Share+shareEpsilon >= cfg.HighConfidenceShare &&
-			in.Errors.Total >= cfg.HighConfidenceSamples &&
+			top.Count >= cfg.HighConfidenceSamples &&
 			best.Score+shareEpsilon >= cfg.HighConfidenceChangeScore {
 			conf = ConfidenceHigh
 		}
