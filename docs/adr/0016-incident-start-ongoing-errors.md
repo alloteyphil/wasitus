@@ -195,7 +195,7 @@ Clarification of rule 0 (3 Dec 2026, before implementation). The SigNoz
 collector also emits one symptom event per failing service, dated at its
 first error span, and `symptomTargets` lets every symptom event in the
 window set a start. That route skips the share, the 5-error minimum and the
-ongoing test. It played no part in pass 1: collectors read the window plus
+ongoing test. It changed no start in pass 1: collectors read the window plus
 the lookback (`timeline.go`, `win.WithLookback`), so each summary is dated
 at the service's first error since 60 minutes before the window. In pass 1
 all but one summary fell before the window and were ignored. The exception
