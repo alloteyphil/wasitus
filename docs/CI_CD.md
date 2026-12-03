@@ -21,7 +21,7 @@ flowchart LR
   subgraph CI[ci.yml]
     direction TB
     checks[format, tidy, vet, build]
-    test[test: Linux, macOS, Windows]
+    test["test: Linux, Windows (+ macOS on main)"]
     lint[golangci-lint]
     wf[lint workflows]
     dry[release dry run]
@@ -38,7 +38,7 @@ flowchart LR
 
 | File | Runs when | Does |
 |---|---|---|
-| `.github/workflows/ci.yml` | every pull request, every push to `main`, Mondays | checks, tests on 3 OSes, coverage floor, lint, lab checks, vulnerability scan, release dry run, then `ci ok` |
+| `.github/workflows/ci.yml` | every pull request, every push to `main`, Mondays | checks, tests (Linux and Windows; macOS too on `main` and Mondays), coverage floor, lint, lab checks, vulnerability scan, release dry run, then `ci ok` |
 | `.github/workflows/release.yml` | a tag starting with `v` is pushed | tests, then publishes a GitHub Release with binaries |
 | `.goreleaser.yaml` | used by both workflows | how to build, package and describe a release |
 | `.github/dependabot.yml` | weekly | opens PRs that update Actions and Go modules |
@@ -52,7 +52,7 @@ Code reaches `main` only through a pull request, and only when all of these hold
 | Rule | Enforced by |
 |---|---|
 | Formatted, tidy, vetted, builds | `checks` job |
-| Tests pass on Linux, macOS and Windows, in random order, with the race detector | `test` job |
+| Tests pass on Linux and Windows, in random order, with the race detector (macOS runs after merge, see below) | `test` job |
 | Tool coverage at least 85% | `test` job, `scripts/coverage-floor.sh` |
 | golangci-lint clean, for the tool and the lab | `lint`, `demo` jobs |
 | No known vulnerability in code we call | `vulncheck` job (`govulncheck`) |
@@ -159,3 +159,20 @@ Windows with four tests:
   `t.TempDir()`, which is absolute everywhere.
 
 Neither bug would have shown up on a Mac. That is the point of a matrix.
+
+## Why pull requests skip macOS
+
+Since 3 Dec 2026, pull requests run the tests on Linux and Windows only;
+pushes to `main` and the Monday run add macOS. On GitHub's hosted runners
+the macOS job waited 5–10 minutes to start, while its tests took under a
+minute, and 2 of 8 timed runs were cancelled after 15 minutes without ever
+getting a machine (fixed only by re-running). Because a pull request must be
+up to date with `main`, every merge made the next pull request wait again.
+Without macOS a full run takes about 1.5 minutes.
+
+The cost is small: wasitus has no macOS-only code (no OS build tags or
+`runtime.GOOS` checks), the Windows job still catches path and line-ending
+bugs, and the release builds macOS binaries by cross-compiling. A Mac-only
+break would show on the next push to `main`, before any release from it.
+If the `main` run fails on macOS, fix it in a pull request as for any red
+`main`.
