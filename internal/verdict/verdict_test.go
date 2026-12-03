@@ -288,6 +288,24 @@ func TestEdgeCasesAndConfidenceTiers(t *testing.T) {
 	cfg := DefaultConfig()
 	weights := correlate.DefaultWeights()
 
+	// Errors of another class must not make up the minimum (PR #69 review):
+	// 2 code errors plus 1 dependency error is 67% code, but only 2 of them.
+	t.Run("minimum counts the dominant class only", func(t *testing.T) {
+		code := fingerprint.Sample{Time: t0, Service: "orders-service", HTTPStatus: 500, ExceptionType: "runtime.boundsError"}
+		dep := fingerprint.Sample{Time: t0, Service: "wallet-service", Outbound: true, HTTPStatus: 503, ServerAddress: "mockpay", Message: "HTTP 503 ServiceUnavailable"}
+		got := Decide(Input{
+			Errors: rs.Group(append(repeatSamples(2, code), dep)),
+			Candidates: correlate.Rank(correlate.Symptom{Start: t0, Service: "orders-service"},
+				[]event.Event{deployEvent("dep-1", "orders-service", "Deployed orders-service", t0.Add(-2*time.Minute))}, weights),
+		}, cfg)
+		if got.Side != SideUnknown {
+			t.Fatalf("got %s %s, want UNKNOWN", got.Label(), got.Confidence)
+		}
+		if want := "only 2 code error sample(s) observed"; !strings.Contains(strings.Join(got.Evidence, "\n"), want) {
+			t.Errorf("evidence %q lacks %q", got.Evidence, want)
+		}
+	})
+
 	t.Run("code dominant with no change gives UNKNOWN", func(t *testing.T) {
 		got := Decide(Input{
 			Errors: rs.Group(repeatSamples(12, fingerprint.Sample{

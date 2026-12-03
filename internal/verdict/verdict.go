@@ -342,8 +342,9 @@ func decide(in Input, candidates []correlate.Candidate, classes []ClassShare, cf
 		return decideTrafficSurge(in, candidates, classes, cfg)
 	}
 
-	// 2. Dominant error class (requires at least MinErrorSamples).
-	if in.Errors.Total >= cfg.MinErrorSamples && len(classes) > 0 && classes[0].Share+shareEpsilon >= cfg.DominanceShare {
+	// 2. Dominant error class (requires at least MinErrorSamples of that
+	// class: errors of other classes are not evidence for it).
+	if len(classes) > 0 && classes[0].Count >= cfg.MinErrorSamples && classes[0].Share+shareEpsilon >= cfg.DominanceShare {
 		top := classes[0]
 		if cause, external := externalCause(top.Class); external {
 			return decideExternalClass(in, top, cause, candidates, classes, cfg)
@@ -520,6 +521,9 @@ func decideUnknown(in Input, candidates []correlate.Candidate, classes []ClassSh
 	case in.Errors.Total < cfg.MinErrorSamples:
 		ev = append(ev, fmt.Sprintf("only %d error sample(s) observed (need at least %d to decide)",
 			in.Errors.Total, cfg.MinErrorSamples))
+	case len(classes) > 0 && classes[0].Share+shareEpsilon >= cfg.DominanceShare && classes[0].Count < cfg.MinErrorSamples:
+		ev = append(ev, fmt.Sprintf("only %d %s error sample(s) observed (need at least %d of one class to decide)",
+			classes[0].Count, classes[0].Class, cfg.MinErrorSamples))
 	case len(classes) > 0:
 		parts := make([]string, 0, min(len(classes), 3))
 		for _, c := range classes[:min(len(classes), 3)] {
