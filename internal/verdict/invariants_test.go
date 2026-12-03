@@ -241,11 +241,22 @@ func TestInvariantUnrelatedNoise(t *testing.T) {
 	cfg := DefaultConfig()
 	forCases(t, func(t *testing.T, r *rand.Rand, c genCase) {
 		before := c.build(t, rs)
-		top := kind(before.Errors.Groups[0].Class)
+		// The top class, as Decide ranks it (several groups can share a
+		// class, so the largest group need not be of the top class).
+		topClass := rankClasses(before.Errors)[0].Class
 		var noise kind
 		for _, i := range r.Perm(len(kinds)) {
-			// AccessDenied is account class: not unrelated to an account top.
-			if k := kinds[i]; k != top && !(k == kindDenied && top == kindAccount) && !(k == kindAccount && before.Errors.Groups[0].RuleID == fingerprint.RuleAccessDenied) {
+			// AccessDenied is account class, so it is never unrelated to an
+			// account top, and plain account errors are not unrelated to it.
+			k := kinds[i]
+			if k == kindDenied {
+				if topClass != fingerprint.ClassAccount {
+					noise = k
+					break
+				}
+				continue
+			}
+			if fingerprint.Class(k) != topClass {
 				noise = k
 				break
 			}
@@ -303,7 +314,8 @@ func TestInvariantLosingASourceNeverStrengthens(t *testing.T) {
 		f    func(*rand.Rand, *genCase)
 	}{
 		{"errors", func(_ *rand.Rand, c *genCase) { c.missing.Errors = true }},
-		// build drops the traffic result and the baseline mix when missing.
+		// build drops the traffic result when traffic is missing, and the
+		// baseline mix when baseline errors are missing.
 		{"traffic", func(_ *rand.Rand, c *genCase) { c.missing.Traffic = true }},
 		{"baseline errors", func(_ *rand.Rand, c *genCase) { c.missing.BaselineErrors = true }},
 		{"changes", func(r *rand.Rand, c *genCase) {
