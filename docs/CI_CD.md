@@ -31,7 +31,7 @@ flowchart LR
 
   subgraph REL[release.yml]
     direction TB
-    t2[tests] --> gr[GoReleaser] --> ghr[GitHub Release]
+    t2["tests: macOS, then Linux"] --> gr[GoReleaser] --> ghr[GitHub Release]
     gr --> tap[Homebrew formula in homebrew-wasitus]
   end
 ```
@@ -39,7 +39,7 @@ flowchart LR
 | File | Runs when | Does |
 |---|---|---|
 | `.github/workflows/ci.yml` | every pull request, every push to `main`, Mondays | checks, tests (Linux and Windows; macOS too on `main` and Mondays), coverage floor, lint, lab checks, vulnerability scan, release dry run, then `ci ok` |
-| `.github/workflows/release.yml` | a tag starting with `v` is pushed | tests, then publishes a GitHub Release with binaries |
+| `.github/workflows/release.yml` | a tag starting with `v` is pushed | tests on macOS and Linux, then publishes a GitHub Release with binaries |
 | `.goreleaser.yaml` | used by both workflows | how to build, package and describe a release |
 | `.github/dependabot.yml` | weekly | opens PRs that update Actions and Go modules |
 | `Makefile` | `make check`, before every push | the same checks as CI, on your machine |
@@ -173,6 +173,7 @@ Without macOS a full run takes about 1.5 minutes.
 The cost is small: wasitus has no macOS-only code (no OS build tags or
 `runtime.GOOS` checks), the Windows job still catches path and line-ending
 bugs, and the release builds macOS binaries by cross-compiling. A Mac-only
-break would show on the next push to `main`, before any release from it.
-If the `main` run fails on macOS, fix it in a pull request as for any red
-`main`.
+break shows on the next push to `main`. A release does not wait for that
+run, so `release.yml` runs the tests on macOS itself and publishes only if
+they pass. If the `main` run fails on macOS, fix it in a pull request as for
+any red `main`.

@@ -408,7 +408,11 @@ evidence (§5c); the rest can go in any version.
   missing check.
   Revisit only if it gets frequent: then run macOS on `main` and release
   tags only, rather than letting `ci ok` ignore abandoned jobs (that would
-  hide a Mac-only bug).
+  hide a Mac-only bug). **Done 3 Dec 2026:** it got frequent (the macOS job
+  queued 5–10 minutes on most pull requests and was abandoned again on #68),
+  so pull requests now test on Linux and Windows only, and macOS runs on
+  `main`, the Monday run and before every release (docs/CI_CD.md, "Why pull
+  requests skip macOS").
 
 **Bigger ideas** (each needs an ADR before work starts)
 

@@ -16,7 +16,22 @@ on:
 permissions: {}
 
 jobs:
+  # Pull requests skip macOS (docs/CI_CD.md, "Why pull requests skip macOS"),
+  # so a release tests on macOS itself before anything is published, whether
+  # or not main's run for the tagged commit has finished.
+  test-macos:
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test -race -count=1 ./...
+
   release:
+    needs: test-macos
     runs-on: ubuntu-latest
     # ...and only this job may write, because creating a release and
     # uploading files to it is a write to the repo.
