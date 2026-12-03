@@ -4,7 +4,8 @@
 #   wasitus timeline --config demo/wasitus.lab-prometheus.yaml --from -30m
 # Expect EXTERNAL / traffic for a surge (S6), EXTERNAL / dependency (medium)
 # for an outage (S2: mockpay's probe failed while the comparison stayed
-# healthy; low when a deploy came just before), and UNKNOWN for the rest,
+# healthy; low when a deploy came just before), EXTERNAL / expiry (low) for
+# an expired certificate (S5) when --to reaches now, and UNKNOWN for the rest,
 # because Prometheus counts errors but does not say what they were. For the full
 # verdicts, use demo/wasitus.lab.yaml (SigNoz), or add signoz to this file.
 
@@ -16,8 +17,8 @@ sources:
     url: http://localhost:9090
   changes_file: scenarios/changes.yaml
   # mockpay's status page: with Prometheus only, a declared major incident
-  # while errors rise is the one thing that can give EXTERNAL / dependency
-  # (at low confidence, ADR-0013). Staging S2 shows it.
+  # while errors rise gives EXTERNAL / dependency at low confidence
+  # (ADR-0013). The probes below can raise S2 to medium (ADR-0015).
   status_pages:
     - provider: mockpay
       url: http://localhost:8090/status
