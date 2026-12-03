@@ -92,7 +92,7 @@ func (rs *RuleSet) Group(samples []Sample) Report {
 		}
 		classCounts[class]++
 
-		key := groupKey{class: class, service: s.Service, signature: signature(*s)}
+		key := groupKey{class: class, service: s.Service, signature: Signature(*s)}
 		b := builders[key]
 		t := s.Time.UTC()
 		if b == nil {
@@ -175,7 +175,7 @@ func examples(first map[string]time.Time) []string {
 	return msgs[:min(len(msgs), maxExamples)]
 }
 
-// signature is what makes two errors "the same error": the sample's message
+// Signature is what makes two errors "the same error": the sample's message
 // with its variable parts replaced by placeholders, or its exception type and
 // HTTP status when it has no message.
 //
@@ -184,7 +184,11 @@ func examples(first map[string]time.Time) []string {
 // with 0x) <hex>, and other whole numbers <n>, keeping a unit of up to three
 // letters (1500ms becomes <n>ms). Digits inside words, as in x509 or v1, stay.
 // Runs of white space become a single space, and the ends are trimmed.
-func signature(s Sample) string {
+//
+// It is exported so a caller can match samples to a report's groups by
+// service and signature without classifying them again (ADR-0016's
+// baseline groups).
+func Signature(s Sample) string {
 	if sig := normalise(s.Message); sig != "" {
 		return sig
 	}

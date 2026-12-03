@@ -37,8 +37,8 @@ func FuzzSignature(f *testing.F) {
 		if loc := numberPattern.FindStringIndex(got); loc != nil {
 			t.Fatalf("normalise(%q) = %q: number %q left", msg, got, got[loc[0]:loc[1]])
 		}
-		if sig := signature(Sample{Message: msg}); sig == "" {
-			t.Fatalf("signature(%q) is empty", msg)
+		if sig := Signature(Sample{Message: msg}); sig == "" {
+			t.Fatalf("Signature(%q) is empty", msg)
 		}
 	})
 }

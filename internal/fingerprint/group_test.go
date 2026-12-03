@@ -43,8 +43,8 @@ func TestSignature(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := signature(tt.s); got != tt.want {
-				t.Errorf("signature() =\n%q\nwant\n%q", got, tt.want)
+			if got := Signature(tt.s); got != tt.want {
+				t.Errorf("Signature() =\n%q\nwant\n%q", got, tt.want)
 			}
 		})
 	}
@@ -265,7 +265,7 @@ func TestGroupCorroboration(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			r := rs.Group(tt.samples)
-			sig := signature(tt.probe)
+			sig := Signature(tt.probe)
 			for _, g := range r.Groups {
 				if g.Service == tt.probe.Service && g.Signature == sig {
 					if g.Class != tt.want.class || g.RuleID != tt.want.rule {
