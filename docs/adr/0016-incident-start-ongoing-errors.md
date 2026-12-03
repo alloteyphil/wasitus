@@ -1,6 +1,7 @@
 # ADR-0016: The incident starts at new errors, not ongoing ones
 
-Date: 2 Dec 2026 · Status: accepted (2 Dec 2026, after the pass 1 dry run)
+Date: 2 Dec 2026 · Status: accepted (2 Dec 2026, after the pass 1 dry run;
+rule 0 clarified 3 Dec 2026)
 
 ## Context
 
@@ -69,7 +70,12 @@ added later as an extra condition.
 
 0. **Only fired alerts set a start.** A `RESOLVED` alert is the end of
    something, never a symptom start. This applies whether or not any group
-   is ongoing.
+   is ongoing. Among symptom events, only those marked as a fired alert
+   (`state` `firing`, from SigNoz or Prometheus) set a start. `NO DATA`
+   alerts and the per-service error summaries (`N error spans`) do not:
+   they stay on the timeline, but errors set a start only through the error
+   groups, so the 10% share, the 5-error minimum and the ongoing test
+   (rules 2–3) cannot be bypassed.
 1. **Baseline error groups.** When there is an error source and a lookback
    of at least 30 minutes, fetch the lookback's error samples **always**,
    not only on a traffic spike as today. That is one more error query when
@@ -177,6 +183,19 @@ Review of the acceptance (2 Dec 2026, CHANGES NEEDED, docs only) found the
 dry run faithful but the start moving earlier in homepage-flood (see Dry
 run). Rule 4 and the 5-error minimum in rule 3 fix that; the dry run's raw
 output is now kept with the pass 1 results.
+
+Clarification of rule 0 (3 Dec 2026, before implementation). The SigNoz
+collector also emits one symptom event per failing service, dated at its
+first error span, and `symptomTargets` lets every symptom event in the
+window set a start. That route skips the share, the 5-error minimum and the
+ongoing test. It played no part in pass 1: collectors read the window plus
+the lookback (`timeline.go`, `win.WithLookback`), so each summary is dated
+at the service's first error since 60 minutes before the window. In all six
+runs every summary fell before the window and was ignored. It would matter
+for a service whose errors begin inside the window (a stray error or two
+would set the start) and with a lookback shorter than a noisy service's
+history. Rule 0 now says that only fired alerts, among symptom events, set
+a start. The dry run's numbers stand, because no summary was ever used.
 
 ## Dry run (2 Dec 2026)
 
