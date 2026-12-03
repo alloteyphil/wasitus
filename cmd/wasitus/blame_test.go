@@ -48,7 +48,7 @@ func blameDecide(t *testing.T, ss []fingerprint.Sample, events []event.Event, tr
 	win := event.Window{From: blameT0, To: blameT0.Add(15 * time.Minute)}
 	return verdict.Decide(verdict.Input{
 		Errors:         rep,
-		Candidates:     rankChanges(events, rep, win, time.Hour),
+		Candidates:     rankChanges(events, startOf(events, rep, win), time.Hour),
 		Traffic:        tr,
 		BaselineErrors: base,
 	}, verdict.DefaultConfig())

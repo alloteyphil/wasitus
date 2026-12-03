@@ -110,6 +110,10 @@ type Input struct {
 	// and the deciding range use them; zero means unbounded.
 	FirstSymptom time.Time
 	WindowEnd    time.Time
+	// Start says how the incident start (FirstSymptom) was set (ADR-0016):
+	// for evidence, and to cap a change that is a candidate only because the
+	// start moved later (rule 7). Zero when unknown.
+	Start StartInfo
 	// RiseCandidates are the changes ranked against the end of the rise
 	// bucket (RiseEnd) rather than the first symptom: without an alert the
 	// first symptom is the window start, which would hide a deploy just
@@ -245,7 +249,7 @@ func Decide(in Input, cfg Config) Result {
 	default:
 		r = withMissing(decide(in, candidates, classes, cfg), in.Missing)
 	}
-	return withProbes(withIncidents(r, in), in)
+	return withStart(withProbes(withIncidents(r, in), in), in)
 }
 
 // withIncidents lists each provider incident in r's Evidence (ADR-0013): it
@@ -481,6 +485,13 @@ func decideCodeClass(
 			conf = ConfidenceHigh
 		}
 		ev = append(ev, formatChangeEvidence(best))
+		// ADR-0016 rule 7: a change that is a candidate only because the
+		// incident start moved later is at most medium.
+		if in.Start.movedChange(best) {
+			conf = ConfidenceMedium
+			ev = append(ev, fmt.Sprintf("change %q is a candidate only because the incident start moved later (ADR-0016), so confidence is at most medium",
+				best.Change.Title))
+		}
 		return Result{
 			Side:       SideOurSide,
 			Cause:      CauseChange,
