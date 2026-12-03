@@ -64,6 +64,9 @@ type startModel struct {
 	// AnyOngoing is true when some window group was already happening
 	// through the lookback, whether or not it rose and set a start.
 	AnyOngoing bool
+	// Rising counts ongoing groups that more than doubled and so set a
+	// start at the bucket where they did (rule 3).
+	Rising int
 	// Ignored counts symptom events in the window that are not fired alerts
 	// (resolved and no-data alerts, error summaries): kept on the timeline,
 	// never a start (rule 0).
@@ -75,7 +78,8 @@ type startModel struct {
 // samples were not fetched. events are every collected event, the lookback
 // included.
 func newStartModel(events []event.Event, fp fingerprint.Report, window []fingerprint.Sample, base *baselineSamples, win event.Window) startModel {
-	before, _ := earliest(legacyTargets(events, fp, win))
+	legacy := legacyTargets(events, fp, win)
+	before, _ := earliest(legacy)
 
 	// Rule 0: among symptom events only fired alerts; errors only through
 	// groups over the share. Never earlier than before.
@@ -97,13 +101,12 @@ func newStartModel(events []event.Event, fp fingerprint.Report, window []fingerp
 			t0.record(g.Service, g.First)
 		}
 	}
-	start0 := laterStart(before, t0)
+	start0, targets0 := laterStart(before, legacy, t0)
 
 	m := startModel{Before: before, Ignored: ignored}
 	if base == nil || base.Missing || win.From.Sub(base.From) < minOngoingLookback || len(fp.Groups) == 0 {
 		// Rule 5: the ongoing test is off.
-		m.Start = start0
-		m.Targets = t0.symptoms(start0)
+		m.Start, m.Targets = start0, targets0
 		return m
 	}
 
@@ -126,11 +129,12 @@ func newStartModel(events []event.Event, fp fingerprint.Report, window []fingerp
 	}
 
 	m.AnyOngoing = len(ongoing) > 0
+	m.Rising = len(ongoingStart)
 	if len(ongoing) == 0 {
 		// Nothing was already happening: the total is unchanged, so the
-		// start is rule 0's (the ADR's "equals the rule 0 start").
-		m.Start = start0
-		m.Targets = t0.symptoms(start0)
+		// start is rule 0's (the ADR's "equals the rule 0 start"). Applying
+		// the 5-error minimum here could move it, breaking that invariant.
+		m.Start, m.Targets = start0, targets0
 		return m
 	}
 
@@ -157,14 +161,16 @@ func newStartModel(events []event.Event, fp fingerprint.Report, window []fingerp
 			continue
 		}
 		if s, ok := ongoingStart[i]; ok {
+			// A rising group needs only the share: the ADR's 5-error minimum
+			// is for "groups that are not ongoing", and more than doubling
+			// its own background is already its evidence.
 			t.record(g.Service, s)
 		} else if fresh[g.Service] >= minServiceErrors {
 			t.record(g.Service, g.First)
 		}
 	}
 	// Rule 4: never earlier than the rule 0 start.
-	m.Start = laterStart(start0, t)
-	m.Targets = t.symptoms(m.Start)
+	m.Start, m.Targets = laterStart(start0, targets0, t)
 	return m
 }
 
@@ -229,14 +235,25 @@ func (t *targets) symptoms(start time.Time) []correlate.Symptom {
 	return []correlate.Symptom{{Start: start}}
 }
 
-// laterStart is the later of floor and the earliest of t's targets; floor
-// when t has none.
-func laterStart(floor time.Time, t *targets) time.Time {
-	s, ok := earliest(t.list())
-	if !ok || s.Before(floor) {
-		return floor
+// laterStart picks the start and its targets (rules 0 and 4): t's own when
+// its earliest target is not before floor; otherwise floor, with the
+// targets that gave floor (floorTargets), none earlier than it. A target
+// earlier than the start would make correlate.Rank drop a change made
+// between the two although the change is not late: it would vanish, as if
+// the start had moved earlier (review of PR #73). The floor's own targets
+// keep their services, so a change keeps the score it had before.
+func laterStart(floor time.Time, floorTargets []correlate.Symptom, t *targets) (time.Time, []correlate.Symptom) {
+	l := t.list()
+	if s, ok := earliest(l); ok && !s.Before(floor) {
+		return s, l
 	}
-	return s
+	out := slices.Clone(floorTargets)
+	for i := range out {
+		if out[i].Start.Before(floor) {
+			out[i].Start = floor
+		}
+	}
+	return floor, out
 }
 
 // earliest is the earliest target's start; false when there is none.
@@ -393,6 +410,7 @@ func startEvidence(events []event.Event, sm startModel) verdict.StartInfo {
 		At:              sm.Start,
 		Moved:           sm.Start.After(sm.Before),
 		OngoingGroups:   len(sm.Ongoing),
+		RisingGroups:    sm.Rising,
 		IgnoredSymptoms: sm.Ignored,
 	}
 	if !info.Moved {

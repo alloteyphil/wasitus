@@ -217,6 +217,27 @@ func TestStartUnattributedAlertDoesNotMoveTheStartEarlier(t *testing.T) {
 	}
 }
 
+// The PR #73 review's case: an unattributed fired alert at 10:01, an error
+// summary for orders at 10:06 and a deploy to orders at 10:03. The start
+// stays 10:06 as before, and the deploy must stay a candidate, ranked
+// against orders: no target may be earlier than the start, or the deploy
+// would be neither late nor ranked.
+func TestStartTargetsNeverBeforeTheStart(t *testing.T) {
+	deploy := blameChange("deploy", "orders-service", "deploy", at("10:03:00"))
+	events := []event.Event{alert("", "firing", at("10:01:00")), summary("orders-service", at("10:06:00")), deploy}
+	sm := newStartModel(events, fingerprint.Report{}, nil, nil, stWin)
+	if want := at("10:06:00"); !sm.Start.Equal(want) {
+		t.Fatalf("Start = %v, want %v", sm.Start, want)
+	}
+	if len(sm.Targets) != 1 || sm.Targets[0].Service != "orders-service" || !sm.Targets[0].Start.Equal(sm.Start) {
+		t.Fatalf("Targets = %+v, want orders-service at the start", sm.Targets)
+	}
+	cands := rankChanges(events, sm, time.Hour)
+	if len(cands) != 1 || cands[0].SameService != 1 {
+		t.Fatalf("candidates = %+v, want the deploy, same service", cands)
+	}
+}
+
 // An ongoing group that gets worse sets a start at the first 5-minute
 // bucket where it more than doubles (rule 3).
 func TestStartOngoingGroupThatRises(t *testing.T) {
@@ -308,8 +329,15 @@ func TestStartInvariants(t *testing.T) {
 		if !sm.AnyOngoing && !sm.Start.Equal(rule0.Start) {
 			t.Fatalf("%s: nothing ongoing, but the start is not rule 0's", ctx)
 		}
-		if len(sm.Targets) == 0 {
-			t.Fatalf("%s: no targets", ctx)
+		for _, m := range []startModel{sm, rule0} {
+			if len(m.Targets) == 0 {
+				t.Fatalf("%s: no targets", ctx)
+			}
+			for _, tg := range m.Targets {
+				if tg.Start.Before(m.Start) {
+					t.Fatalf("%s: target %+v is before the start %v", ctx, tg, m.Start)
+				}
+			}
 		}
 	}
 }

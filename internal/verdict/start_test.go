@@ -51,6 +51,12 @@ func TestStartInfo(t *testing.T) {
 			want:  []string{"1 error group(s) were already happening"}, notWant: []string{"at most medium"},
 		},
 		{
+			name: "moved by a group that rose", wantConf: ConfidenceHigh,
+			start:   StartInfo{At: t0, Moved: true, RisingGroups: 1, IgnoredSymptoms: 2},
+			want:    []string{"1 error group(s) were already happening through the lookback and set the incident start only where they more than doubled"},
+			notWant: []string{"not fired alerts"},
+		},
+		{
 			name: "moved by rule 0 only", wantConf: ConfidenceHigh,
 			start: StartInfo{At: t0, Moved: true, IgnoredSymptoms: 3},
 			want:  []string{"3 symptom event(s) that are not fired alerts (resolved or no-data alerts, error summaries) were not used as the incident start"},

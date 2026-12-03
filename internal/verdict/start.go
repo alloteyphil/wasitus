@@ -18,6 +18,9 @@ type StartInfo struct {
 	// OngoingGroups counts window error groups that were already happening
 	// through the lookback and set no start.
 	OngoingGroups int
+	// RisingGroups counts groups that were already happening but more than
+	// doubled in the window, so they set a start where they did.
+	RisingGroups int
 	// IgnoredSymptoms counts symptom events in the window that are not fired
 	// alerts (resolved or no-data alerts, error summaries), which never set
 	// a start.
@@ -47,12 +50,19 @@ func (s StartInfo) movedChange(c correlate.Candidate) bool {
 func withStart(r Result, in Input) Result {
 	s := in.Start
 	at := s.At.UTC().Format("2006-01-02 15:04")
-	switch {
-	case s.OngoingGroups > 0:
+	if s.OngoingGroups > 0 {
 		r.Evidence = append(r.Evidence, fmt.Sprintf(
 			"%d error group(s) were already happening through the lookback and do not set the incident start (start used: %s UTC)",
 			s.OngoingGroups, at))
-	case s.Moved && s.IgnoredSymptoms > 0:
+	}
+	if s.RisingGroups > 0 {
+		r.Evidence = append(r.Evidence, fmt.Sprintf(
+			"%d error group(s) were already happening through the lookback and set the incident start only where they more than doubled (start used: %s UTC)",
+			s.RisingGroups, at))
+	}
+	// Only when rule 0 alone moved the start, so the line does not repeat
+	// a reason given above.
+	if s.Moved && s.IgnoredSymptoms > 0 && s.OngoingGroups == 0 && s.RisingGroups == 0 {
 		r.Evidence = append(r.Evidence, fmt.Sprintf(
 			"%d symptom event(s) that are not fired alerts (resolved or no-data alerts, error summaries) were not used as the incident start (start used: %s UTC)",
 			s.IgnoredSymptoms, at))

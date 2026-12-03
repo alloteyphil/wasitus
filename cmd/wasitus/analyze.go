@@ -200,7 +200,7 @@ func analyzeIncident(
 	spike := trafficRes != nil && trafficRes.IsSpike
 	var baselineErrors map[fingerprint.Class]int
 	var base *baselineSamples
-	if src.Errors != nil && fpReport.Total > 0 && cfg.Lookback > 0 {
+	if src.Errors != nil && fpReport.Total > 0 && cfg.Lookback > 0 && (spike || cfg.Lookback >= minOngoingLookback) {
 		lbFrom := win.From.Add(-cfg.Lookback)
 		lbTo := win.From.Add(-time.Millisecond)
 		if lbTo.After(lbFrom) {
@@ -213,6 +213,8 @@ func analyzeIncident(
 				// it a missing verdict input; the start just skips the
 				// ongoing test (rule 5).
 				missing.BaselineErrors = spike
+				out.Warnings = append(out.Warnings,
+					"the errors before the window could not be read, so errors already happening were not left out of the incident start")
 			}
 			// Keep partial samples (e.g., spans succeeded while logs failed) and
 			// exclude anything at or after win.From so window errors never leak into baseline.
