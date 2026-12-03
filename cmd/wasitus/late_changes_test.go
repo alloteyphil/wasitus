@@ -21,9 +21,9 @@ func lateDecide(t *testing.T, ss []fingerprint.Sample, events []event.Event, win
 	rep := rs.Group(ss)
 	in := verdict.Input{
 		Errors:       rep,
-		Candidates:   rankChanges(events, rep, win, time.Hour),
-		LateChanges:  lateChanges(events, rep, win),
-		FirstSymptom: firstSymptom(events, rep, win),
+		Candidates:   rankChanges(events, startOf(events, rep, win), time.Hour),
+		LateChanges:  lateChanges(events, startOf(events, rep, win)),
+		FirstSymptom: startOf(events, rep, win).Start,
 	}
 	if len(in.Candidates) != 0 {
 		t.Fatalf("rankChanges = %d candidates, want none", len(in.Candidates))
@@ -83,7 +83,13 @@ func TestLateChangesWithAnOldChangeBefore(t *testing.T) {
 func TestLateChangesNone(t *testing.T) {
 	win := event.Window{From: blameT0, To: blameT0.Add(30 * time.Minute)}
 	events := []event.Event{blameChange("earlier", "orders-service", "deploy", blameT0.Add(-10*time.Minute))}
-	if late := lateChanges(events, fingerprint.Report{}, win); late != 0 {
+	if late := lateChanges(events, startOf(events, fingerprint.Report{}, win)); late != 0 {
 		t.Errorf("lateChanges = %d, want 0 (the change came before the window)", late)
 	}
+}
+
+// startOf is the incident start as analyzeIncident sets it when the
+// lookback's error samples were not fetched: ADR-0016 rule 0 only.
+func startOf(events []event.Event, rep fingerprint.Report, win event.Window) startModel {
+	return newStartModel(events, rep, nil, nil, win)
 }
