@@ -70,12 +70,15 @@ added later as an extra condition.
 
 0. **Only fired alerts set a start.** A `RESOLVED` alert is the end of
    something, never a symptom start. This applies whether or not any group
-   is ongoing. Among symptom events, only those marked as a fired alert
-   (`state` `firing`, from SigNoz or Prometheus) set a start. `NO DATA`
-   alerts and the per-service error summaries (`N error spans`) do not:
-   they stay on the timeline, but errors set a start only through the error
-   groups, so the 10% share, the 5-error minimum and the ongoing test
-   (rules 2–3) cannot be bypassed.
+   is ongoing. Among symptom events, only those with the attribute `state`
+   equal to `firing` set a start. Events with `state` `resolved` or
+   `nodata`, or with no `state` at all (such as the per-service error
+   summaries, "N error span(s)"), do not: they stay on the timeline, but
+   errors set a start only through the error groups, so the 10% share, the
+   5-error minimum and the ongoing test (rules 2–3) cannot be bypassed. If
+   this leaves no target at all, the start is the one before this ADR (the
+   earliest of the events left out), not the window's start, so rule 0
+   never moves the start earlier.
 1. **Baseline error groups.** When there is an error source and a lookback
    of at least 30 minutes, fetch the lookback's error samples **always**,
    not only on a traffic spike as today. That is one more error query when
@@ -115,8 +118,8 @@ added later as an extra condition.
    before this ADR, whether rule 0 or ongoing groups moved it) can raise a
    verdict to **medium** at most, never high. The evidence says so: "N
    error groups were already happening through the lookback and do not set
-   the incident start (start used: T UTC)", or that a resolved alert was
-   not used as the start.
+   the incident start (start used: T UTC)", or that a resolved or no-data
+   alert, or an error summary, was not used as the start.
 
 ## Consequences
 
@@ -148,7 +151,11 @@ added later as an extra condition.
   3. **Fixtures:**
      - a late window with a rollback (must stay dropped);
      - a resolved alert before the flip;
-     - noise that hides the flag's service from the share.
+     - noise that hides the flag's service from the share;
+     - a one-error summary inside the window from a service under the
+       share (catalog-lock-contention): it must not set a start;
+     - only resolved alerts and summaries in the window: the start is the
+       one before this ADR, not the window's start.
   4. Scenario contracts S1–S8 keep passing.
   5. Pass 1 is re-scored with the same labels, windows and per-run change
      logs, and reported next to the original scorecard.
@@ -190,12 +197,19 @@ first error span, and `symptomTargets` lets every symptom event in the
 window set a start. That route skips the share, the 5-error minimum and the
 ongoing test. It played no part in pass 1: collectors read the window plus
 the lookback (`timeline.go`, `win.WithLookback`), so each summary is dated
-at the service's first error since 60 minutes before the window. In all six
-runs every summary fell before the window and was ignored. It would matter
-for a service whose errors begin inside the window (a stray error or two
-would set the start) and with a lookback shorter than a noisy service's
-history. Rule 0 now says that only fired alerts, among symptom events, set
-a start. The dry run's numbers stand, because no summary was ever used.
+at the service's first error since 60 minutes before the window. In pass 1
+all but one summary fell before the window and were ignored. The exception
+is catalog-lock-contention: product-catalog's "1 error span (Product Not
+Found)" at 19:16:51. Its only error group was 0.3% of the window's errors,
+so it was a target only through the summary (the dry run lists it). It was
+not the earliest target (a checkout alert fired at 19:01:06), so the dry
+run's starts and kept/dropped flips stand. The route matters for a service
+whose errors begin inside the window (a stray error or two can set the
+start, as here) and with a lookback shorter than a noisy service's history.
+Rule 0 now says that among symptom events only those with `state` `firing`
+set a start, and that if nothing is left the start before this ADR is used,
+so the start still never moves earlier. A fixture copies the
+catalog-lock-contention case.
 
 ## Dry run (2 Dec 2026)
 
