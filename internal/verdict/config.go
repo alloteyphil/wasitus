@@ -19,9 +19,9 @@ type Config struct {
 	// reach for OUR_SIDE / change, in (0, 1.0].
 	MinChangeScore float64
 
-	// MinErrorSamples is the minimum total error samples needed for error
-	// fingerprinting to decide a verdict (>= 1). Fewer samples yield UNKNOWN
-	// (unless a clean traffic surge applies).
+	// MinErrorSamples is the minimum error samples of the dominant class
+	// needed for error fingerprinting to decide a verdict (>= 1). Fewer
+	// samples yield UNKNOWN (unless a clean traffic surge applies).
 	MinErrorSamples int
 
 	// MixTolerance is passed to traffic.ErrorMixStable when checking whether

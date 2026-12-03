@@ -10,12 +10,12 @@
 //     error rate rose by at most SurgeMaxErrorRateIncrease (2 points), so a
 //     retry storm after a bad deploy is not mistaken for a surge.
 //  2. External error class (EXTERNAL / account | limit | expiry | dependency):
-//     at least MinErrorSamples errors exist and one external class holds at
+//     one external class has at least MinErrorSamples errors and holds at
 //     least DominanceShare (60%) of all errors — even if a recent deploy
 //     happened (scenario S7).
-//  3. Our side (OUR_SIDE / change): at least MinErrorSamples errors exist,
-//     the code class holds at least DominanceShare (60%), and at least one
-//     correlated change scores at least MinChangeScore (0.60).
+//  3. Our side (OUR_SIDE / change): the code class has at least
+//     MinErrorSamples errors and holds at least DominanceShare (60%), and at
+//     least one correlated change scores at least MinChangeScore (0.60).
 //  4. Unknown (UNKNOWN): evidence is absent, below MinErrorSamples, split so
 //     no class dominates (scenario S8), or code errors occurred with no
 //     change scoring at least MinChangeScore. Top classes and change
