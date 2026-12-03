@@ -2,8 +2,10 @@ package verdict
 
 import (
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -23,59 +25,83 @@ import (
 
 const invariantCases = 400
 
-// templates are one sample per cause class, taken from the S1–S8 scenarios so
-// the lab rules classify each as intended.
-var templates = map[fingerprint.Class]fingerprint.Sample{
-	fingerprint.ClassCode: {
+// kind names a sample template. It is a cause class, except denied, which is
+// an account error (AccessDenied) that the verdict treats apart because it
+// usually follows our own change.
+type kind string
+
+const (
+	kindCode       = kind(fingerprint.ClassCode)
+	kindDependency = kind(fingerprint.ClassDependency)
+	kindAccount    = kind(fingerprint.ClassAccount)
+	kindLimit      = kind(fingerprint.ClassLimit)
+	kindExpiry     = kind(fingerprint.ClassExpiry)
+	kindDenied     = kind("denied")
+)
+
+var kinds = []kind{kindCode, kindDependency, kindAccount, kindLimit, kindExpiry, kindDenied}
+
+// templates are one sample per kind, taken from the S1–S8 scenarios and the
+// AccessDenied test so the lab rules classify each as intended.
+var templates = map[kind]fingerprint.Sample{
+	kindCode: {
 		Service: "orders-service", HTTPStatus: 500, ExceptionType: "runtime.boundsError",
 		Message: "runtime error: index out of range [3] with length 3",
 	},
-	fingerprint.ClassDependency: {
+	kindDependency: {
 		Service: "wallet-service", Outbound: true, HTTPStatus: 503, ServerAddress: "mockpay",
 		Message: "HTTP 503 ServiceUnavailable: Payments are temporarily unavailable.",
 	},
-	fingerprint.ClassAccount: {
+	kindAccount: {
 		Service: "wallet-service", Outbound: true, HTTPStatus: 402, ServerAddress: "mockpay",
 		Message: "mockpay rejected the charge: HTTP 402 AccountSuspended",
 	},
-	fingerprint.ClassLimit: {
+	kindLimit: {
 		Service: "wallet-service", Outbound: true, HTTPStatus: 429, ServerAddress: "mockpay",
 		Message: "HTTP 429 RateLimited: Too many requests.",
 	},
-	fingerprint.ClassExpiry: {
+	kindExpiry: {
 		Service: "wallet-service", Outbound: true, ServerAddress: "mockpay",
 		Message: `Post "https://mockpay:8443/v1/charges": tls: failed to verify certificate: x509: certificate has expired or is not yet valid`,
 	},
+	kindDenied: {
+		Service: "orders-service", HTTPStatus: 500,
+		Message: "operation error S3: GetObject, api error AccessDenied: Access Denied",
+	},
 }
 
-var templateClasses = []fingerprint.Class{
-	fingerprint.ClassCode, fingerprint.ClassDependency, fingerprint.ClassAccount,
-	fingerprint.ClassLimit, fingerprint.ClassExpiry,
-}
+var services = []string{"orders-service", "wallet-service", "storefront"}
 
 // genCase is the raw material of one generated input, kept so a property can
 // rebuild the input with one thing changed.
 type genCase struct {
-	counts  map[fingerprint.Class]int
+	counts  map[kind]int
 	changes []event.Event
 	surge   float64 // traffic multiplier; 0 means no traffic result
-	missing Missing
+	// baselineScale, when > 0, gives the input a baseline error mix: the
+	// window's class counts times this scale (so the mix is unchanged, the
+	// pure-surge path), with one extra class when baselineShift is set.
+	baselineScale float64
+	baselineShift bool
+	missing       Missing
 }
 
 func genInput(r *rand.Rand) genCase {
-	c := genCase{counts: make(map[fingerprint.Class]int)}
-	// One to three classes, so both clear and mixed error pictures appear.
+	c := genCase{counts: make(map[kind]int)}
+	// One to three kinds, so both clear and mixed error pictures appear.
+	// Small counts are common, so the high-confidence floor is crossed often.
 	for range 1 + r.IntN(3) {
-		cl := templateClasses[r.IntN(len(templateClasses))]
-		c.counts[cl] += 1 + r.IntN(40)
+		c.counts[kinds[r.IntN(len(kinds))]] += 1 + r.IntN(30)
 	}
 	for i := range r.IntN(3) {
-		svc := []string{"orders-service", "wallet-service", "storefront"}[r.IntN(3)]
-		before := time.Duration(1+r.IntN(90)) * time.Minute
-		c.changes = append(c.changes, deployEvent(fmt.Sprintf("dep-%d", i), svc, "Deployed "+svc, t0.Add(-before)))
+		c.changes = append(c.changes, randomChange(r, fmt.Sprintf("dep-%d", i)))
 	}
 	if r.IntN(3) == 0 {
 		c.surge = []float64{1, 1.5, 3, 5}[r.IntN(4)]
+	}
+	if r.IntN(2) == 0 {
+		c.baselineScale = []float64{0.5, 1, 2}[r.IntN(3)]
+		c.baselineShift = r.IntN(3) == 0
 	}
 	c.missing = Missing{
 		Traffic:        r.IntN(8) == 0,
@@ -85,13 +111,25 @@ func genInput(r *rand.Rand) genCase {
 	return c
 }
 
-// samples turns per-class counts into samples, in a fixed class order.
+func randomChange(r *rand.Rand, id string) event.Event {
+	svc := services[r.IntN(len(services))]
+	before := time.Duration(1+r.IntN(90)) * time.Minute
+	return deployEvent(id, svc, "Deployed "+svc, t0.Add(-before))
+}
+
+func (c genCase) clone() genCase {
+	c.counts = maps.Clone(c.counts)
+	c.changes = append([]event.Event(nil), c.changes...)
+	return c
+}
+
+// samples turns per-kind counts into samples, in a fixed kind order.
 func (c genCase) samples() []fingerprint.Sample {
 	var out []fingerprint.Sample
-	for _, cl := range templateClasses {
-		s := templates[cl]
+	for _, k := range kinds {
+		s := templates[k]
 		s.Time = t0
-		out = append(out, repeatSamples(c.counts[cl], s)...)
+		out = append(out, repeatSamples(c.counts[k], s)...)
 	}
 	return out
 }
@@ -110,11 +148,21 @@ func (c genCase) build(t *testing.T, rs *fingerprint.RuleSet) Input {
 	if c.surge > 0 && !c.missing.Traffic {
 		in.Traffic = makeTrafficResult(t, c.surge)
 	}
+	if c.baselineScale > 0 && !c.missing.BaselineErrors {
+		in.BaselineErrors = make(map[fingerprint.Class]int)
+		for _, g := range errs.Groups {
+			in.BaselineErrors[g.Class] += int(float64(g.Count)*c.baselineScale + 0.5)
+		}
+		if c.baselineShift {
+			in.BaselineErrors[fingerprint.ClassDependency] += 20
+		}
+	}
 	return in
 }
 
 func (c genCase) String() string {
-	return fmt.Sprintf("counts=%v changes=%d surge=%v missing=%+v", c.counts, len(c.changes), c.surge, c.missing)
+	return fmt.Sprintf("counts=%v changes=%d surge=%v baseline=%v shift=%v missing=%+v",
+		c.counts, len(c.changes), c.surge, c.baselineScale, c.baselineShift, c.missing)
 }
 
 // strength orders verdicts: UNKNOWN below any side, then by confidence.
@@ -146,6 +194,30 @@ func forCases(t *testing.T, check func(t *testing.T, r *rand.Rand, c genCase)) {
 	}
 }
 
+// TestInvariantGeneratorReach guards the generator itself: if a change to it
+// stopped producing a kind of verdict, the properties below would quietly
+// test less.
+func TestInvariantGeneratorReach(t *testing.T) {
+	rs := labRules(t)
+	cfg := DefaultConfig()
+	seen := make(map[string]bool)
+	for seed := range uint64(invariantCases) {
+		c := genInput(rand.New(rand.NewPCG(seed, 0x5eed)))
+		seen[describe(Decide(c.build(t, rs), cfg))] = true
+	}
+	for _, want := range []string{
+		"UNKNOWN low",
+		"OUR_SIDE / change high", "OUR_SIDE / change medium",
+		"EXTERNAL / dependency high", "EXTERNAL / dependency medium",
+		"EXTERNAL / account high", "EXTERNAL / limit high", "EXTERNAL / expiry high",
+		"EXTERNAL / traffic high",
+	} {
+		if !seen[want] {
+			t.Errorf("generator never produced %q; produced %v", want, slices.Sorted(maps.Keys(seen)))
+		}
+	}
+}
+
 // TestInvariantDeterministic: the same input always gives the same verdict,
 // evidence order included (ADR-0004).
 func TestInvariantDeterministic(t *testing.T) {
@@ -160,8 +232,8 @@ func TestInvariantDeterministic(t *testing.T) {
 	})
 }
 
-// TestInvariantUnrelatedNoise: adding a little noise of a class that is not
-// the top class never turns UNKNOWN into a side, and never raises a verdict's
+// TestInvariantUnrelatedNoise: adding a little noise of another class than
+// the top one never turns UNKNOWN into a side, and never raises a verdict's
 // strength. Noise only dilutes the leading class, so it cannot be evidence
 // for any side.
 func TestInvariantUnrelatedNoise(t *testing.T) {
@@ -169,27 +241,25 @@ func TestInvariantUnrelatedNoise(t *testing.T) {
 	cfg := DefaultConfig()
 	forCases(t, func(t *testing.T, r *rand.Rand, c genCase) {
 		before := c.build(t, rs)
-		if before.Errors.Total < 20 {
-			t.Skip("too few errors for a little noise to stay little")
-		}
-		top := before.Errors.Groups[0].Class
-		var noise fingerprint.Class
-		for _, cl := range r.Perm(len(templateClasses)) {
-			if templateClasses[cl] != top {
-				noise = templateClasses[cl]
+		top := kind(before.Errors.Groups[0].Class)
+		var noise kind
+		for _, i := range r.Perm(len(kinds)) {
+			// AccessDenied is account class: not unrelated to an account top.
+			if k := kinds[i]; k != top && !(k == kindDenied && top == kindAccount) && !(k == kindAccount && before.Errors.Groups[0].RuleID == fingerprint.RuleAccessDenied) {
+				noise = k
 				break
 			}
 		}
-		n := 1 + r.IntN(before.Errors.Total/10)
-		noisy := c
-		noisy.counts = make(map[fingerprint.Class]int, len(c.counts)+1)
-		for k, v := range c.counts {
-			noisy.counts[k] = v
-		}
+		n := 1 + r.IntN(max(1, before.Errors.Total/10))
+		noisy := c.clone()
 		noisy.counts[noise] += n
 		after := noisy.build(t, rs)
 		// The added class must stay a minor one, or it is not noise.
-		if after.Errors.Shares[noise] >= 0.25 {
+		noiseClass := fingerprint.Class(noise)
+		if noise == kindDenied {
+			noiseClass = fingerprint.ClassAccount
+		}
+		if after.Errors.Shares[noiseClass] >= 0.25 {
 			t.Skip("noise class not minor in this case")
 		}
 		a, b := Decide(before, cfg), Decide(after, cfg)
@@ -206,15 +276,14 @@ func TestInvariantChangeNeverStrengthensExternal(t *testing.T) {
 	rs := labRules(t)
 	cfg := DefaultConfig()
 	forCases(t, func(t *testing.T, r *rand.Rand, c genCase) {
-		without := c
+		without := c.clone()
 		without.changes = nil
 		a := Decide(without.build(t, rs), cfg)
 		if a.Side != SideExternal {
 			t.Skip("not EXTERNAL without changes")
 		}
-		with := c
-		svc := []string{"orders-service", "wallet-service", "storefront"}[r.IntN(3)]
-		with.changes = append([]event.Event{deployEvent("dep-x", svc, "Deployed "+svc, t0.Add(-time.Duration(1+r.IntN(30))*time.Minute))}, c.changes...)
+		with := c.clone()
+		with.changes = append([]event.Event{randomChange(r, "dep-x")}, c.changes...)
 		b := Decide(with.build(t, rs), cfg)
 		if b.Side == SideExternal && strength(b) > strength(a) {
 			t.Fatalf("%v: adding a change raised %s to %s", c, describe(a), describe(b))
@@ -222,26 +291,38 @@ func TestInvariantChangeNeverStrengthensExternal(t *testing.T) {
 	})
 }
 
-// TestInvariantLosingASourceNeverStrengthens: marking one more input as
-// missing (its source failed) never raises a verdict's strength. Less
-// evidence can only make the verdict weaker or leave it as it was.
+// TestInvariantLosingASourceNeverStrengthens: losing one more input (its
+// source failed, so its data is gone or partial and it is marked missing)
+// never raises a verdict's strength. Less evidence can only make the verdict
+// weaker or leave it as it was.
 func TestInvariantLosingASourceNeverStrengthens(t *testing.T) {
 	rs := labRules(t)
 	cfg := DefaultConfig()
 	lose := []struct {
 		name string
-		f    func(*genCase)
+		f    func(*rand.Rand, *genCase)
 	}{
-		{"errors", func(c *genCase) { c.missing.Errors = true }},
-		{"traffic", func(c *genCase) { c.missing.Traffic = true }},
-		{"baseline errors", func(c *genCase) { c.missing.BaselineErrors = true }},
-		{"changes", func(c *genCase) { c.missing.Changes = true }},
+		{"errors", func(_ *rand.Rand, c *genCase) { c.missing.Errors = true }},
+		// build drops the traffic result and the baseline mix when missing.
+		{"traffic", func(_ *rand.Rand, c *genCase) { c.missing.Traffic = true }},
+		{"baseline errors", func(_ *rand.Rand, c *genCase) { c.missing.BaselineErrors = true }},
+		{"changes", func(r *rand.Rand, c *genCase) {
+			// A failed change source loses some changes, not all of them.
+			c.missing.Changes = true
+			var kept []event.Event
+			for _, e := range c.changes {
+				if r.IntN(2) == 0 {
+					kept = append(kept, e)
+				}
+			}
+			c.changes = kept
+		}},
 	}
-	forCases(t, func(t *testing.T, _ *rand.Rand, c genCase) {
+	forCases(t, func(t *testing.T, r *rand.Rand, c genCase) {
 		a := Decide(c.build(t, rs), cfg)
 		for _, l := range lose {
-			lost := c
-			l.f(&lost)
+			lost := c.clone()
+			l.f(r, &lost)
 			b := Decide(lost.build(t, rs), cfg)
 			if strength(b) > strength(a) {
 				t.Errorf("%v: losing %s raised %s to %s", c, l.name, describe(a), describe(b))
