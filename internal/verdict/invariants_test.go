@@ -12,6 +12,7 @@ import (
 	"github.com/alloteyphil/wasitus/internal/correlate"
 	"github.com/alloteyphil/wasitus/internal/event"
 	"github.com/alloteyphil/wasitus/internal/fingerprint"
+	"github.com/alloteyphil/wasitus/internal/traffic"
 )
 
 // Invariant (property) tests for Decide, from docs/PLAN.md "Trust in the
@@ -77,13 +78,35 @@ var services = []string{"orders-service", "wallet-service", "storefront"}
 type genCase struct {
 	counts  map[kind]int
 	changes []event.Event
-	surge   float64 // traffic multiplier; 0 means no traffic result
+	// surge is the overall traffic factor (requests over expected); 0 means
+	// no traffic result. errRise is how far the window's error rate is above
+	// the baseline's, and recent marks a short (recent-window) baseline.
+	surge   float64
+	errRise float64
+	recent  bool
+	// svcTraffic is per-service traffic (Input.ServiceTraffic).
+	svcTraffic []svcTraffic
 	// baselineScale, when > 0, gives the input a baseline error mix: the
 	// window's class counts times this scale (so the mix is unchanged, the
 	// pure-surge path), with one extra class when baselineShift is set.
 	baselineScale float64
 	baselineShift bool
-	missing       Missing
+	// noErrorSource: only a traffic source is configured (ADR-0012); the
+	// counts are then not read at all.
+	noErrorSource bool
+	// incident is a status-page incident's impact ("" for none; ADR-0013).
+	incident string
+	// expiryKind is an expired item's kind ("" for none; ADR-0014).
+	expiryKind string
+	expiredNow bool
+	reachesNow bool
+	missing    Missing
+}
+
+type svcTraffic struct {
+	svc     string
+	factor  float64
+	errRise float64
 }
 
 func genInput(r *rand.Rand) genCase {
@@ -96,12 +119,27 @@ func genInput(r *rand.Rand) genCase {
 	for i := range r.IntN(3) {
 		c.changes = append(c.changes, randomChange(r, fmt.Sprintf("dep-%d", i)))
 	}
-	if r.IntN(3) == 0 {
+	rises := []float64{0, 0.01, 0.06, 0.2}
+	if r.IntN(2) == 0 {
 		c.surge = []float64{1, 1.5, 3, 5}[r.IntN(4)]
+		c.errRise = rises[r.IntN(len(rises))]
+		c.recent = r.IntN(4) == 0
+	}
+	for _, svc := range services {
+		if r.IntN(5) == 0 {
+			c.svcTraffic = append(c.svcTraffic, svcTraffic{svc, []float64{1, 3}[r.IntN(2)], rises[r.IntN(len(rises))]})
+		}
 	}
 	if r.IntN(2) == 0 {
 		c.baselineScale = []float64{0.5, 1, 2}[r.IntN(3)]
 		c.baselineShift = r.IntN(3) == 0
+	}
+	c.noErrorSource = r.IntN(4) == 0
+	c.incident = []string{"", "", "minor", "major"}[r.IntN(4)]
+	if r.IntN(3) == 0 {
+		c.expiryKind = []string{"certificate", "domain", "credential"}[r.IntN(3)]
+		c.expiredNow = r.IntN(2) == 0
+		c.reachesNow = r.IntN(2) == 0
 	}
 	c.missing = Missing{
 		Traffic:        r.IntN(8) == 0,
@@ -109,6 +147,26 @@ func genInput(r *rand.Rand) genCase {
 		Changes:        r.IntN(8) == 0,
 	}
 	return c
+}
+
+// trafficResult is a traffic comparison over six 5-minute buckets of 600
+// expected requests each, at a 0.5% baseline error rate. It is built
+// directly, not through traffic.Analyze, so the generator can set the error
+// rate and the kind of baseline; Decide reads only these fields.
+func trafficResult(factor, errRise float64, recent bool) traffic.Result {
+	const buckets, perBucket, baseRate = 6, 600, 0.005
+	return traffic.Result{
+		Factor:            factor,
+		WindowRequests:    int(factor * perBucket * buckets),
+		ExpectedRequests:  perBucket * buckets,
+		WindowErrorRate:   baseRate + errRise,
+		BaselineErrorRate: baseRate,
+		IsSpike:           factor >= traffic.DefaultConfig().SpikeFactor,
+		RecentBaseline:    recent,
+		Reason:            fmt.Sprintf("requests %.1fx expected", factor),
+		WindowBuckets:     buckets,
+		BaselineBuckets:   buckets,
+	}
 }
 
 func randomChange(r *rand.Rand, id string) event.Event {
@@ -120,6 +178,7 @@ func randomChange(r *rand.Rand, id string) event.Event {
 func (c genCase) clone() genCase {
 	c.counts = maps.Clone(c.counts)
 	c.changes = append([]event.Event(nil), c.changes...)
+	c.svcTraffic = append([]svcTraffic(nil), c.svcTraffic...)
 	return c
 }
 
@@ -136,8 +195,11 @@ func (c genCase) samples() []fingerprint.Sample {
 
 func (c genCase) build(t *testing.T, rs *fingerprint.RuleSet) Input {
 	t.Helper()
-	errs := rs.Group(c.samples())
-	in := Input{Errors: errs, Missing: c.missing}
+	var errs fingerprint.Report
+	if !c.noErrorSource {
+		errs = rs.Group(c.samples())
+	}
+	in := Input{Errors: errs, Missing: c.missing, NoErrorSource: c.noErrorSource}
 	if len(c.changes) > 0 {
 		svc := ""
 		if len(errs.Groups) > 0 {
@@ -145,10 +207,30 @@ func (c genCase) build(t *testing.T, rs *fingerprint.RuleSet) Input {
 		}
 		in.Candidates = correlate.Rank(correlate.Symptom{Start: t0, Service: svc}, c.changes, correlate.DefaultWeights())
 	}
-	if c.surge > 0 && !c.missing.Traffic {
-		in.Traffic = makeTrafficResult(t, c.surge)
+	// A failed traffic source loses the overall and the per-service results.
+	if !c.missing.Traffic {
+		if c.surge > 0 {
+			tr := trafficResult(c.surge, c.errRise, c.recent)
+			in.Traffic = &tr
+		}
+		for _, s := range c.svcTraffic {
+			if in.ServiceTraffic == nil {
+				in.ServiceTraffic = make(map[string]traffic.Result)
+			}
+			in.ServiceTraffic[s.svc] = trafficResult(s.factor, s.errRise, false)
+		}
 	}
-	if c.baselineScale > 0 && !c.missing.BaselineErrors {
+	if c.incident != "" {
+		in.ProviderIncidents = []ProviderIncident{{
+			Provider: "mockpay", Name: "Payments degraded", Impact: c.incident,
+			Start: t0.Add(-5 * time.Minute), Hosts: []string{"mockpay"},
+		}}
+	}
+	if c.expiryKind != "" {
+		in.Expiries = []Expiry{{Kind: c.expiryKind, Subject: "mockpay:8443", Expires: t0.Add(-time.Hour), ExpiredNow: c.expiredNow}}
+		in.WindowReachesNow = c.reachesNow
+	}
+	if c.baselineScale > 0 && !c.missing.BaselineErrors && !c.noErrorSource {
 		in.BaselineErrors = make(map[fingerprint.Class]int)
 		for _, g := range errs.Groups {
 			in.BaselineErrors[g.Class] += int(float64(g.Count)*c.baselineScale + 0.5)
@@ -161,8 +243,9 @@ func (c genCase) build(t *testing.T, rs *fingerprint.RuleSet) Input {
 }
 
 func (c genCase) String() string {
-	return fmt.Sprintf("counts=%v changes=%d surge=%v baseline=%v shift=%v missing=%+v",
-		c.counts, len(c.changes), c.surge, c.baselineScale, c.baselineShift, c.missing)
+	return fmt.Sprintf("counts=%v changes=%d surge=%v rise=%v recent=%v svc=%v baseline=%v shift=%v noErrSrc=%v incident=%q expiry=%q now=%v/%v missing=%+v",
+		c.counts, len(c.changes), c.surge, c.errRise, c.recent, c.svcTraffic, c.baselineScale, c.baselineShift,
+		c.noErrorSource, c.incident, c.expiryKind, c.expiredNow, c.reachesNow, c.missing)
 }
 
 // strength orders verdicts: UNKNOWN below any side, then by confidence.
@@ -210,7 +293,9 @@ func TestInvariantGeneratorReach(t *testing.T) {
 		"OUR_SIDE / change high", "OUR_SIDE / change medium",
 		"EXTERNAL / dependency high", "EXTERNAL / dependency medium",
 		"EXTERNAL / account high", "EXTERNAL / limit high", "EXTERNAL / expiry high",
-		"EXTERNAL / traffic high",
+		"EXTERNAL / traffic high", "EXTERNAL / traffic medium",
+		// Only without an error source (ADR-0013, ADR-0014).
+		"EXTERNAL / dependency low", "EXTERNAL / expiry low",
 	} {
 		if !seen[want] {
 			t.Errorf("generator never produced %q; produced %v", want, slices.Sorted(maps.Keys(seen)))
@@ -240,6 +325,9 @@ func TestInvariantUnrelatedNoise(t *testing.T) {
 	rs := labRules(t)
 	cfg := DefaultConfig()
 	forCases(t, func(t *testing.T, r *rand.Rand, c genCase) {
+		if c.noErrorSource {
+			t.Skip("no error samples to add noise to")
+		}
 		before := c.build(t, rs)
 		// The top class, as Decide ranks it (several groups can share a
 		// class, so the largest group need not be of the top class).
@@ -339,6 +427,66 @@ func TestInvariantLosingASourceNeverStrengthens(t *testing.T) {
 			if strength(b) > strength(a) {
 				t.Errorf("%v: losing %s raised %s to %s", c, l.name, describe(a), describe(b))
 			}
+		}
+	})
+}
+
+// TestInvariantNoErrorSource: with only a traffic source (ADR-0012), wasitus
+// cannot tell our failures from a provider's, so it never blames our side and
+// never claims high confidence, whatever else it was given.
+func TestInvariantNoErrorSource(t *testing.T) {
+	rs := labRules(t)
+	cfg := DefaultConfig()
+	forCases(t, func(t *testing.T, _ *rand.Rand, c genCase) {
+		if !c.noErrorSource {
+			t.Skip("has an error source")
+		}
+		got := Decide(c.build(t, rs), cfg)
+		if got.Side == SideOurSide || got.Confidence == ConfidenceHigh || got.Change != nil {
+			t.Fatalf("%v: no error source gave %s (change %v)", c, describe(got), got.Change != nil)
+		}
+	})
+}
+
+// TestInvariantRecentBaselineSurgeNeverHigh: a traffic surge measured against
+// the recent window (too little daily history) ignores time of day, so it is
+// never called at high confidence.
+func TestInvariantRecentBaselineSurgeNeverHigh(t *testing.T) {
+	rs := labRules(t)
+	cfg := DefaultConfig()
+	forCases(t, func(t *testing.T, r *rand.Rand, c genCase) {
+		// Random cases rarely line up a clean surge (spike, steady error
+		// rate, unchanged mix), so turn each one into a recent-window surge
+		// big enough for high, keeping its errors, changes and the rest.
+		s := c.clone()
+		s.surge = []float64{5, 8}[r.IntN(2)]
+		s.errRise = []float64{0, 0.01}[r.IntN(2)]
+		s.recent = true
+		s.baselineScale, s.baselineShift = 1, false
+		s.svcTraffic = nil
+		s.missing.Traffic, s.missing.BaselineErrors = false, false
+		got := Decide(s.build(t, rs), cfg)
+		if got.Cause == CauseTraffic && got.Confidence == ConfidenceHigh {
+			t.Fatalf("%v: recent-window surge gave %s", s, describe(got))
+		}
+	})
+}
+
+// TestInvariantStatusPagesAndExpiriesOnlyAddEvidence: when the errors were
+// read, a provider's status page (ADR-0013) and expiry checks (ADR-0014) are
+// evidence only: removing them leaves side, cause and confidence unchanged.
+func TestInvariantStatusPagesAndExpiriesOnlyAddEvidence(t *testing.T) {
+	rs := labRules(t)
+	cfg := DefaultConfig()
+	forCases(t, func(t *testing.T, _ *rand.Rand, c genCase) {
+		if c.noErrorSource || (c.incident == "" && c.expiryKind == "") {
+			t.Skip("no error source, or nothing to remove")
+		}
+		bare := c.clone()
+		bare.incident, bare.expiryKind = "", ""
+		a, b := Decide(c.build(t, rs), cfg), Decide(bare.build(t, rs), cfg)
+		if describe(a) != describe(b) {
+			t.Fatalf("%v: with status page/expiry %s, without %s", c, describe(a), describe(b))
 		}
 	})
 }
