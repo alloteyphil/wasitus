@@ -404,7 +404,8 @@ func TestEdgeCasesAndConfidenceTiers(t *testing.T) {
 	t.Run("shares-only report without groups still works", func(t *testing.T) {
 		got := Decide(Input{
 			Errors: fingerprint.Report{
-				Total:  10,
+				// 18 expiry errors: high needs 10 of the deciding class itself.
+				Total:  20,
 				Shares: map[fingerprint.Class]float64{fingerprint.ClassExpiry: 0.9},
 			},
 		}, cfg)

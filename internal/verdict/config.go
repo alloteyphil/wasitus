@@ -32,8 +32,8 @@ type Config struct {
 	// [DominanceShare, 1.0].
 	HighConfidenceShare float64
 
-	// HighConfidenceSamples is the minimum error samples for high confidence
-	// (>= MinErrorSamples).
+	// HighConfidenceSamples is the minimum error samples of the deciding
+	// class for high confidence (>= MinErrorSamples).
 	HighConfidenceSamples int
 
 	// HighConfidenceChangeScore is the minimum top change score for high
