@@ -18,6 +18,8 @@ the `replayed` one).
 | `no-analysis` | `TestBundleWithoutAnalysis`: a changes file only |
 | `redacted` | `TestBundleRedactsAndStillMatches`: emails, a card and a phone number redacted from the messages, verdict unchanged |
 | `mismatch` | `TestBundleRecordsReplayMismatch`: a user rule that redaction defeats |
+| `signoz-unauthorized` | `TestTimelineSigNozFailureIsPartial`: errors and traffic failed (`failed` source states) |
+| `prometheus-unauthorized` | `TestPrometheusBadCredentials`: no error source, traffic failed |
 
 Bundles recorded from the live lab come later; only bundles from our own
 lab or the OpenTelemetry Demo go here (ADR-0002).
@@ -30,5 +32,5 @@ diff:
 
 ```sh
 WASITUS_WRITE_BUNDLES=$PWD/cmd/wasitus/testdata/bundles go test ./cmd/wasitus -count=1 \
-  -run 'TestScenario$|TestBundleWithoutAnalysis|TestBundleRedactsAndStillMatches|TestBundleRecordsReplayMismatch'
+  -run 'TestScenario$|TestBundleWithoutAnalysis|TestBundleRedactsAndStillMatches|TestBundleRecordsReplayMismatch|TestTimelineSigNozFailureIsPartial|TestPrometheusBadCredentials'
 ```

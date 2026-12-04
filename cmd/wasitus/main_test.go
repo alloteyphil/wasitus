@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alloteyphil/wasitus/internal/bundle"
 	"github.com/alloteyphil/wasitus/internal/config"
 	"github.com/alloteyphil/wasitus/internal/golden"
 )
@@ -197,6 +198,29 @@ func TestTimelineSigNozFailureIsPartial(t *testing.T) {
 	if strings.Contains(errOut, "fake-signoz-secret-99") {
 		t.Errorf("stderr leaked API key: %q", errOut)
 	}
+
+	// The bundle records both sources as failed and replays to the same
+	// verdict: the fixture for a run whose sources failed.
+	path := filepath.Join(t.TempDir(), "b.json")
+	if code, _, errOut := runCLI("timeline", "--config", sigNozConfig(t, srv.URL, testSigNozKeyEnv), "--from", "-1h",
+		"--bundle", path); code != exitPartial || strings.Contains(errOut, "replay_matches") {
+		t.Fatalf("--bundle: exit %d, stderr %q", code, errOut)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := bundle.Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.State.ErrorsSource != bundle.SourceFailed || b.State.TrafficSource != bundle.SourceFailed || b.ReplayMatches == nil || !*b.ReplayMatches {
+		t.Errorf("bundle state %+v, replay_matches %v: want both sources failed, replay matching", b.State, b.ReplayMatches)
+	}
+	if strings.Contains(string(data), "fake-signoz-secret-99") {
+		t.Error("bundle holds the API key")
+	}
+	saveBundleFixture(t, "signoz-unauthorized", data)
 }
 
 func TestTimelineSigNozAPIKeyMissing(t *testing.T) {
