@@ -101,10 +101,30 @@ and verdict from a bundle, with no network access and no config file.
 
 ### 3. Always redacted, and checked at write time
 
-Every text field from outside (sample messages, exception types, kept
-attribute values, event titles, warnings, failure text) goes through
-`redact.New()` before it is written. `--no-redact` does not apply to
-bundles; there is no flag to write raw text.
+Every free-text field from outside goes through `redact.New()` before it is
+written: sample messages, exception types, kept sample attribute values,
+event titles, the free-text event attributes (an alert's `rule_name`, a
+status-page incident's name), warnings and failure text. `--no-redact` does
+not apply to bundles; there is no flag to write raw text.
+
+Structural values are stored **as they are**, because the analysis uses
+them as keys or enums and redaction can corrupt them:
+
+- Event IDs (the replay check compares by them). A changes-file ID is a
+  12-hex-digit hash of time and title and reveals nothing; a GitHub ID names
+  the repository (decision 4).
+- The structural event attributes the analysis reads: alert `state`,
+  `rule_id`, `fingerprint`, `alert_type` and `value`; change `change_type`;
+  status-page `relevant`, `hosts`, `provider` and `impact`. SigNoz alert
+  fingerprints are decimal uint64s, and about 5% of them pass the Luhn check
+  and would become `[card]`; `alertsFiringAt` keys alerts on (source,
+  `rule_name`, `fingerprint`), so two series of one rule would merge and the
+  incident start (ADR-0016) would move.
+
+The list of structural attributes lives in one place in the code, next to
+a test that fails when the analysis reads an event attribute the list
+does not name. A redacted `rule_name` can still merge two rules whose names
+differ only in a redacted part; the write-time replay below catches that.
 
 Redaction could change a verdict. Fingerprints are built from raw messages,
 and a key-name redaction in `Map` (`token_expiry_days: 3` → `[token]`) can
@@ -123,10 +143,16 @@ bundle's `want` file says the mismatch is expected and why.
 
 To keep a bundle shareable within what the verdict needs:
 
-- **Sample attributes:** only the keys the built-in rules and the bundled
-  user rules read are kept; other span and log attributes are dropped.
+- **Sample attributes:** only the keys the rules read are kept
+  (`RuleSet.AttrKeys()`, from each rule's `attr_equals`, the one place sample
+  attributes are read). The built-in rules read none, so without a user
+  rules file a bundle keeps no sample attributes. The HTTP status, server
+  address, exception type and outbound flag are sample fields, not
+  attributes, and are kept.
 - **Events:** `Link` (deep links, PR URLs) is dropped; it is for humans
-  following the live output, not for the verdict.
+  following the live output, not for the verdict. Event attributes nothing
+  reads (a GitHub change's number or commit SHA, for example) are dropped;
+  the rest are stored as decision 3 says.
 - **Kept, because the verdict depends on them:** service names, hosts and
   IPs in messages, provider names, probe targets, expiry subjects, change
   titles, authors and IDs (a GitHub change ID names the repository), and
