@@ -212,6 +212,27 @@ func TestRedact(t *testing.T) {
 	}
 }
 
+func TestIPAddresses(t *testing.T) {
+	for _, tt := range []struct {
+		text string
+		want []string
+	}{
+		{"via [2001:db8::1]:443", []string{"2001:db8::1"}},
+		{"peer fe80::1:2:3.", []string{"fe80::1:2:3"}},
+		{"peer ::ffff:10.0.0.5", []string{"10.0.0.5"}},                               // listed by its IPv4 part
+		{"64:ff9b::192.0.2.33 refused", []string{"192.0.2.33", "64:ff9b::c000:221"}}, // both are in the text
+		{"tokio::runtime::task panicked at Option::unwrap()", nil},
+		{"Cache::Get; std::vector", nil},
+		{"loopback ::1 and bare ::", nil},
+		{"at 12:30:45, mac aa:bb:cc:dd:ee:ff", nil},
+		{"x2001:db8::1 is not alone", nil},
+	} {
+		if got := ipAddresses(tt.text); !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("ipAddresses(%q) = %q, want %q", tt.text, got, tt.want)
+		}
+	}
+}
+
 func TestRedactDropsSampleAttrsNoRuleReads(t *testing.T) {
 	b := sample()
 	b.Redact(redact.New(), nil)

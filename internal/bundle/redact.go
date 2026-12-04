@@ -102,18 +102,36 @@ func redactAll(in []string, r *redact.Redactor) []string {
 // ipv4 finds IPv4 addresses, which redaction keeps on purpose.
 var ipv4 = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
 
-// ipv6Candidate finds text that may be an IPv6 address; net.ParseIP decides.
-var ipv6Candidate = regexp.MustCompile(`[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}`)
+// ipv6Candidate finds runs of hex digits, colons and dots (an IPv6 address
+// may end in a dotted quad); ipAddresses decides which are addresses.
+var ipv6Candidate = regexp.MustCompile(`[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*`)
 
-// ipAddresses returns the IPv4 and IPv6 addresses in text.
+// ipAddresses returns the IPv4 and IPv6 addresses in text. An IPv6 address
+// must stand alone (no letter, digit or _ either side, so "Cache::Get" and
+// "Option::unwrap" are not addresses), have two non-empty groups (not "::"
+// or "::1") and parse. IPv4-mapped addresses are listed by their IPv4 part.
 func ipAddresses(text string) []string {
 	out := ipv4.FindAllString(text, -1)
-	for _, c := range ipv6Candidate.FindAllString(text, -1) {
-		if ip := net.ParseIP(c); ip != nil && ip.To4() == nil {
+	for _, loc := range ipv6Candidate.FindAllStringIndex(text, -1) {
+		if loc[0] > 0 && isWordByte(text[loc[0]-1]) || loc[1] < len(text) && isWordByte(text[loc[1]]) {
+			continue
+		}
+		c := strings.TrimRight(text[loc[0]:loc[1]], ".")
+		groups := 0
+		for _, g := range strings.Split(c, ":") {
+			if g != "" {
+				groups++
+			}
+		}
+		if ip := net.ParseIP(c); groups >= 2 && ip != nil && ip.To4() == nil {
 			out = append(out, ip.String())
 		}
 	}
 	return out
+}
+
+func isWordByte(b byte) bool {
+	return b == '_' || '0' <= b && b <= '9' || 'a' <= b && b <= 'z' || 'A' <= b && b <= 'Z'
 }
 
 // header lists what the bundle holds that redaction keeps.
