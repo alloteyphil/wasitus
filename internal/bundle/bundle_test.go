@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,40 +13,36 @@ import (
 	"testing"
 )
 
-// analysisDirs are the packages a replay runs, relative to the repository
-// root. A new analysis package must be added here.
-var analysisDirs = []string{
-	"cmd/wasitus",
-	"internal/correlate",
-	"internal/event",
-	"internal/fingerprint",
-	"internal/traffic",
-	"internal/verdict",
+// otherAttrUses are the uses of an Attrs field that do not read an event
+// attribute for the analysis, each as "function: expression" and keyed by
+// file. Listed one expression at a time, not whole functions, so a new read
+// inside one of these functions is still caught.
+var otherAttrUses = map[string][]string{
+	// Error samples' attributes, which a bundle keeps only for the keys user
+	// rules read (ADR-0017 decision 4).
+	"cmd/wasitus/analyze.go":        {"toFingerprintSamples: s.Attrs"},
+	"internal/fingerprint/rules.go": {"matches: in.s.Attrs"}, // attr_equals
+	// Output: redacts every attribute for display, decides nothing.
+	"internal/render/format.go": {"redactTimeline: e.Attrs"},
 }
 
-// sampleAttrUses are the functions that use an Attrs field that is not an
-// event's: error samples' attributes, which a bundle keeps only for the keys
-// user rules read (ADR-0017 decision 4). Keyed by file, then function.
-var sampleAttrUses = map[string][]string{
-	"cmd/wasitus/analyze.go":        {"toFingerprintSamples"}, // copies collector samples into fingerprint samples
-	"internal/fingerprint/rules.go": {"matches"},              // attr_equals
-}
-
-// use is one use of an Attrs field outside sampleAttrUses.
+// use is one use of an Attrs field that no allow-list entry covers.
 type use struct {
 	where string // file:line
 	key   string // the attribute read, "" when it is not a constant
 }
 
-// TestEventAttrsCoverTheAnalysis fails when the analysis reads an event
-// attribute that EventAttrs does not name, or uses Attrs in any other way
-// (a range, a variable key, passing the map on).
+// TestEventAttrsCoverTheAnalysis fails when any package of the module reads
+// an event attribute that EventAttrs does not name, or uses Attrs in any
+// other way (a range, a variable key, passing the map on) outside
+// otherAttrUses. Every package, not only the analysis ones: a helper in a
+// collector package can be called by the analysis.
 func TestEventAttrsCoverTheAnalysis(t *testing.T) {
 	root := filepath.Join("..", "..")
 	consts := stringConsts(t, root)
 	var uses []use
-	for _, dir := range analysisDirs {
-		uses = append(uses, attrUses(t, root, dir, consts)...)
+	for _, dir := range goDirs(t, root) {
+		uses = append(uses, attrUses(t, root, dir, consts, otherAttrUses)...)
 	}
 	if len(uses) == 0 {
 		t.Fatal("found no event attribute reads; the scan is broken")
@@ -62,7 +59,8 @@ func TestEventAttrsCoverTheAnalysis(t *testing.T) {
 }
 
 // The scan must find a new read, a variable key and a range, and leave
-// writes and the listed sample uses alone.
+// writes and the listed uses alone, but still catch an unlisted read inside
+// a function that has a listed one.
 func TestAttrUsesFindsNewReads(t *testing.T) {
 	src := `package demo
 import "x/statuspage"
@@ -76,7 +74,7 @@ func reads(e Event) {
 	for range e.Attrs {}
 	e.Attrs["written"] = "v"
 }
-func matches(s Sample) bool { return s.Attrs["anything"] != "" }
+func matches(s Sample, e Event) bool { return s.Attrs["anything"] != "" && e.Attrs["author"] != "" }
 `
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, "demo"), 0o755); err != nil {
@@ -85,15 +83,14 @@ func matches(s Sample) bool { return s.Attrs["anything"] != "" }
 	if err := os.WriteFile(filepath.Join(dir, "demo", "demo.go"), []byte(src), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	sampleAttrUses["demo/demo.go"] = []string{"matches"}
-	defer delete(sampleAttrUses, "demo/demo.go")
+	allowed := map[string][]string{"demo/demo.go": {"matches: s.Attrs"}}
 
 	consts := map[string]string{"demo.local": "sha", "statuspage.AttrHosts": "hosts"}
 	var got []string
-	for _, u := range attrUses(t, dir, "demo", consts) {
+	for _, u := range attrUses(t, dir, "demo", consts, allowed) {
 		got = append(got, u.key)
 	}
-	if want := []string{"state", "sha", "hosts", "", ""}; !slices.Equal(got, want) {
+	if want := []string{"state", "sha", "hosts", "", "", "author"}; !slices.Equal(got, want) {
 		t.Errorf("keys %q, want %q", got, want)
 	}
 }
@@ -131,54 +128,70 @@ func goFiles(t *testing.T, root, dir string) (*token.FileSet, map[string]*ast.Fi
 	return fset, files
 }
 
-// stringConsts returns every string constant under internal/ and cmd/, keyed
-// "package.Name".
-func stringConsts(t *testing.T, root string) map[string]string {
+// goDirs returns every directory under internal/ and cmd/ that holds a
+// non-test Go file, relative to root.
+func goDirs(t *testing.T, root string) []string {
 	t.Helper()
-	out := map[string]string{}
+	var dirs []string
 	for _, top := range []string{"internal", "cmd"} {
 		err := filepath.WalkDir(filepath.Join(root, top), func(p string, d os.DirEntry, err error) error {
 			if err != nil || !d.IsDir() {
 				return err
 			}
+			m, _ := filepath.Glob(filepath.Join(p, "*.go"))
+			if !slices.ContainsFunc(m, func(f string) bool { return !strings.HasSuffix(f, "_test.go") }) {
+				return nil
+			}
 			rel, err := filepath.Rel(root, p)
 			if err != nil {
 				return err
 			}
-			if m, _ := filepath.Glob(filepath.Join(p, "*.go")); len(m) == 0 {
-				return nil
-			}
-			_, files := goFiles(t, root, rel)
-			for _, f := range files {
-				for _, decl := range f.Decls {
-					gd, ok := decl.(*ast.GenDecl)
-					if !ok || gd.Tok != token.CONST {
-						continue
-					}
-					for _, spec := range gd.Specs {
-						vs := spec.(*ast.ValueSpec)
-						for i, name := range vs.Names {
-							if i < len(vs.Values) {
-								if s, ok := stringLit(vs.Values[i]); ok {
-									out[f.Name.Name+"."+name.Name] = s
-								}
-							}
-						}
-					}
-				}
-			}
+			dirs = append(dirs, filepath.ToSlash(rel))
 			return nil
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
+	if len(dirs) < 10 {
+		t.Fatalf("found only %d package directories under %s; the walk is broken", len(dirs), root)
+	}
+	return dirs
+}
+
+// stringConsts returns every string constant under internal/ and cmd/, keyed
+// "package.Name".
+func stringConsts(t *testing.T, root string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	for _, dir := range goDirs(t, root) {
+		_, files := goFiles(t, root, dir)
+		for _, f := range files {
+			for _, decl := range f.Decls {
+				gd, ok := decl.(*ast.GenDecl)
+				if !ok || gd.Tok != token.CONST {
+					continue
+				}
+				for _, spec := range gd.Specs {
+					vs := spec.(*ast.ValueSpec)
+					for i, name := range vs.Names {
+						if i < len(vs.Values) {
+							if s, ok := stringLit(vs.Values[i]); ok {
+								out[f.Name.Name+"."+name.Name] = s
+							}
+						}
+					}
+				}
+			}
+		}
+	}
 	return out
 }
 
 // attrUses returns each use of a field named Attrs in dir's non-test files,
-// outside sampleAttrUses and assignments to it, in source order.
-func attrUses(t *testing.T, root, dir string, consts map[string]string) []use {
+// outside the allowed expressions ("function: expression", keyed by file)
+// and assignments to one of its keys, in source order.
+func attrUses(t *testing.T, root, dir string, consts map[string]string, allowed map[string][]string) []use {
 	t.Helper()
 	fset, files := goFiles(t, root, dir)
 	names := make([]string, 0, len(files))
@@ -190,9 +203,12 @@ func attrUses(t *testing.T, root, dir string, consts map[string]string) []use {
 	for _, name := range names {
 		f := files[name]
 		for _, decl := range f.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if ok && slices.Contains(sampleAttrUses[name], fn.Name.Name) {
-				continue
+			fn := ""
+			if fd, ok := decl.(*ast.FuncDecl); ok {
+				fn = fd.Name.Name
+			}
+			isAllowed := func(sel *ast.SelectorExpr) bool {
+				return slices.Contains(allowed[name], fn+": "+types.ExprString(sel))
 			}
 			written := map[ast.Expr]bool{}
 			ast.Inspect(decl, func(n ast.Node) bool {
@@ -203,6 +219,8 @@ func attrUses(t *testing.T, root, dir string, consts map[string]string) []use {
 				}
 				return true
 			})
+			at := func(n ast.Node) string { return name + ":" + strconv.Itoa(fset.Position(n.Pos()).Line) }
+			handled := map[*ast.SelectorExpr]bool{} // the X of an index read, reported with its key
 			ast.Inspect(decl, func(n ast.Node) bool {
 				switch x := n.(type) {
 				case *ast.IndexExpr:
@@ -210,13 +228,13 @@ func attrUses(t *testing.T, root, dir string, consts map[string]string) []use {
 					if !ok || sel.Sel.Name != "Attrs" {
 						return true
 					}
-					if !written[x] {
-						out = append(out, use{where: name + ":" + strconv.Itoa(fset.Position(x.Pos()).Line), key: constKey(x.Index, f.Name.Name, consts)})
+					handled[sel] = true
+					if !written[x] && !isAllowed(sel) {
+						out = append(out, use{where: at(x), key: constKey(x.Index, f.Name.Name, consts)})
 					}
-					return false // the selector inside is this use, not another
 				case *ast.SelectorExpr:
-					if x.Sel.Name == "Attrs" {
-						out = append(out, use{where: name + ":" + strconv.Itoa(fset.Position(x.Pos()).Line)})
+					if x.Sel.Name == "Attrs" && !handled[x] && !isAllowed(x) {
+						out = append(out, use{where: at(x)})
 					}
 				}
 				return true

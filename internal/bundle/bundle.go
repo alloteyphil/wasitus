@@ -6,6 +6,10 @@
 // reads the analysis code and fails when it reads an event attribute this
 // list does not name, so a new verdict input cannot be lost on replay
 // unnoticed.
+//
+// bundle imports collector and analysis packages (statuspage, correlate);
+// they must never import bundle, or the build has an import cycle. Only
+// cmd/wasitus does.
 package bundle
 
 import (
