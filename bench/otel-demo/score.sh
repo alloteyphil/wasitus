@@ -109,10 +109,11 @@ score() { # score ACCEPT_JSON SIDE CAUSE -> correct | abstained | wrong-side | w
 
 # blames_flag REPORT FLAG: a verdict that blames a change must blame this
 # run's flag turning on; its "off" flip ends the fault, it does not cause it.
-# The blamed change is .verdict.change.Change (internal/verdict Result.Change).
+# The JSON output names the blamed change only in its evidence text, in the
+# one line that starts "correlated change: " (verdict formatChangeEvidence).
 blames_flag() {
-  jq -e --arg f "flagd: set $2 to " --arg off "flagd: set $2 to off" \
-    '(.verdict.change.Change.title // "") | startswith($f) and (startswith($off) | not)' "$1" >/dev/null
+  jq -e --arg f "correlated change: flagd: set $2 to " --arg off "correlated change: flagd: set $2 to off" \
+    'any(.verdict.evidence[]?; startswith($f) and (startswith($off) | not))' "$1" >/dev/null
 }
 
 # built_from BINARY: the commit the binary was built from (Go build info),
