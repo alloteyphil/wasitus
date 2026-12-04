@@ -150,9 +150,7 @@ func runTimeline(args []string, stdout, stderr io.Writer, now time.Time) int {
 	}
 	if *bundlePath != "" {
 		b := newBundle(bundleRun{
-			win: win, ac: ac, now: now, src: src, st: st,
-			trafficConf: built.signoz != nil || built.prometheus != nil,
-			analysisRan: ran, rec: rec, events: res.Events, userRules: userRules,
+			win: win, ac: ac, now: now, src: src, st: st, analysisRan: ran, rec: rec, events: res.Events, userRules: userRules,
 			analysis: analysis, failures: res.Failures,
 		})
 		w, err := writeBundle(*bundlePath, b, userRules)

@@ -190,6 +190,10 @@ func TestTimelineSigNozFailureIsPartial(t *testing.T) {
 	if !strings.Contains(out, "UNKNOWN") || !strings.Contains(out, "error samples could not be read") || strings.Contains(out, "no error source") {
 		t.Errorf("output does not report the unread errors:\n%s", out)
 	}
+	// SigNoz was the only traffic source too: traffic was not read either.
+	if !strings.Contains(out, "traffic could not be read") {
+		t.Errorf("output does not report the unread traffic:\n%s", out)
+	}
 	if strings.Contains(errOut, "fake-signoz-secret-99") {
 		t.Errorf("stderr leaked API key: %q", errOut)
 	}

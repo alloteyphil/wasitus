@@ -210,7 +210,10 @@ pre-window error mix, or a change source (GitHub, changes file) could not be
 read, the verdict still uses what was read, but its evidence names each gap
 (for example "a change source could not be read, so recent changes may be
 missing" instead of "no changes recorded") and confidence is capped at
-`medium`.
+`medium`. A source whose credentials are rejected counts as failed, not as
+absent: when no traffic backend is usable the verdict says traffic could not
+be read, and a Prometheus-only setup still gets an `UNKNOWN` verdict that says
+so rather than none.
 
 The thresholds above are starting points; the scenario suite (SCENARIOS.md) is what
 tunes them.
