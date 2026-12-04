@@ -3,6 +3,7 @@ package main
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/alloteyphil/wasitus/internal/collector"
 	"github.com/alloteyphil/wasitus/internal/config"
@@ -21,7 +22,7 @@ func TestCollectInternalHosts(t *testing.T) {
 	}
 	samples := []collector.ErrorSample{{Service: "storefront"}}
 
-	got := collectInternalHosts(cfg, events, samples, nil, nil)
+	got := collectInternalHosts(newAnalysisConfig(cfg).InternalHosts, events, samples, nil, nil)
 	for _, want := range []string{"billing-db", ".corp.example", "orders-service", "wallet-service", "storefront", "localhost"} {
 		if !slices.Contains(got, want) {
 			t.Errorf("hosts %v missing %q", got, want)
@@ -31,5 +32,27 @@ func TestCollectInternalHosts(t *testing.T) {
 		if slices.Contains(got, bad) {
 			t.Errorf("hosts %v contain %q", got, bad)
 		}
+	}
+
+	// A replay passes the run's final list as the configured hosts
+	// (ADR-0017); with the same data it must give the same set.
+	if again := collectInternalHosts(got, events, samples, nil, nil); !slices.Equal(again, got) {
+		t.Errorf("replayed hosts %v, want %v", again, got)
+	}
+}
+
+func TestNewAnalysisConfig(t *testing.T) {
+	cfg := &config.Config{
+		Lookback:      30 * time.Minute,
+		Services:      map[string]string{"a/b": " orders-service ", "a/c": ".bad", "a/d": " "},
+		InternalHosts: []string{" billing-db ", ".corp.example", ""},
+	}
+	ac := newAnalysisConfig(cfg)
+	if ac.Lookback != 30*time.Minute {
+		t.Errorf("lookback %v, want 30m", ac.Lookback)
+	}
+	slices.Sort(ac.InternalHosts)
+	if want := []string{".corp.example", "billing-db", "orders-service"}; !slices.Equal(ac.InternalHosts, want) {
+		t.Errorf("internal hosts %q, want %q", ac.InternalHosts, want)
 	}
 }
