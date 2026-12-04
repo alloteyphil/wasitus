@@ -3,14 +3,18 @@
 # that someone else's code causes. See README.md.
 #
 #   bench/otel-demo/run.sh up       start lab SigNoz + the demo, send its telemetry to SigNoz
-#   bench/otel-demo/run.sh flags    wait for a baseline, then turn each flag in expected.yaml on and off
+#   bench/otel-demo/run.sh flags    wait for a baseline, then turn each flag in expected.yaml on and off,
+#                                   REPEATS times each (default 2) in an order shuffled with SEED
 #   bench/otel-demo/run.sh reset    turn every flag off
 #   bench/otel-demo/run.sh down     stop the demo (the lab keeps running; make lab-down stops it)
 #
 # OTEL_DEMO_DIR: a clone of github.com/open-telemetry/opentelemetry-demo at
-# tag 3.1.0. Timing (minutes): BASELINE_MIN (default 60), ON_MIN (10), GAP_MIN (15).
-# Writes out/changes.yaml (every flag flip, like a flag audit log) and
-# out/runs.tsv (id, flag on, flag off); score.sh reads both.
+# tag 3.1.0. Timing (minutes): BASELINE_MIN (default 60), ON_MIN (10), GAP_MIN (20).
+# GAP_MIN is longer than score.sh's 15-minute lead, so a run's window starts
+# 5 minutes after the previous run's "off" flip, not on it (pass 1 used 15).
+# Writes out/plan.tsv (the shuffled order and its seed), out/changes.yaml
+# (every flag flip, like a flag audit log), out/runs.tsv (id, flag, on, off)
+# and out/starts.tsv (container starts); score.sh reads them.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -20,7 +24,7 @@ flags_file="$demo/src/flagd/demo.flagd.json"
 out="$here/out"
 baseline_min=${BASELINE_MIN:-60}
 on_min=${ON_MIN:-10}
-gap_min=${GAP_MIN:-15}
+gap_min=${GAP_MIN:-20}
 
 # The demo's .env says DEMO_VERSION=latest even at a release tag; pin the
 # images to the release expected.yaml was written for.
@@ -28,6 +32,7 @@ export DEMO_VERSION=3.1.0
 # The demo's frontend proxy moves off 8080, which the lab's SigNoz uses.
 export ENVOY_PORT=8070
 export OTEL_COLLECTOR_CONFIG_EXTRAS="$here/otelcol-config-extras.yml"
+export BENCH_LOCUSTFILE="$here/locustfile_bench.py"
 demo_compose=(docker compose --project-directory "$demo" -f "$demo/compose.yaml"
   -f "$demo/compose.extras.yaml" -f "$here/compose.bench.yaml")
 
@@ -43,7 +48,13 @@ set_flag() {
   jq -e --arg f "$1" --arg v "$2" '.flags[$f].variants | has($v)' "$flags_file" >/dev/null 2>&1 ||
     { echo "set_flag: $flags_file has no flag $1 with variant $2" >&2; return 1; }
   tmp=$(mktemp)
-  jq --arg f "$1" --arg v "$2" '.flags[$f].defaultVariant = $v' "$flags_file" >"$tmp"
+  # A flag with a targeting rule ignores defaultVariant for the requests the
+  # rule matches. productCatalogFailure ships as {"if": [product_id ==
+  # OLJCESPC7Z, "off", "off"]}, so in pass 1 setting only defaultVariant left
+  # it off. For an "if" rule, the matched branch takes the variant too.
+  jq --arg f "$1" --arg v "$2" '.flags[$f].defaultVariant = $v
+    | if (.flags[$f].targeting.if | type) == "array" and (.flags[$f].targeting.if | length) == 3
+      then .flags[$f].targeting.if[1] = $v else . end' "$flags_file" >"$tmp"
   cat "$tmp" >"$flags_file"
   rm -f "$tmp"
 }
@@ -67,6 +78,29 @@ case "${1:-}" in
     mkdir -p "$out"
     [[ -f "$out/changes.yaml" ]] || echo "# Feature-flag flips during the bench, written by run.sh." >"$out/changes.yaml"
     [[ -f "$out/runs.tsv" ]] || printf 'id\tflag\ton\toff\n' >"$out/runs.tsv"
+    # The plan: every run in expected.yaml REPEATS times (default 2), in an
+    # order shuffled with SEED, so one noisy window does not decide a score.
+    # Written once and kept, so a resumed bench follows the same order. A run
+    # is named ID.rN (its Nth repeat).
+    if [[ ! -s "$out/plan.tsv" ]]; then
+      seed=${SEED:-$RANDOM}
+      expected_json | ruby -rjson -e '
+        reps, seed = Integer(ARGV[0]), Integer(ARGV[1])
+        runs = JSON.parse($stdin.read)["runs"]
+        plan = runs.product((1..reps).to_a).shuffle(random: Random.new(seed))
+        puts "# seed #{seed}, #{reps} repeats"
+        plan.each { |r, n| puts ["#{r["id"]}.r#{n}", r["flag"], r["variant"], r["owner"]].join("\t") }
+      ' "${REPEATS:-2}" "$seed" >"$out/plan.tsv"
+      echo "$(now) plan written: $(($(wc -l <"$out/plan.tsv") - 1)) runs, seed $seed"
+    fi
+    # Every container start while the bench runs, as Docker reports it
+    # (Docker itself keeps only each container's last start). score.sh marks
+    # a run "mixed" when a demo container started inside its window. Starts
+    # while run.sh flags is not running are not recorded.
+    docker events --filter type=container --filter event=start \
+      --format '{{.Time}}{{"\t"}}{{.Actor.Attributes.name}}' >>"$out/starts.tsv" &
+    events_pid=$!
+    trap 'kill "$events_pid" 2>/dev/null || true' EXIT
     echo "$(now) waiting ${baseline_min}m (baseline, or quiet time owed when resuming)"
     sleep $((baseline_min * 60))
     while IFS=$'\t' read -r id flag variant owner; do
@@ -83,7 +117,7 @@ case "${1:-}" in
       record_change "$owner" "flagd: set $flag to $variant"
       # Stopped while the flag is on: turn it off and log that, so flagd and
       # the change log agree. The run gets no runs.tsv row and repeats on
-      # resume; score.sh then sees both attempts' flips for it.
+      # resume; score.sh reads only the flips inside the scored attempt.
       trap 'set_flag "$flag" off; record_change "$owner" "flagd: set $flag to off (bench stopped)"; echo "$(now) $id: stopped, flag off" >&2; exit 130' INT TERM HUP
       # In the background and waited for, so a signal runs the trap at once
       # instead of after the sleep.
@@ -96,7 +130,7 @@ case "${1:-}" in
       printf '%s\t%s\t%s\t%s\n' "$id" "$flag" "$on" "$off" >>"$out/runs.tsv"
       echo "$(now) $id: off; quiet for ${gap_min}m"
       sleep $((gap_min * 60))
-    done < <(expected_json | jq -r '.runs[] | [.id, .flag, .variant, .owner] | @tsv')
+    done < <(grep -v '^#' "$out/plan.tsv")
     echo "$(now) all flags done: bench/otel-demo/score.sh"
     ;;
   reset)

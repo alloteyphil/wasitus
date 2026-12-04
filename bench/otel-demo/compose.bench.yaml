@@ -1,9 +1,33 @@
 # Added to the OpenTelemetry Demo's own compose files by run.sh: lets the
 # demo's collector reach the wasitus lab's SigNoz (network signoz-network,
-# created by `make lab-up`).
+# created by `make lab-up`), and runs the load generator without its calls
+# to the demo's agent, which core mode does not start (locustfile_bench.py).
 services:
   otel-collector:
     networks: [default, signoz-network]
+
+  load-generator:
+    environment:
+      - LOCUST_LOCUSTFILE=bench_locustfile.py
+    volumes:
+      - ${BENCH_LOCUSTFILE:?set by run.sh}:/usr/src/app/bench_locustfile.py:ro
+
+  # Memory limits raised for the bench (pass 2). The demo sizes them for a
+  # Kubernetes node; in pass 1 product-catalog and checkout restarted on their
+  # own, and at start-up (4 Dec 2026) flagd ran at 95% of its limit,
+  # frontend-proxy 93%, astronomy-db 89%. The demo's files stay unchanged.
+  flagd:
+    deploy: {resources: {limits: {memory: 150M}}}        # demo: 75M
+  frontend-proxy:
+    deploy: {resources: {limits: {memory: 180M}}}        # demo: 90M
+  astronomy-db:
+    deploy: {resources: {limits: {memory: 160M}}}        # demo: 80M
+  frontend:
+    deploy: {resources: {limits: {memory: 400M}}}        # demo: 250M
+  product-catalog:
+    deploy: {resources: {limits: {memory: 64M}}}         # demo: 20M
+  checkout:
+    deploy: {resources: {limits: {memory: 64M}}}         # demo: 20M
 
 networks:
   signoz-network:

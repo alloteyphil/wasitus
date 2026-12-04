@@ -19,6 +19,7 @@ go.work.sum
 
 # caches
 .wasitus-cache/
+__pycache__/
 
 # editors / OS
 .DS_Store
