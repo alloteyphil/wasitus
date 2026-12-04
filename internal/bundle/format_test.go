@@ -225,7 +225,11 @@ func TestIPAddresses(t *testing.T) {
 		{"Cache::Get; std::vector", nil},
 		{"loopback ::1 and bare ::", nil},
 		{"at 12:30:45, mac aa:bb:cc:dd:ee:ff", nil},
-		{"x2001:db8::1 is not alone", nil},
+		{"x2001:db8::1 is glued on", []string{"db8::1"}}, // read as key "x2001": over-listing is the safe side
+		{"client ip:2001:db8::1 refused", []string{"2001:db8::1"}},
+		{"peer:fe80::1%eth0 timeout", []string{"fe80::1"}},
+		{"node:2001:db8::1", []string{"2001:db8::1"}}, // key ends in hex letters
+		{"Foo::dead::beef and std::vector", nil},
 	} {
 		if got := ipAddresses(tt.text); !reflect.DeepEqual(got, tt.want) {
 			t.Errorf("ipAddresses(%q) = %q, want %q", tt.text, got, tt.want)

@@ -107,16 +107,26 @@ var ipv4 = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
 var ipv6Candidate = regexp.MustCompile(`[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*`)
 
 // ipAddresses returns the IPv4 and IPv6 addresses in text. An IPv6 address
-// must stand alone (no letter, digit or _ either side, so "Cache::Get" and
-// "Option::unwrap" are not addresses), have two non-empty groups (not "::"
-// or "::1") and parse. IPv4-mapped addresses are listed by their IPv4 part.
+// must not run into a letter, digit or _ ("Cache::Get" and "Option::unwrap"
+// are not addresses), have two non-empty groups (not "::" or "::1") and
+// parse. A key glued on with one colon ("ip:2001:db8::1") is cut off; one
+// glued on with "::" is code. IPv4-mapped addresses are listed by their IPv4
+// part.
 func ipAddresses(text string) []string {
 	out := ipv4.FindAllString(text, -1)
 	for _, loc := range ipv6Candidate.FindAllStringIndex(text, -1) {
-		if loc[0] > 0 && isWordByte(text[loc[0]-1]) || loc[1] < len(text) && isWordByte(text[loc[1]]) {
+		if loc[1] < len(text) && isWordByte(text[loc[1]]) {
 			continue
 		}
-		c := strings.TrimRight(text[loc[0]:loc[1]], ".")
+		c := text[loc[0]:loc[1]]
+		if loc[0] > 0 && isWordByte(text[loc[0]-1]) {
+			i := strings.IndexByte(c, ':')
+			if strings.HasPrefix(c[i:], "::") {
+				continue
+			}
+			c = c[i+1:]
+		}
+		c = strings.TrimRight(c, ".")
 		groups := 0
 		for _, g := range strings.Split(c, ":") {
 			if g != "" {
