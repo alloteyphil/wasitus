@@ -7,7 +7,6 @@ import (
 	"github.com/alloteyphil/wasitus/internal/collector"
 	"github.com/alloteyphil/wasitus/internal/collector/expiry"
 	"github.com/alloteyphil/wasitus/internal/collector/probe"
-	"github.com/alloteyphil/wasitus/internal/collector/prometheus"
 	"github.com/alloteyphil/wasitus/internal/collector/signoz"
 	"github.com/alloteyphil/wasitus/internal/collector/statuspage"
 	"github.com/alloteyphil/wasitus/internal/config"
@@ -97,9 +96,8 @@ func (b builtSources) signozUnusable(failures []collector.Failure) bool {
 }
 
 // trafficUnusable reports whether a traffic backend (SigNoz, Prometheus) is
-// configured but none can be used: analysisSources then leaves traffic out.
+// configured but analysisSources leaves traffic out, because each failed
+// fatally. Derived from analysisSources, so the two cannot drift apart.
 func (b builtSources) trafficUnusable(failures []collector.Failure) bool {
-	signozOK := b.signoz != nil && !b.signozUnusable(failures)
-	promOK := b.prometheus != nil && !hasFatalFailure(failures, prometheus.Source, prometheus.IsFatal)
-	return (b.signoz != nil || b.prometheus != nil) && !signozOK && !promOK
+	return (b.signoz != nil || b.prometheus != nil) && b.analysisSources(failures).Traffic == nil
 }
