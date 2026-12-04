@@ -133,5 +133,5 @@ func mdEscapeURL(s string) string {
 		")", "%29",
 		"|", "%7C",
 	)
-	return replacer.Replace(s)
+	return SafeText(replacer.Replace(s))
 }

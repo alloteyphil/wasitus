@@ -230,6 +230,9 @@ tunes them.
   same redactor before writing, except structural values (IDs, alert
   fingerprints and states, hosts), and replayed at once through
   `analyzeIncident` to record whether the verdict survived redaction.
+  `wasitus replay FILE` decodes a bundle and runs the same `replayBundle`
+  path, then renders it; `cmd/wasitus/testdata/bundles` holds bundles that
+  `TestBundleFixtures` replays against a `want` verdict each.
 
 ## 8. Configuration
 

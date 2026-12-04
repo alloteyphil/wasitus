@@ -127,6 +127,14 @@ file. Writing a bundle replays it at once; if redaction changed the verdict,
 wasitus warns and the bundle records `replay_matches: false`. If the file
 cannot be written, wasitus exits `1` after printing the timeline.
 
+`wasitus replay [--format table|markdown|json] FILE` renders the timeline and
+verdict from a bundle, offline and with no config file. Times are shown in
+UTC (a bundle does not record the timezone), events have no links, and text
+stays redacted. When this build's verdict differs from the one the bundle
+records (other rules or thresholds), or the bundle records
+`replay_matches: false`, replay says so on stderr. The exit code is `3` when
+the run that wrote the bundle had collection failures, as that run's was.
+
 Built-in fingerprint rules cover common code, dependency, account/billing, rate
 limit, and certificate/token expiry patterns. Set `rules_file` in your config
 YAML to add extra rules for your own providers without modifying `wasitus`.

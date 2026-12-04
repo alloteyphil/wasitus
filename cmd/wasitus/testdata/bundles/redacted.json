@@ -1,0 +1,165 @@
+{
+  "bundle_version": 1,
+  "wasitus": {
+    "version": ""
+  },
+  "header": {
+    "note": "Personal data and secrets are redacted (internal/redact). The names listed here, the rest of each error message, the traffic volumes and the user rules file (rules_file: true) are not: read this before sharing the bundle.",
+    "services": [
+      "orders-service",
+      "storefront"
+    ],
+    "hosts": [
+      "api.mockpay.test",
+      "orders-service"
+    ],
+    "traffic_volumes": false,
+    "rules_file": false
+  },
+  "from": "2026-11-26T09:00:00Z",
+  "to": "2026-11-26T09:30:00Z",
+  "lookback": "1h0m0s",
+  "now": "2026-11-26T09:31:00Z",
+  "state": {
+    "analysis_ran": true,
+    "errors_source": "ok",
+    "errors_source_name": "signoz",
+    "traffic_source": "none"
+  },
+  "internal_hosts": [
+    "orders-service"
+  ],
+  "events": [
+    {
+      "id": "changes-file:1",
+      "time": "2026-11-26T08:40:00Z",
+      "kind": "change",
+      "source": "changes-file",
+      "service": "storefront",
+      "title": "Deployed v3 by [email]",
+      "severity": "info"
+    }
+  ],
+  "error_queries": [
+    {
+      "from": "2026-11-26T09:00:00Z",
+      "to": "2026-11-26T09:30:00Z",
+      "samples": [
+        {
+          "signal": "",
+          "time": "2026-11-26T09:00:00Z",
+          "service": "orders-service",
+          "outbound": true,
+          "http_status": 503,
+          "server_address": "api.mockpay.test",
+          "message": "upstream unavailable charging [card] for [email], [phone]"
+        },
+        {
+          "signal": "",
+          "time": "2026-11-26T09:01:00Z",
+          "service": "orders-service",
+          "outbound": true,
+          "http_status": 503,
+          "server_address": "api.mockpay.test",
+          "message": "upstream unavailable charging [card] for [email], [phone]"
+        },
+        {
+          "signal": "",
+          "time": "2026-11-26T09:02:00Z",
+          "service": "orders-service",
+          "outbound": true,
+          "http_status": 503,
+          "server_address": "api.mockpay.test",
+          "message": "upstream unavailable charging [card] for [email], [phone]"
+        },
+        {
+          "signal": "",
+          "time": "2026-11-26T09:03:00Z",
+          "service": "orders-service",
+          "outbound": true,
+          "http_status": 503,
+          "server_address": "api.mockpay.test",
+          "message": "upstream unavailable charging [card] for [email], [phone]"
+        },
+        {
+          "signal": "",
+          "time": "2026-11-26T09:04:00Z",
+          "service": "orders-service",
+          "outbound": true,
+          "http_status": 503,
+          "server_address": "api.mockpay.test",
+          "message": "upstream unavailable charging [card] for [email], [phone]"
+        },
+        {
+          "signal": "",
+          "time": "2026-11-26T09:05:00Z",
+          "service": "orders-service",
+          "outbound": true,
+          "http_status": 503,
+          "server_address": "api.mockpay.test",
+          "message": "upstream unavailable charging [card] for [email], [phone]"
+        },
+        {
+          "signal": "",
+          "time": "2026-11-26T09:06:00Z",
+          "service": "orders-service",
+          "outbound": true,
+          "http_status": 503,
+          "server_address": "api.mockpay.test",
+          "message": "upstream unavailable charging [card] for [email], [phone]"
+        },
+        {
+          "signal": "",
+          "time": "2026-11-26T09:07:00Z",
+          "service": "orders-service",
+          "outbound": true,
+          "http_status": 503,
+          "server_address": "api.mockpay.test",
+          "message": "upstream unavailable charging [card] for [email], [phone]"
+        },
+        {
+          "signal": "",
+          "time": "2026-11-26T09:08:00Z",
+          "service": "orders-service",
+          "outbound": true,
+          "http_status": 503,
+          "server_address": "api.mockpay.test",
+          "message": "upstream unavailable charging [card] for [email], [phone]"
+        },
+        {
+          "signal": "",
+          "time": "2026-11-26T09:09:00Z",
+          "service": "orders-service",
+          "outbound": true,
+          "http_status": 503,
+          "server_address": "api.mockpay.test",
+          "message": "upstream unavailable charging [card] for [email], [phone]"
+        },
+        {
+          "signal": "",
+          "time": "2026-11-26T09:10:00Z",
+          "service": "orders-service",
+          "outbound": true,
+          "http_status": 503,
+          "server_address": "api.mockpay.test",
+          "message": "upstream unavailable charging [card] for [email], [phone]"
+        },
+        {
+          "signal": "",
+          "time": "2026-11-26T09:11:00Z",
+          "service": "orders-service",
+          "outbound": true,
+          "http_status": 503,
+          "server_address": "api.mockpay.test",
+          "message": "upstream unavailable charging [card] for [email], [phone]"
+        }
+      ]
+    }
+  ],
+  "verdict": {
+    "side": "EXTERNAL",
+    "cause": "dependency",
+    "confidence": "high"
+  },
+  "replay_matches": true
+}

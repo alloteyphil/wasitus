@@ -1,0 +1,918 @@
+{
+  "bundle_version": 1,
+  "wasitus": {
+    "version": "0.0.0-dev"
+  },
+  "header": {
+    "note": "Personal data and secrets are redacted (internal/redact). The names listed here, the rest of each error message, the traffic volumes and the user rules file (rules_file: true) are not: read this before sharing the bundle.",
+    "services": [
+      "orders-service",
+      "wallet-service"
+    ],
+    "hosts": [
+      "127.0.0.1",
+      "localhost",
+      "mockpay",
+      "orders-service",
+      "wallet-service"
+    ],
+    "traffic_volumes": true,
+    "rules_file": false
+  },
+  "from": "2026-11-26T09:00:00Z",
+  "to": "2026-11-26T09:15:00Z",
+  "lookback": "1h0m0s",
+  "now": "2026-11-26T10:00:00Z",
+  "state": {
+    "analysis_ran": true,
+    "errors_source": "ok",
+    "errors_source_name": "signoz",
+    "traffic_source": "ok",
+    "traffic_source_name": "signoz",
+    "no_change_source": true
+  },
+  "internal_hosts": [
+    "127.0.0.1",
+    "localhost",
+    "orders-service",
+    "wallet-service"
+  ],
+  "events": [
+    {
+      "id": "signoz:errors:orders-service:1795683660000",
+      "time": "2026-11-26T09:01:00Z",
+      "end": "2026-11-26T09:01:30Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "orders-service",
+      "title": "2 error spans (orders-service fault injected: internal error)",
+      "severity": "warning"
+    },
+    {
+      "id": "signoz:errors:wallet-service:1795683840000",
+      "time": "2026-11-26T09:04:00Z",
+      "end": "2026-11-26T09:07:30Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "wallet-service",
+      "title": "4 error spans (mockpay rejected the charge: HTTP 503 ServiceUnavailable: Payments are temporarily unavailable.)",
+      "severity": "warning"
+    }
+  ],
+  "error_queries": [
+    {
+      "from": "2026-11-26T09:00:00Z",
+      "to": "2026-11-26T09:15:00Z",
+      "samples": [
+        {
+          "id": "S8-win-0001",
+          "trace_id": "tr-S8-win-0001",
+          "span_id": "S8-win-0001",
+          "signal": "traces",
+          "time": "2026-11-26T09:01:00Z",
+          "service": "orders-service",
+          "http_status": 500,
+          "exception_type": "*errors.errorString",
+          "message": "orders-service fault injected: internal error"
+        },
+        {
+          "id": "S8-win-0002",
+          "trace_id": "tr-S8-win-0002",
+          "span_id": "S8-win-0002",
+          "signal": "traces",
+          "time": "2026-11-26T09:01:30Z",
+          "service": "orders-service",
+          "http_status": 500,
+          "exception_type": "*errors.errorString",
+          "message": "orders-service fault injected: internal error"
+        },
+        {
+          "id": "S8-win-0003",
+          "trace_id": "tr-S8-win-0003",
+          "span_id": "S8-win-0003",
+          "signal": "traces",
+          "time": "2026-11-26T09:04:00Z",
+          "service": "wallet-service",
+          "outbound": true,
+          "http_status": 503,
+          "server_address": "mockpay",
+          "exception_type": "*fmt.wrapError",
+          "message": "mockpay rejected the charge: HTTP 503 ServiceUnavailable: Payments are temporarily unavailable."
+        },
+        {
+          "id": "S8-win-0004",
+          "trace_id": "tr-S8-win-0004",
+          "span_id": "S8-win-0004",
+          "signal": "traces",
+          "time": "2026-11-26T09:04:30Z",
+          "service": "wallet-service",
+          "outbound": true,
+          "http_status": 503,
+          "server_address": "mockpay",
+          "exception_type": "*fmt.wrapError",
+          "message": "mockpay rejected the charge: HTTP 503 ServiceUnavailable: Payments are temporarily unavailable."
+        },
+        {
+          "id": "S8-win-0005",
+          "trace_id": "tr-S8-win-0005",
+          "span_id": "S8-win-0005",
+          "signal": "traces",
+          "time": "2026-11-26T09:07:00Z",
+          "service": "wallet-service",
+          "outbound": true,
+          "http_status": 429,
+          "server_address": "mockpay",
+          "exception_type": "*fmt.wrapError",
+          "message": "mockpay rejected the charge: HTTP 429 RateLimited: Too many requests."
+        },
+        {
+          "id": "S8-win-0006",
+          "trace_id": "tr-S8-win-0006",
+          "span_id": "S8-win-0006",
+          "signal": "traces",
+          "time": "2026-11-26T09:07:30Z",
+          "service": "wallet-service",
+          "outbound": true,
+          "http_status": 429,
+          "server_address": "mockpay",
+          "exception_type": "*fmt.wrapError",
+          "message": "mockpay rejected the charge: HTTP 429 RateLimited: Too many requests."
+        }
+      ]
+    },
+    {
+      "from": "2026-11-26T08:00:00Z",
+      "to": "2026-11-26T08:59:59.999Z",
+      "samples": []
+    }
+  ],
+  "traffic_queries": [
+    {
+      "from": "2026-11-26T09:00:00Z",
+      "to": "2026-11-26T09:15:00Z",
+      "step": "5m0s",
+      "buckets": {
+        "orders-service": [
+          {
+            "start": "2026-11-26T09:00:00Z",
+            "requests": 610,
+            "errors": 2
+          },
+          {
+            "start": "2026-11-26T09:05:00Z",
+            "requests": 610,
+            "errors": 2
+          },
+          {
+            "start": "2026-11-26T09:10:00Z",
+            "requests": 610,
+            "errors": 2
+          }
+        ],
+        "wallet-service": [
+          {
+            "start": "2026-11-26T09:00:00Z",
+            "requests": 610,
+            "errors": 4
+          },
+          {
+            "start": "2026-11-26T09:05:00Z",
+            "requests": 610,
+            "errors": 4
+          },
+          {
+            "start": "2026-11-26T09:10:00Z",
+            "requests": 610,
+            "errors": 4
+          }
+        ]
+      }
+    },
+    {
+      "from": "2026-11-19T08:55:00Z",
+      "to": "2026-11-26T09:00:00Z",
+      "step": "5m0s",
+      "buckets": {
+        "orders-service": [
+          {
+            "start": "2026-11-19T08:55:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-19T09:00:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-19T09:05:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-19T09:10:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-19T09:15:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-19T09:20:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-19T09:25:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-19T09:30:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-20T08:45:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-20T08:50:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-20T08:55:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-20T09:00:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-20T09:05:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-20T09:10:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-20T09:15:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-20T09:20:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-20T09:25:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-20T09:30:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-21T08:45:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-21T08:50:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-21T08:55:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-21T09:00:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-21T09:05:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-21T09:10:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-21T09:15:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-21T09:20:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-21T09:25:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-21T09:30:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-22T08:45:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-22T08:50:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-22T08:55:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-22T09:00:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-22T09:05:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-22T09:10:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-22T09:15:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-22T09:20:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-22T09:25:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-22T09:30:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-23T08:45:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-23T08:50:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-23T08:55:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-23T09:00:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-23T09:05:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-23T09:10:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-23T09:15:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-23T09:20:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-23T09:25:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-23T09:30:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-24T08:45:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-24T08:50:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-24T08:55:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-24T09:00:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-24T09:05:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-24T09:10:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-24T09:15:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-24T09:20:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-24T09:25:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-24T09:30:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-25T08:45:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-25T08:50:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-25T08:55:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-25T09:00:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-25T09:05:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-25T09:10:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-25T09:15:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-25T09:20:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-25T09:25:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-25T09:30:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-26T08:45:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-26T08:50:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-26T08:55:00Z",
+            "requests": 600,
+            "errors": 0
+          }
+        ],
+        "wallet-service": [
+          {
+            "start": "2026-11-19T08:55:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-19T09:00:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-19T09:05:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-19T09:10:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-19T09:15:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-19T09:20:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-19T09:25:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-19T09:30:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-20T08:45:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-20T08:50:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-20T08:55:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-20T09:00:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-20T09:05:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-20T09:10:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-20T09:15:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-20T09:20:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-20T09:25:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-20T09:30:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-21T08:45:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-21T08:50:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-21T08:55:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-21T09:00:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-21T09:05:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-21T09:10:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-21T09:15:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-21T09:20:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-21T09:25:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-21T09:30:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-22T08:45:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-22T08:50:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-22T08:55:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-22T09:00:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-22T09:05:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-22T09:10:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-22T09:15:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-22T09:20:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-22T09:25:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-22T09:30:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-23T08:45:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-23T08:50:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-23T08:55:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-23T09:00:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-23T09:05:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-23T09:10:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-23T09:15:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-23T09:20:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-23T09:25:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-23T09:30:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-24T08:45:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-24T08:50:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-24T08:55:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-24T09:00:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-24T09:05:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-24T09:10:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-24T09:15:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-24T09:20:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-24T09:25:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-24T09:30:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-25T08:45:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-25T08:50:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-25T08:55:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-25T09:00:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-25T09:05:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-25T09:10:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-25T09:15:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-25T09:20:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-25T09:25:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-25T09:30:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-26T08:45:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-26T08:50:00Z",
+            "requests": 600,
+            "errors": 0
+          },
+          {
+            "start": "2026-11-26T08:55:00Z",
+            "requests": 600,
+            "errors": 0
+          }
+        ]
+      }
+    }
+  ],
+  "verdict": {
+    "side": "UNKNOWN",
+    "confidence": "low"
+  },
+  "replay_matches": true
+}

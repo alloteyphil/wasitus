@@ -1,0 +1,8 @@
+{
+  "verdict": {
+    "side": "EXTERNAL",
+    "cause": "limit",
+    "confidence": "medium"
+  },
+  "replay_matches": true
+}

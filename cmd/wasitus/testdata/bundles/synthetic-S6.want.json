@@ -1,0 +1,8 @@
+{
+  "verdict": {
+    "side": "EXTERNAL",
+    "cause": "traffic",
+    "confidence": "high"
+  },
+  "replay_matches": true
+}
