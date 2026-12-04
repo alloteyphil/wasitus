@@ -2,18 +2,20 @@ package bundle
 
 import (
 	"maps"
+	"net"
 	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/alloteyphil/wasitus/internal/collector/statuspage"
+	"github.com/alloteyphil/wasitus/internal/fingerprint"
 	"github.com/alloteyphil/wasitus/internal/redact"
 )
 
 // headerNote is the header's first line.
 const headerNote = "Personal data and secrets are redacted (internal/redact). " +
-	"The names listed here, the rest of each error message and the traffic volumes are not: " +
-	"read this list before sharing the bundle."
+	"The names listed here, the rest of each error message, the traffic volumes and " +
+	"the user rules file (rules_file: true) are not: read this before sharing the bundle."
 
 // Redact makes b safe to write (ADR-0017 decisions 3 and 4), in place, and
 // fills its header. Free text goes through r. Structural values (IDs, the
@@ -43,6 +45,11 @@ func (b *Bundle) Redact(r *redact.Redactor, sampleAttrKeys []string) {
 		q := &b.TrafficQueries[i]
 		q.Warnings = redactAll(q.Warnings, r)
 		q.Error = r.String(q.Error)
+	}
+	// A probe target is usually the probed URL, which may carry credentials;
+	// the verdict does not decide on it, it only names it.
+	for i := range b.Probes {
+		b.Probes[i].Target = r.String(b.Probes[i].Target)
 	}
 	b.Failures = redactAll(b.Failures, r)
 	b.Header = b.header()
@@ -95,6 +102,20 @@ func redactAll(in []string, r *redact.Redactor) []string {
 // ipv4 finds IPv4 addresses, which redaction keeps on purpose.
 var ipv4 = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
 
+// ipv6Candidate finds text that may be an IPv6 address; net.ParseIP decides.
+var ipv6Candidate = regexp.MustCompile(`[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}`)
+
+// ipAddresses returns the IPv4 and IPv6 addresses in text.
+func ipAddresses(text string) []string {
+	out := ipv4.FindAllString(text, -1)
+	for _, c := range ipv6Candidate.FindAllString(text, -1) {
+		if ip := net.ParseIP(c); ip != nil && ip.To4() == nil {
+			out = append(out, ip.String())
+		}
+	}
+	return out
+}
+
 // header lists what the bundle holds that redaction keeps.
 func (b *Bundle) header() Header {
 	sets := map[string]map[string]bool{}
@@ -107,10 +128,17 @@ func (b *Bundle) header() Header {
 		}
 		sets[set][v] = true
 	}
+	// ips lists the IP addresses and the hosts (URLs, host='...') that free
+	// text names: redaction keeps both.
 	ips := func(texts ...string) {
 		for _, t := range texts {
-			for _, ip := range ipv4.FindAllString(t, -1) {
+			for _, ip := range ipAddresses(t) {
 				add("ip", ip)
+			}
+			for _, h := range fingerprint.MessageHosts(t) {
+				if net.ParseIP(h) == nil {
+					add("host", h)
+				}
 			}
 		}
 	}
@@ -159,6 +187,7 @@ func (b *Bundle) header() Header {
 	for _, p := range b.Probes {
 		add("provider", p.Provider)
 		add("probe", p.Target)
+		ips(p.Target)
 		for _, h := range p.Hosts {
 			add("host", h)
 		}
@@ -183,5 +212,6 @@ func (b *Bundle) header() Header {
 		ProbeTargets:   list("probe"),
 		ExpirySubjects: list("expiry"),
 		TrafficVolumes: volumes,
+		RulesFile:      b.Rules != "",
 	}
 }

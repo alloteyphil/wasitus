@@ -27,22 +27,22 @@ func sample() *Bundle {
 			TrafficSource: SourceOK, TrafficSourceName: "signoz", ExpiryConfigured: true, ProbesConfigured: true},
 		InternalHosts: []string{"localhost", "orders-service"},
 		Events: []event.Event{
-			{ID: "github:acme/shop:pr:7", Time: t0, Kind: event.KindChange, Source: "github", Service: "orders-service",
-				Title: "Fix checkout for jane@example.com", Link: "https://github.com/acme/shop/pull/7",
+			{ID: "github:acme/shop:pr:7", Time: t0, Kind: event.KindChange, Source: "github", Service: "orders-service", Severity: event.SeverityInfo,
+				Title: "Fix checkout for jane@example.com, see https://wiki.acme.test/runbook", Link: "https://github.com/acme/shop/pull/7",
 				Attrs: map[string]string{"change_type": "deploy", "author": "jane", "sha": "abc123"}},
-			{ID: "a1", Time: t0.Add(2 * time.Minute), Kind: event.KindSymptom, Source: "signoz", Service: "orders-service",
+			{ID: "a1", Time: t0.Add(2 * time.Minute), Kind: event.KindSymptom, Source: "signoz", Service: "orders-service", Severity: event.SeverityCritical,
 				Title: "High error rate", Link: "http://signoz/alerts/1",
 				Attrs: map[string]string{"state": "firing", "fingerprint": "4146700350817127748", "rule_name": "Errors for jane@example.com", "rule_id": "1"}},
-			{ID: "sp1", Time: t0, Kind: event.KindExternal, Source: "statuspage", Title: "Payments down",
+			{ID: "sp1", Time: t0, Kind: event.KindExternal, Source: "statuspage", Title: "Payments down", Severity: event.SeverityWarning,
 				Attrs: map[string]string{"provider": "mockpay", "provider_hosts": "mockpay,api.mockpay.test", "relevant": "true", "impact": "major", "incident": "Payments down", "components": "API"}},
 		},
 		ErrorQueries: []ErrorQuery{{From: t0, To: t0.Add(30 * time.Minute), Samples: []collector.ErrorSample{
-			{Time: t0.Add(3 * time.Minute), Service: "orders-service", ServerAddress: "10.0.0.7", Message: "card 4111 1111 1111 1111 declined from 10.1.2.3",
+			{Time: t0.Add(3 * time.Minute), Service: "orders-service", ServerAddress: "10.0.0.7", Message: "card 4111 1111 1111 1111 declined from 10.1.2.3 via [2001:db8::1]",
 				ExceptionType: "PaymentError", Attrs: map[string]string{"code": "x", "user.email": "jane@example.com"}},
 		}, Warnings: []string{"note for jane@example.com"}}},
 		TrafficQueries: []TrafficQuery{{From: t0, To: t0.Add(30 * time.Minute), Step: "5m0s",
 			Buckets: map[string][]collector.TrafficBucket{"storefront": {{Start: t0, Requests: 100, Errors: 3}}}}},
-		Probes:   []ProbeHistory{{Provider: "mockpay", Target: "https://api.mockpay.test/ping", Hosts: []string{"api.mockpay.test"}, First: t0, Steps: []int8{1, 2}, Runs: []ProbeRun{{Start: t0, End: &end}}}},
+		Probes:   []ProbeHistory{{Provider: "mockpay", Target: "https://probe:s3cretpw@api.mockpay.test/ping?api_key=abcdef123456", Hosts: []string{"api.mockpay.test"}, First: t0, Steps: []int8{1, 2}, Runs: []ProbeRun{{Start: t0, End: &end}}}},
 		Expiries: []Expiry{{Kind: "certificate", Subject: "shop.test:443", Expires: t0, CheckedAt: t0.Add(40 * time.Minute)}},
 		Failures: []string{"github: token for jane@example.com rejected"},
 		Verdict:  &Verdict{Side: "OUR_SIDE", Cause: "change", Confidence: "high", ChangeID: "github:acme/shop:pr:7"},
@@ -69,18 +69,29 @@ func TestDecodeRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	edit := func(old, new string) string { return strings.Replace(string(valid), old, new, 1) }
+	// edit changes the encoded sample; a pattern it does not find fails the
+	// test, so a case can never test the valid bundle by mistake.
+	edit := func(old, new string) string {
+		if !strings.Contains(string(valid), old) {
+			t.Fatalf("encoded sample has no %s", old)
+		}
+		return strings.Replace(string(valid), old, new, 1)
+	}
 	tests := []struct {
 		name, data, want string
 	}{
 		{"not JSON", "{", "decode bundle"},
 		{"no version", `{"from": "2026-11-26T09:00:00Z"}`, "not an evidence bundle"},
-		{"newer version", edit(`"bundle_version": 1`, `"bundle_version": 2`), "unsupported bundle version 2"},
-		{"unknown field", edit(`"bundle_version": 1,`, `"bundle_version": 1, "extra": true,`), "unknown field"},
-		{"window backwards", edit(`"to": "2026-11-26T09:30:00Z"`, `"to": "2026-11-26T08:00:00Z"`), "to is not after from"},
-		{"bad lookback", edit(`"lookback": "1h0m0s"`, `"lookback": "soon"`), "lookback"},
-		{"bad source state", edit(`"errors_source": "ok"`, `"errors_source": "maybe"`), "source state"},
-		{"bad step", edit(`"step": "5m0s"`, `"step": "0s"`), "not a positive duration"},
+		{"newer version", edit(`"bundle_version":1`, `"bundle_version":2`), "unsupported bundle version 2"},
+		{"unknown field", edit(`"bundle_version":1,`, `"bundle_version":1,"extra":true,`), "unknown field"},
+		{"window backwards", edit(`"to":"2026-11-26T09:30:00Z"`, `"to":"2026-11-26T08:00:00Z"`), "to is not after from"},
+		{"no now", edit(`"now":"2026-11-26T09:40:00Z"`, `"now":"0001-01-01T00:00:00Z"`), "must be set"},
+		{"bad lookback", edit(`"lookback":"1h0m0s"`, `"lookback":"soon"`), "lookback"},
+		{"negative lookback", edit(`"lookback":"1h0m0s"`, `"lookback":"-1h0m0s"`), "want 0 to 24h0m0s"},
+		{"huge lookback", edit(`"lookback":"1h0m0s"`, `"lookback":"2562047h"`), "want 0 to 24h0m0s"},
+		{"invalid event", edit(`"kind":"change"`, `"kind":"rumour"`), "invalid kind"},
+		{"bad source state", edit(`"errors_source":"ok"`, `"errors_source":"maybe"`), "source state"},
+		{"bad step", edit(`"step":"5m0s"`, `"step":"0s"`), "not a positive duration"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -90,7 +101,7 @@ func TestDecodeRefuses(t *testing.T) {
 			}
 		})
 	}
-	if _, err := Decode([]byte(edit(`"bundle_version": 1`, `"bundle_version": 2`))); !errors.Is(err, ErrVersion) {
+	if _, err := Decode([]byte(edit(`"bundle_version":1`, `"bundle_version":2`))); !errors.Is(err, ErrVersion) {
 		t.Errorf("newer version: %v, want ErrVersion", err)
 	}
 }
@@ -175,17 +186,26 @@ func TestRedact(t *testing.T) {
 	h := b.Header
 	checks := map[string]struct{ got, want []string }{
 		"services":     {h.Services, []string{"orders-service", "storefront"}},
-		"hosts":        {h.Hosts, []string{"10.0.0.7", "api.mockpay.test", "localhost", "mockpay", "orders-service"}},
-		"ips":          {h.IPAddresses, []string{"10.0.0.7", "10.1.2.3"}},
+		"hosts":        {h.Hosts, []string{"10.0.0.7", "api.mockpay.test", "localhost", "mockpay", "orders-service", "wiki.acme.test"}},
+		"ips":          {h.IPAddresses, []string{"10.0.0.7", "10.1.2.3", "2001:db8::1"}},
 		"repositories": {h.Repositories, []string{"acme/shop"}},
 		"providers":    {h.Providers, []string{"mockpay"}},
-		"probes":       {h.ProbeTargets, []string{"https://api.mockpay.test/ping"}},
+		"probes":       {h.ProbeTargets, []string{b.Probes[0].Target}},
 		"expiry":       {h.ExpirySubjects, []string{"shop.test:443"}},
 	}
 	for name, c := range checks {
 		if !reflect.DeepEqual(c.got, c.want) {
 			t.Errorf("header %s = %q, want %q", name, c.got, c.want)
 		}
+	}
+	// The probe target is redacted, in the probes and in the header.
+	for _, s := range []string{b.Probes[0].Target, strings.Join(h.ProbeTargets, " ")} {
+		if strings.Contains(s, "s3cretpw") || strings.Contains(s, "abcdef123456") {
+			t.Errorf("probe target keeps a secret: %q", s)
+		}
+	}
+	if h.RulesFile {
+		t.Error("rules_file set with no rules")
 	}
 	if !h.TrafficVolumes || h.Note == "" {
 		t.Errorf("header traffic volumes %v, note %q", h.TrafficVolumes, h.Note)

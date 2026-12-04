@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -117,6 +118,71 @@ func TestBundleRecordsReplayMismatch(t *testing.T) {
 	}
 	if got.ReplayMatches == nil || *got.ReplayMatches || got.Replayed == nil || *got.Replayed == v {
 		t.Errorf("replay_matches %v, replayed %+v, live %+v: want a recorded mismatch", got.ReplayMatches, got.Replayed, v)
+	}
+	if !got.Header.RulesFile {
+		t.Error("header does not say the rules file is included")
+	}
+}
+
+// mismatchSeed is an unredacted bundle like the one above, encoded: a seed
+// for FuzzReplay that reaches the whole analysis.
+func mismatchSeed(tb testing.TB) []byte {
+	tb.Helper()
+	from := blameT0
+	var samples []collector.ErrorSample
+	for i := range 12 {
+		samples = append(samples, collector.ErrorSample{Time: from.Add(time.Duration(i) * time.Minute), Service: "orders-service",
+			Outbound: true, ServerAddress: "api.mockpay.test", HTTPStatus: 503, Message: "upstream unavailable"})
+	}
+	b := &bundle.Bundle{
+		Version: bundle.Version, From: from, To: from.Add(30 * time.Minute), Lookback: "1h0m0s", Now: from.Add(31 * time.Minute),
+		State:         bundle.State{AnalysisRan: true, ErrorsSource: bundle.SourceOK, ErrorsSourceName: "signoz", TrafficSource: bundle.SourceNone},
+		InternalHosts: []string{"orders-service"},
+		ErrorQueries:  []bundle.ErrorQuery{{From: from, To: from.Add(30 * time.Minute), Samples: samples}},
+	}
+	data, err := bundle.Encode(b)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return data
+}
+
+// FuzzReplay decodes a bundle and runs the analysis on it, as `wasitus
+// replay` will: whatever Decode accepts must replay without panicking.
+func FuzzReplay(f *testing.F) {
+	f.Add(mismatchSeed(f))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		b, err := bundle.Decode(data)
+		if err != nil {
+			return
+		}
+		if _, err := replayBundle(b); err != nil {
+			t.Fatalf("Decode accepted a bundle replay cannot use: %v", err)
+		}
+	})
+}
+
+func TestWriteFileAtomic(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "b.json")
+	if err := os.WriteFile(path, []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeFileAtomic(path, []byte("new")); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || string(data) != "new" {
+		t.Fatalf("content %q, %v", data, err)
+	}
+	if info, _ := os.Stat(path); runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		t.Errorf("mode %v after replacing a 0644 file, want 0600", info.Mode().Perm())
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Errorf("left %d files in the directory, want only the bundle", len(entries))
+	}
+	if err := writeFileAtomic(filepath.Join(dir, "missing", "b.json"), []byte("x")); err == nil {
+		t.Error("no error writing into a missing directory")
 	}
 }
 

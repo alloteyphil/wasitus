@@ -444,6 +444,18 @@ func TestClassValid(t *testing.T) {
 	}
 }
 
+func TestMessageHosts(t *testing.T) {
+	msg := `POST https://user:pw@API.mockpay.test:8443/v1/charge failed; retry http://mockpay/x; ` +
+		`HTTPConnectionPool(host='agent', port=8080); again https://api.mockpay.test/y; ws://[::1]:9000/z`
+	want := []string{"api.mockpay.test", "mockpay", "::1", "agent"}
+	if got := MessageHosts(msg); !slices.Equal(got, want) {
+		t.Errorf("MessageHosts = %q, want %q", got, want)
+	}
+	if got := MessageHosts("no hosts here"); got != nil {
+		t.Errorf("MessageHosts = %q, want none", got)
+	}
+}
+
 func TestAttrKeys(t *testing.T) {
 	builtin, err := LoadRules(nil, Options{})
 	if err != nil {

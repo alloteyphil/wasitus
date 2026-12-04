@@ -140,11 +140,14 @@ type Header struct {
 	ProbeTargets   []string `json:"probe_targets,omitempty"`
 	ExpirySubjects []string `json:"expiry_subjects,omitempty"`
 	TrafficVolumes bool     `json:"traffic_volumes"`
+	RulesFile      bool     `json:"rules_file"` // the user rules file is included as written
 }
 
-// Encode writes b as indented JSON.
+// Encode writes b as compact JSON: a bundle's traffic baseline alone can hold
+// tens of thousands of buckets, and indenting about doubles the size. Read it
+// with jq; Decode reads indented JSON too.
 func Encode(b *Bundle) ([]byte, error) {
-	data, err := json.MarshalIndent(b, "", "  ")
+	data, err := json.Marshal(b)
 	if err != nil {
 		return nil, fmt.Errorf("encode bundle: %w", err)
 	}
@@ -182,13 +185,30 @@ func Decode(data []byte) (*Bundle, error) {
 	return &b, nil
 }
 
-// check validates the fields replay parses or relies on.
+// maxLookback bounds a bundle's lookback as config bounds it, so a replay
+// never runs on a state no live run can produce.
+const maxLookback = 24 * time.Hour
+
+// check validates the fields replay parses or relies on, and refuses states
+// no live run can produce.
 func (b *Bundle) check() error {
+	if b.From.IsZero() || b.To.IsZero() || b.Now.IsZero() {
+		return errors.New("window: from, to and now must be set")
+	}
 	if !b.To.After(b.From) {
 		return errors.New("window: to is not after from")
 	}
-	if _, err := time.ParseDuration(b.Lookback); err != nil {
+	lookback, err := time.ParseDuration(b.Lookback)
+	if err != nil {
 		return fmt.Errorf("lookback: %w", err)
+	}
+	if lookback < 0 || lookback > maxLookback {
+		return fmt.Errorf("lookback %s: want 0 to %s", lookback, maxLookback)
+	}
+	for _, e := range b.Events {
+		if err := e.Validate(); err != nil {
+			return err
+		}
 	}
 	for _, s := range []string{b.State.ErrorsSource, b.State.TrafficSource} {
 		switch s {

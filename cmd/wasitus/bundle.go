@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"slices"
 	"time"
@@ -224,11 +226,39 @@ func writeBundle(path string, b *bundle.Bundle, userRules []byte) (warning strin
 	if err != nil {
 		return "", err
 	}
-	// 0600: the bundle is redacted, but it still names services and hosts.
-	if err := os.WriteFile(path, data, 0o600); err != nil {
+	if err := writeFileAtomic(path, data); err != nil {
 		return "", err
 	}
 	return warning, nil
+}
+
+// writeFileAtomic writes data to a new file next to path, mode 0600 (a
+// bundle is redacted but still names services and hosts), then renames it
+// over path: a failed write leaves no partial bundle, and an existing file
+// with a wider mode is replaced, not reused.
+func writeFileAtomic(path string, data []byte) (err error) {
+	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	defer func() {
+		if err != nil {
+			_ = os.Remove(tmp)
+		}
+	}()
+	if err := f.Chmod(0o600); err != nil && runtime.GOOS != "windows" {
+		_ = f.Close()
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 // buildCommit is the commit this binary was built from, "+dirty" when the
