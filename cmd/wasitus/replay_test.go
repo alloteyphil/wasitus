@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -16,14 +17,19 @@ const bundleFixtures = "testdata/bundles"
 
 // saveBundleFixture writes a bundle a test produced into the directory named
 // by WASITUS_WRITE_BUNDLES, to refresh the fixtures (see
-// testdata/bundles/README.md). It does nothing otherwise.
+// testdata/bundles/README.md). It does nothing otherwise. Fixtures are
+// indented, so a regenerated one diffs line by line; Decode reads both.
 func saveBundleFixture(t *testing.T, name string, data []byte) {
 	t.Helper()
 	dir := os.Getenv("WASITUS_WRITE_BUNDLES")
 	if dir == "" {
 		return
 	}
-	if err := os.WriteFile(filepath.Join(dir, name+".json"), data, 0o600); err != nil {
+	var indented bytes.Buffer
+	if err := json.Indent(&indented, data, "", "  "); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, name+".json"), indented.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -83,8 +89,8 @@ func TestBundleFixtures(t *testing.T) {
 			}
 		})
 	}
-	if n < 10 {
-		t.Errorf("found %d bundle fixtures, want at least 10", n)
+	if n < 11 {
+		t.Errorf("found %d bundle fixtures, want at least 11", n)
 	}
 }
 
@@ -199,5 +205,46 @@ func TestReplayNotes(t *testing.T) {
 	b.Verdict = nil
 	if notes := replayNotes(b, analysisResult{}); len(notes) != 0 {
 		t.Errorf("no analysis: notes %q", notes)
+	}
+}
+
+// A shared bundle is outside input: its text cannot drive the terminal or
+// show personal data, even when it was edited by hand after redaction.
+func TestReplayHostileBundle(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join(bundleFixtures, "no-analysis.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := bundle.Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const evil = "\x1b]0;PWNED\x07\x1b[2J\x1b[31m"
+	b.Events[0].Title += evil
+	b.Failures = append(b.Failures, "github: "+evil+" from jane@example.com")
+	data, err = bundle.Encode(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "hostile.json")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, format := range []string{"table", "markdown"} {
+		code, out, errOut := runCLI("replay", "--format", format, path)
+		if code != exitPartial {
+			t.Errorf("%s: exit %d, want %d (a recorded failure)", format, code, exitPartial)
+		}
+		for name, s := range map[string]string{"stdout": out, "stderr": errOut} {
+			if strings.ContainsAny(s, "\x1b\x07") {
+				t.Errorf("%s %s keeps an escape sequence: %q", format, name, s)
+			}
+			if strings.Contains(s, "jane@") {
+				t.Errorf("%s %s shows an address the bundle should not hold: %q", format, name, s)
+			}
+		}
+		if !strings.Contains(errOut, `\x1b]0;PWNED`) {
+			t.Errorf("%s stderr does not show the escaped sequence: %q", format, errOut)
+		}
 	}
 }

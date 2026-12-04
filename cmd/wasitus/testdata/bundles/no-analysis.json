@@ -1,1 +1,40 @@
-{"bundle_version":1,"wasitus":{"version":"0.0.0-dev"},"header":{"note":"Personal data and secrets are redacted (internal/redact). The names listed here, the rest of each error message, the traffic volumes and the user rules file (rules_file: true) are not: read this before sharing the bundle.","services":["orders-service"],"hosts":["billing-db"],"traffic_volumes":false,"rules_file":false},"from":"2026-11-26T09:00:00Z","to":"2026-11-26T09:30:00Z","lookback":"1h0m0s","now":"2026-11-26T10:00:00Z","state":{"analysis_ran":false,"errors_source":"none","traffic_source":"none"},"internal_hosts":["billing-db"],"events":[{"id":"ed0b99276020","time":"2026-11-26T09:05:00Z","kind":"change","source":"changes-file","service":"orders-service","title":"Deployed v2 by [email]","severity":"info"}]}
+{
+  "bundle_version": 1,
+  "wasitus": {
+    "version": "0.0.0-dev"
+  },
+  "header": {
+    "note": "Personal data and secrets are redacted (internal/redact). The names listed here, the rest of each error message, the traffic volumes and the user rules file (rules_file: true) are not: read this before sharing the bundle.",
+    "services": [
+      "orders-service"
+    ],
+    "hosts": [
+      "billing-db"
+    ],
+    "traffic_volumes": false,
+    "rules_file": false
+  },
+  "from": "2026-11-26T09:00:00Z",
+  "to": "2026-11-26T09:30:00Z",
+  "lookback": "1h0m0s",
+  "now": "2026-11-26T10:00:00Z",
+  "state": {
+    "analysis_ran": false,
+    "errors_source": "none",
+    "traffic_source": "none"
+  },
+  "internal_hosts": [
+    "billing-db"
+  ],
+  "events": [
+    {
+      "id": "ed0b99276020",
+      "time": "2026-11-26T09:05:00Z",
+      "kind": "change",
+      "source": "changes-file",
+      "service": "orders-service",
+      "title": "Deployed v2 by [email]",
+      "severity": "info"
+    }
+  ]
+}

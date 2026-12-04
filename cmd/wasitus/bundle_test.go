@@ -10,6 +10,7 @@ import (
 
 	"github.com/alloteyphil/wasitus/internal/bundle"
 	"github.com/alloteyphil/wasitus/internal/collector"
+	"github.com/alloteyphil/wasitus/internal/event"
 	"github.com/alloteyphil/wasitus/internal/redact"
 )
 
@@ -124,6 +125,61 @@ func TestBundleRecordsReplayMismatch(t *testing.T) {
 	if !got.Header.RulesFile {
 		t.Error("header does not say the rules file is included")
 	}
+}
+
+// Redaction rewrites the samples' messages and a change title, and the
+// verdict survives it: the common case, which the scenario bundles (no
+// personal data in their inputs) do not exercise.
+func TestBundleRedactsAndStillMatches(t *testing.T) {
+	from := blameT0
+	var samples []collector.ErrorSample
+	for i := range 12 {
+		samples = append(samples, collector.ErrorSample{Time: from.Add(time.Duration(i) * time.Minute), Service: "orders-service",
+			Outbound: true, ServerAddress: "api.mockpay.test", HTTPStatus: 503,
+			Message: "upstream unavailable charging 4111 1111 1111 1111 for jane@example.com, +44 20 7946 0958"})
+	}
+	b := &bundle.Bundle{
+		Version: bundle.Version, From: from, To: from.Add(30 * time.Minute), Lookback: "1h0m0s", Now: from.Add(31 * time.Minute),
+		State:         bundle.State{AnalysisRan: true, ErrorsSource: bundle.SourceOK, ErrorsSourceName: "signoz", TrafficSource: bundle.SourceNone},
+		InternalHosts: []string{"orders-service"},
+		Events: []event.Event{{ID: "changes-file:1", Time: from.Add(-20 * time.Minute), Kind: event.KindChange, Source: "changes-file",
+			Service: "storefront", Title: "Deployed v3 by jane@example.com", Severity: event.SeverityInfo}},
+		ErrorQueries: []bundle.ErrorQuery{{From: from, To: from.Add(30 * time.Minute), Samples: samples}},
+	}
+	live, err := replayBundle(b) // unredacted: what the live run saw
+	if err != nil || live.Decision == nil {
+		t.Fatalf("live analysis: %+v, %v", live, err)
+	}
+	v := summarize(*live.Decision)
+	b.Verdict = &v
+
+	path := filepath.Join(t.TempDir(), "b.json")
+	warning, err := writeBundle(path, b, nil)
+	if err != nil || warning != "" {
+		t.Fatalf("writeBundle: warning %q, err %v", warning, err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range []string{"jane@", "4111 1111", "7946 0958"} {
+		if strings.Contains(string(data), raw) {
+			t.Errorf("bundle keeps %q", raw)
+		}
+	}
+	for _, placeholder := range []string{"[email]", "[card]", "[phone]"} {
+		if !strings.Contains(string(data), placeholder) {
+			t.Errorf("bundle has no %s: redaction did not change the inputs", placeholder)
+		}
+	}
+	got, err := bundle.Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ReplayMatches == nil || !*got.ReplayMatches || *got.Verdict != v || v.Side != "EXTERNAL" {
+		t.Errorf("verdict %+v, replay_matches %v: want the live EXTERNAL verdict, surviving redaction", got.Verdict, got.ReplayMatches)
+	}
+	saveBundleFixture(t, "redacted", data)
 }
 
 // mismatchSeed is an unredacted bundle like the one above, encoded: a seed

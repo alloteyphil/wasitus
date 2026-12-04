@@ -16,6 +16,7 @@ the `replayed` one).
 |---|---|
 | `synthetic-S1` … `synthetic-S8` | the scenario tests (docs/SCENARIOS.md) against their fake servers |
 | `no-analysis` | `TestBundleWithoutAnalysis`: a changes file only |
+| `redacted` | `TestBundleRedactsAndStillMatches`: emails, a card and a phone number redacted from the messages, verdict unchanged |
 | `mismatch` | `TestBundleRecordsReplayMismatch`: a user rule that redaction defeats |
 
 Bundles recorded from the live lab come later; only bundles from our own
@@ -28,6 +29,6 @@ directory's absolute path, then regenerate each `want` file and review the
 diff:
 
 ```sh
-WASITUS_WRITE_BUNDLES=$PWD/cmd/wasitus/testdata/bundles go test ./cmd/wasitus \
-  -run 'TestScenario$|TestBundleWithoutAnalysis|TestBundleRecordsReplayMismatch' -count=1
+WASITUS_WRITE_BUNDLES=$PWD/cmd/wasitus/testdata/bundles go test ./cmd/wasitus -count=1 \
+  -run 'TestScenario$|TestBundleWithoutAnalysis|TestBundleRedactsAndStillMatches|TestBundleRecordsReplayMismatch'
 ```
