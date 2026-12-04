@@ -182,6 +182,21 @@ services:
     networks: [signoz-network]
     restart: unless-stopped
 
+  # The dependency prober (ADR-0015): checks mockpay's /v1/ping and a healthy
+  # comparison for Prometheus, which keeps the history as probe_success.
+  blackbox-exporter:
+    image: prom/blackbox-exporter:v0.29.1
+    command: [--config.file=/etc/blackbox/blackbox.yml]
+    volumes:
+      - ./prometheus/blackbox.yml:/etc/blackbox/blackbox.yml:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9115/-/healthy"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    networks: [signoz-network]
+    restart: unless-stopped
+
 volumes:
   lab-ca: {} # mockpay's lab CA certificate, read by wallet-service
   prometheus-data: {}

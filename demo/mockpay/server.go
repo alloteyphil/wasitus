@@ -89,6 +89,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/charges", s.createCharge)
 	mux.HandleFunc("GET /healthz", s.healthz)
+	mux.HandleFunc("GET /v1/ping", s.ping)
 	mux.HandleFunc("GET /admin/mode", s.getMode)
 	mux.HandleFunc("PUT /admin/mode", s.setMode)
 	mux.HandleFunc("GET /status/api/v2/incidents.json", s.statusIncidents)
@@ -263,6 +264,28 @@ func isCurrencyCode(s string) bool {
 func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	fmt.Fprintln(w, "ok")
+}
+
+// ping is the endpoint a synthetic prober checks (ADR-0015): whether the
+// provider answers, as a client would see it. It fails with 503 in outage
+// and answers only after SlowDelay in slow, so a prober with a shorter
+// timeout records a failure. It answers 200 in every other mode: a
+// suspended account or a rate limit does not make the provider unreachable,
+// and badcert changes only HTTPS.
+func (s *Server) ping(w http.ResponseWriter, r *http.Request) {
+	switch s.Mode() {
+	case ModeOutage:
+		writeJSON(w, http.StatusServiceUnavailable, errorBody{Error: apiError{
+			Code: "ServiceUnavailable", Message: "Payments are temporarily unavailable. Try again later.",
+		}})
+		return
+	case ModeSlow:
+		if !wait(r, s.cfg.SlowDelay) {
+			return
+		}
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	fmt.Fprintln(w, "pong")
 }
 
 type modeBody struct {

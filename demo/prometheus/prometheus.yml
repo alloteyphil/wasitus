@@ -1,13 +1,41 @@
 # Lab Prometheus (ADR-0012). The lab services push their HTTP metrics to its
-# OTLP receiver (--web.enable-otlp-receiver), so there is nothing to scrape:
-# each service's service.name becomes the `job` label, which is wasitus's
-# default service_label. The alert rules mirror demo/signoz/alerts, and their
-# history is the ALERTS series wasitus reads.
+# OTLP receiver (--web.enable-otlp-receiver): each service's service.name
+# becomes the `job` label, which is wasitus's default service_label. The
+# alert rules mirror demo/signoz/alerts, and their history is the ALERTS
+# series wasitus reads. The only scrape is the blackbox prober below.
 global:
   evaluation_interval: 15s
 
 rule_files:
   - /etc/prometheus/rules.yml
+
+# Dependency probes (ADR-0015): blackbox_exporter checks each target every
+# 15s and Prometheus stores the result as probe_success (1 or 0). The
+# relabelling is blackbox_exporter's standard one: the probed URL becomes the
+# `instance` label, which is wasitus's default probes.probe_label.
+scrape_configs:
+  - job_name: blackbox
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    scrape_interval: 15s
+    # Above the module's 4s timeout, so a slow provider is recorded as a
+    # failed probe (probe_success 0), not as a missed scrape.
+    scrape_timeout: 10s
+    static_configs:
+      - targets:
+          - http://mockpay:8090/v1/ping # provider mockpay
+          # The comparison: something that stays up while mockpay is down.
+          # In the lab it is Prometheus itself, inside the Docker network; a
+          # real setup needs an external host reached the same way out.
+          - http://prometheus:9090/-/healthy # provider lab-control
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
 
 otlp:
   # Keep the deployment environment as a label too, like SigNoz's filter.

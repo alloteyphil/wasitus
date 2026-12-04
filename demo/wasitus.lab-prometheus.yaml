@@ -2,9 +2,11 @@
 # history, no error messages. No secrets needed: the lab's Prometheus has no
 # authentication and listens on this machine only.
 #   wasitus timeline --config demo/wasitus.lab-prometheus.yaml --from -30m
-# Expect EXTERNAL / traffic for a surge (S6), EXTERNAL / dependency (low) for
-# a declared outage (S2), and UNKNOWN for the rest, because
-# Prometheus counts errors but does not say what they were. For the full
+# Expect EXTERNAL / traffic for a surge (S6), EXTERNAL / dependency (medium)
+# for an outage (S2: mockpay's probe failed while the comparison stayed
+# healthy; low when a deploy came just before), EXTERNAL / expiry (low) for
+# an expired certificate (S5) when --to reaches now, and UNKNOWN for the rest,
+# because Prometheus counts errors but does not say what they were. For the full
 # verdicts, use demo/wasitus.lab.yaml (SigNoz), or add signoz to this file.
 
 timezone: UTC
@@ -15,8 +17,8 @@ sources:
     url: http://localhost:9090
   changes_file: scenarios/changes.yaml
   # mockpay's status page: with Prometheus only, a declared major incident
-  # while errors rise is the one thing that can give EXTERNAL / dependency
-  # (at low confidence, ADR-0013). Staging S2 shows it.
+  # while errors rise gives EXTERNAL / dependency at low confidence
+  # (ADR-0013). The probes below can raise S2 to medium (ADR-0015).
   status_pages:
     - provider: mockpay
       url: http://localhost:8090/status
@@ -28,3 +30,13 @@ sources:
 # only when --to reaches now.
 expiry:
   certificates: ["localhost:8443"]
+
+# Dependency probes (ADR-0015): the lab's blackbox_exporter checks mockpay and,
+# as the comparison, Prometheus itself (demo/prometheus/prometheus.yml).
+# No `live` probes: these in-Docker URLs do not resolve from this machine.
+probes:
+  targets:
+    - provider: mockpay
+      target: http://mockpay:8090/v1/ping
+    - provider: lab-control
+      target: http://prometheus:9090/-/healthy

@@ -102,4 +102,18 @@ done
 rules=$(curl -fsS "$prom/api/v1/rules" | grep -o '"health":"ok"' | wc -l | tr -d ' ')
 [[ "$rules" -ge 2 ]] || fail "Prometheus has $rules healthy alert rules, want 2 (see demo/prometheus/rules.yml)"
 echo "Prometheus OK: $new_502 new storefront 502s counted; $rules alert rules healthy"
+
+# Dependency probes (ADR-0015): blackbox_exporter scrapes every 15s. Both
+# probes answer in this test (suspended does not take mockpay's ping down),
+# so both must be stored as successes under the URL wasitus's config names.
+probe_ok() { prom_value "probe_success{job=\"blackbox\",instance=\"$1\"}"; }
+for _ in $(seq 1 20); do
+  mockpay_probe=$(probe_ok "http://mockpay:8090/v1/ping")
+  control_probe=$(probe_ok "http://prometheus:9090/-/healthy")
+  [[ "$mockpay_probe" == 1 && "$control_probe" == 1 ]] && break
+  sleep 3
+done
+[[ "$mockpay_probe" == 1 && "$control_probe" == 1 ]] ||
+  fail "after 60s probe_success is mockpay=${mockpay_probe:-none} lab-control=${control_probe:-none}, want 1 and 1 (see demo/prometheus/prometheus.yml)"
+echo "Probes OK: mockpay and lab-control probes succeed"
 echo "SMOKE OK"

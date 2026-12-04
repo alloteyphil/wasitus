@@ -41,7 +41,7 @@ and mockpay's status page, but not what the errors said:
 
 | ID | Expected verdict | Why |
 |---|---|---|
-| S2 | `EXTERNAL / dependency`, **low** | errors rose and mockpay declared a major outage |
+| S2 | `EXTERNAL / dependency`, **medium** (low without probes, or after a recent deploy) | errors rose while mockpay's probe failed and the comparison stayed healthy; mockpay also declared a major outage |
 | S6 | `EXTERNAL / traffic`, at most medium | requests 10x with a steady error rate |
 | S5 | `EXTERNAL / expiry`, **low**, when `--to` reaches now | errors rose and the expiry check reads mockpay's certificate as expired now (ADR-0014); for a past window, `UNKNOWN` |
 | S1, S3, S4, S7 | `UNKNOWN` | errors rose, but no declared incident and no messages to classify; mockpay never declares a suspended account or a rate limit |
@@ -51,7 +51,12 @@ healthy comparison probe, listed under `probes`), S2 on Prometheus reaches
 `EXTERNAL / dependency` at **medium**: errors rose while mockpay's probe was
 failing and the comparison stayed healthy. It stays **low** when a deploy (for
 example from an earlier S1 or S7 run) came just before or during the rise, by design.
-The lab's prober and probe config come in a later change.
+The lab runs this prober (`blackbox-exporter` in `demo/compose.yaml`, scraped
+as described in `demo/prometheus/prometheus.yml`), and
+`demo/wasitus.lab-prometheus.yaml` lists both probes. mockpay's probe fails
+only in `outage` and `slow`. So S1 should show that a healthy probe adds
+nothing, and S5 should stay `EXTERNAL / expiry`, because the probe is plain
+HTTP (both hold by construction; neither has been run live with probes yet).
 
 mockpay's status page (`/status/api/v2/incidents.json`) opens an incident for
 `outage` (major), `slow` (minor) and `badcert` (major), and resolves it when
