@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -178,8 +179,10 @@ func TestPrometheusBadCredentials(t *testing.T) {
 		t.Fatal("no verdict: the unread traffic is not reported")
 	}
 	evidence := strings.Join(got.Verdict.Evidence, "\n")
-	if got.Verdict.Side != "UNKNOWN" || !strings.Contains(evidence, "traffic could not be read") {
-		t.Errorf("verdict %s, evidence:\n%s\nwant UNKNOWN saying traffic could not be read", got.Verdict.Side, evidence)
+	// Without an error source, traffic also carries the error counts.
+	const unread = "traffic could not be read, so neither a traffic surge nor a rise in errors was checked"
+	if got.Verdict.Side != "UNKNOWN" || got.Verdict.Confidence != "low" || !strings.Contains(evidence, unread) {
+		t.Errorf("verdict %s (%s), evidence:\n%s\nwant UNKNOWN (low) saying %q", got.Verdict.Side, got.Verdict.Confidence, evidence, unread)
 	}
 	if strings.Contains(evidence, "change source could not be read") {
 		t.Errorf("evidence blames a change source: %v", got.Verdict.Evidence)
@@ -197,6 +200,9 @@ func TestPrometheusBadCredentials(t *testing.T) {
 	b, err := readBundle(path)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(path); err == nil {
+		saveBundleFixture(t, "prometheus-unauthorized", data)
 	}
 	if b.State.TrafficSource != bundle.SourceFailed || !b.State.AnalysisRan || b.ReplayMatches == nil || !*b.ReplayMatches {
 		t.Errorf("bundle state %+v, replay_matches %v: want traffic failed, analysis ran, replay matching", b.State, b.ReplayMatches)
