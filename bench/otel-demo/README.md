@@ -34,7 +34,7 @@ git clone --branch 3.1.0 --depth 1 https://github.com/open-telemetry/opentelemet
 export OTEL_DEMO_DIR=$PWD/../opentelemetry-demo
 
 bench/otel-demo/run.sh up       # lab SigNoz + the demo (shop on http://localhost:8070)
-bench/otel-demo/run.sh flags    # 60 min baseline, then each flag 10 min on, 15 min off (~3.5 h)
+bench/otel-demo/run.sh flags    # 60 min baseline, then each flag twice: 10 min on, 20 min off (~7 h)
 go build -o wasitus ./cmd/wasitus
 set -a && source demo/.env && set +a
 bench/otel-demo/score.sh        # writes out/scorecard.md
@@ -172,33 +172,52 @@ failures except through that one parsing bug.
   The pass 1 binary reports `b771c7a`, with uncommitted changes in the
   working tree (the bench files).
 
-### Still to do before pass 2
+### Changed for pass 2 (4 Dec 2026, before its first run)
 
-1. **Commit the labels and config first.** `expected.yaml` and
-   `wasitus.yaml` go in their own commit before the run, so the history
-   shows they came first.
-2. **Check each flag takes effect.** Before scoring, check the window holds
-   the fault's own symptom (errors in the flag's service, or a traffic rise
-   for the flood); a run without one is reported as **no signal**, not
-   scored. Find out whether the load generator requests the product that
-   `productCatalogFailure` breaks, and whether SigNoz traffic sees the
-   flood.
-3. **No `agent` noise.** Start the demo's agent (`compose.agent.yaml`) or
-   stop the load generator calling it. Pass 1 measured that noise more than
-   the flags; it found a real bug, and a later pass can bring it back on
-   purpose.
-4. **Fewer unplanned restarts.** `compose.bench.yaml` will raise the memory
-   limits of the services that restart on their own (the demo's limits suit
-   a Kubernetes cluster, not an 8 GB Docker VM; its own files stay
-   unchanged).
-5. **Restarts recorded automatically.** `score.sh` will mark a run as mixed
-   when a demo container restarted inside its window.
-6. **Each flag at least twice, in a shuffled order**, so one noisy window
-   does not decide a score.
-7. **Both passes kept.** The difference shows what noise costs wasitus.
-8. **A start dry-run tool.** ADR-0016's dry run was a throwaway test (its
-   output is in `results/pass1/dryrun-adr0016.txt`). It becomes a bench
-   tool, not a unit test, as unit tests must not query SigNoz.
+1. **`productCatalogFailure` actually turns on.** The demo ships it with a
+   targeting rule, `if product_id == OLJCESPC7Z then off else off`, and
+   flagd reads the rule before `defaultVariant`, so in pass 1 `run.sh` never
+   turned it on (the load generator does request that product). `set_flag`
+   now sets the rule's matched branch too. No other bench flag has a rule.
+2. **Each flag's symptom is checked before scoring.** Each run in
+   `expected.yaml` names its `signal` (errors, latency or traffic of one
+   service). `score.sh` compares the time the flag was on with the 15
+   minutes before, by rules fixed in `score.sh` before the run; a run
+   without its symptom is reported as **no signal** and not scored.
+3. **No `agent` noise.** The load generator runs `locustfile_bench.py`: the
+   demo's own locustfile without its `ask_agent` task, which failed about
+   110 times per window in pass 1. Starting the agent instead would need its
+   MCP, chatbot and LLM replay services in the same 8 GB Docker VM. Its
+   Playwright browser user is off too: with every flag off it switched
+   between working and stuck on "add to cart" timeouts, and frontend-proxy
+   traffic between about 995 and 158 Server spans/min. In its place, 10 HTTP
+   users (demo: 5), so a flag that fails 10% of ad requests clears the
+   symptom check's floor of 10 errors.
+4. **Higher memory limits** in `compose.bench.yaml` for the services that
+   restarted in pass 1 (product-catalog, checkout) or ran above 85% of
+   their limit at start-up (flagd, frontend-proxy, astronomy-db), and
+   frontend. The demo's own files stay unchanged.
+5. **Restarts recorded.** `run.sh flags` writes every container start to
+   `out/starts.tsv`; `score.sh` marks a run **mixed** when a demo container
+   started inside its window.
+6. **Each flag twice, in a shuffled order.** `run.sh flags` writes
+   `out/plan.tsv` once (the order and its seed: `REPEATS`, `SEED`) and
+   follows it on resume. Each round runs every flag once, so a flag never
+   follows itself. A run is named `ID.rN`. The with-changes config
+   reads only the flips within a minute of that attempt.
+7. **Both passes kept**: pass 2 goes to `results/pass2/`.
+8. **Windows no longer start on the previous run's "off" flip.** The gap
+   between runs is 20 minutes (pass 1: 15), so the 15-minute lead starts 5
+   minutes after it and the previous fault's recovery tail stays out of the
+   symptom check's "before" period. A with-changes verdict that blames this
+   run's "off" flip instead of its "on" flip now scores `wrong-change`.
+9. **Still to do: a start dry-run tool.** ADR-0016's dry run was a
+   throwaway test (its output is in `results/pass1/dryrun-adr0016.txt`). It
+   becomes a bench tool, not a unit test, as unit tests must not query
+   SigNoz. It reads stored telemetry, so it can follow the run.
+
+The labels and config (`expected.yaml`, `wasitus.yaml`) are committed on
+their own before the run, so the history shows they came first.
 
 Changes to wasitus itself that these runs suggest are listed in
 [docs/PLAN.md §5c](../../docs/PLAN.md). They wait for the scorecard.
