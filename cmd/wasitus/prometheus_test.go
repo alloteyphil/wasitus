@@ -201,9 +201,11 @@ func TestPrometheusBadCredentials(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if data, err := os.ReadFile(path); err == nil {
-		saveBundleFixture(t, "prometheus-unauthorized", data)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
 	}
+	saveBundleFixture(t, "prometheus-unauthorized", data)
 	if b.State.TrafficSource != bundle.SourceFailed || !b.State.AnalysisRan || b.ReplayMatches == nil || !*b.ReplayMatches {
 		t.Errorf("bundle state %+v, replay_matches %v: want traffic failed, analysis ran, replay matching", b.State, b.ReplayMatches)
 	}
