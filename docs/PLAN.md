@@ -334,7 +334,9 @@ In this order. Each item is its own pull request.
 
 1. **Finish v0.2: the lab's prober, then release v0.2.0.** Probes are merged
    (PR #61) but shown only in tests, not in the live lab. A release should
-   not lead with an unproven feature.
+   not lead with an unproven feature. *Done 4 Dec 2026: the lab's prober
+   (PR #75; S2 through Prometheus gives `EXTERNAL / dependency`, medium),
+   then v0.2.0.* Item 2 is done too (PRs #69, #72).
 2. **Invariant tests for `verdict.Decide`** (below). Two reviews in a row
    (PRs #58 and #61) found rules that blamed a provider wrongly or claimed too
    much confidence, after they were called safe. Scoring on such rules would

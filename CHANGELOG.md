@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-04
+
+Prometheus as a source, status pages, expiry checks and dependency probes:
+wasitus can now reach an `EXTERNAL` verdict without SigNoz.
+
 ### Added
 - `probes`: synthetic dependency probes. Probe history (`probe_success` from
   `blackbox_exporter`, read through `sources.prometheus`) puts provider
@@ -32,7 +37,8 @@ All notable changes to this project are documented here. The format follows
 - Demo lab: mockpay serves a Statuspage-format status page that declares
   `outage`, `slow` and `badcert` incidents (never a suspended account or a
   rate limit); both lab configs read it. Through Prometheus only, a staged
-  outage (S2) now gives `EXTERNAL / dependency` at low confidence.
+  outage (S2) now gives `EXTERNAL / dependency` at low confidence from the
+  status page alone (medium with the lab's probes, below).
 - `sources.status_pages`: providers' Atlassian Statuspage incidents appear on
   the timeline and in the verdict's evidence (marked when they match the
   failing dependency). They never overrule the errors; only with no error
@@ -49,8 +55,25 @@ All notable changes to this project are documented here. The format follows
   call a traffic surge, at most medium confidence, and otherwise says
   `UNKNOWN` because the errors cannot be classified, instead of claiming the
   error samples "could not be read".
+- Demo lab: a `blackbox_exporter` (v0.29.1) probes mockpay's new
+  `GET /v1/ping` and a healthy comparison, and
+  `demo/wasitus.lab-prometheus.yaml` lists both probes. Staged provider
+  outage (S2) read through Prometheus only now gives
+  `EXTERNAL / dependency`, medium.
 
 ### Changed
+- The incident start no longer comes from errors that were already happening
+  before the window ([ADR-0016](docs/adr/0016-incident-start-ongoing-errors.md)).
+  Only fired alerts set a start among symptom events; an error group that
+  kept failing through the lookback sets one only where it more than doubled.
+  The start is never earlier than before. A change that becomes a candidate
+  only because the start moved later is blamed at most at medium, and the
+  evidence says how the start was set. Re-scored on the same OpenTelemetry
+  Demo bench data, pass 1 went from 0 to 2 correct of 12, with none wrong.
+  To tell ongoing errors apart, the lookback's error samples are now fetched
+  whenever the window has errors and the lookback is at least 30 minutes, not
+  only on a traffic spike: one more query per run. If it fails, the start
+  skips the ongoing test, the run warns, and it exits partial (code 3).
 - When SigNoz and Prometheus are both configured, traffic comes from
   Prometheus and error samples from SigNoz.
 - When SigNoz rejects the API key, the verdict is now `UNKNOWN` (error samples
@@ -96,6 +119,11 @@ All notable changes to this project are documented here. The format follows
   `resolved_at` before the start no longer leaves an incident open for ever.
 - Prometheus: an alert firing across a query chunk boundary (windows longer
   than about 6.9 days) was split into a false RESOLVED and FIRED pair.
+- High confidence needed enough errors in total, not of the class that
+  decided: adding 1 stray code error to 9 dependency errors raised
+  `EXTERNAL / dependency` from medium to high. Both the high-confidence
+  floor and the minimum of errors needed to decide now count the dominant
+  class only.
 
 ## [0.1.2] - 2026-12-01
 
@@ -255,7 +283,8 @@ All notable changes to this project are documented here. The format follows
   scenario test suite (`testdata/scenarios/S1`–`S8`) verifying 8/8 staged
   incidents in CI.
 
-[Unreleased]: https://github.com/alloteyphil/wasitus/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/alloteyphil/wasitus/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/alloteyphil/wasitus/releases/tag/v0.2.0
 [0.1.2]: https://github.com/alloteyphil/wasitus/releases/tag/v0.1.2
 [0.1.1]: https://github.com/alloteyphil/wasitus/releases/tag/v0.1.1
 [0.1.0]: https://github.com/alloteyphil/wasitus/releases/tag/v0.1.0
