@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-04
+
+Prometheus as a source, status pages, expiry checks and dependency probes:
+wasitus can now reach an `EXTERNAL` verdict without SigNoz.
+
 ### Added
 - `probes`: synthetic dependency probes. Probe history (`probe_success` from
   `blackbox_exporter`, read through `sources.prometheus`) puts provider
@@ -49,8 +54,21 @@ All notable changes to this project are documented here. The format follows
   call a traffic surge, at most medium confidence, and otherwise says
   `UNKNOWN` because the errors cannot be classified, instead of claiming the
   error samples "could not be read".
+- Demo lab: a `blackbox_exporter` (v0.29.1) probes mockpay's new
+  `GET /v1/ping` and a healthy comparison, and
+  `demo/wasitus.lab-prometheus.yaml` lists both probes. Staged provider
+  outage (S2) read through Prometheus only now gives
+  `EXTERNAL / dependency`, medium.
 
 ### Changed
+- The incident start no longer comes from errors that were already happening
+  before the window ([ADR-0016](docs/adr/0016-incident-start-ongoing-errors.md)).
+  Only fired alerts set a start among symptom events; an error group that
+  kept failing through the lookback sets one only where it more than doubled.
+  The start is never earlier than before. A change that becomes a candidate
+  only because the start moved later is blamed at most at medium, and the
+  evidence says how the start was set. On the OpenTelemetry Demo bench this
+  took pass 1 from 0 to 2 correct of 12, with none wrong.
 - When SigNoz and Prometheus are both configured, traffic comes from
   Prometheus and error samples from SigNoz.
 - When SigNoz rejects the API key, the verdict is now `UNKNOWN` (error samples
@@ -96,6 +114,10 @@ All notable changes to this project are documented here. The format follows
   `resolved_at` before the start no longer leaves an incident open for ever.
 - Prometheus: an alert firing across a query chunk boundary (windows longer
   than about 6.9 days) was split into a false RESOLVED and FIRED pair.
+- High confidence needed enough errors in total, not of the class that
+  decided: 9 dependency errors plus 1 code error could give a high code
+  verdict. Both the high-confidence floor and the minimum of errors needed
+  to decide now count the dominant class only.
 
 ## [0.1.2] - 2026-12-01
 
@@ -255,7 +277,8 @@ All notable changes to this project are documented here. The format follows
   scenario test suite (`testdata/scenarios/S1`–`S8`) verifying 8/8 staged
   incidents in CI.
 
-[Unreleased]: https://github.com/alloteyphil/wasitus/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/alloteyphil/wasitus/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/alloteyphil/wasitus/releases/tag/v0.2.0
 [0.1.2]: https://github.com/alloteyphil/wasitus/releases/tag/v0.1.2
 [0.1.1]: https://github.com/alloteyphil/wasitus/releases/tag/v0.1.1
 [0.1.0]: https://github.com/alloteyphil/wasitus/releases/tag/v0.1.0

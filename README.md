@@ -9,11 +9,12 @@ your observability and change data, then tells you where the evidence points:
 
 It is read-only, runs on your own machine, and sends your data nowhere.
 
-> **Status: v0.1.2 shipped.** Install via Homebrew or
-> [GitHub Releases](https://github.com/alloteyphil/wasitus/releases/tag/v0.1.2).
+> **Status: v0.2.0 shipped.** Install via Homebrew or
+> [GitHub Releases](https://github.com/alloteyphil/wasitus/releases/tag/v0.2.0).
 > `wasitus` collects signals from SigNoz (alerts, error spans/logs, request-rate
-> traffic), GitHub (merged PRs, deployments, releases), and a local changes
-> file, then fingerprints errors, checks for traffic spikes, correlates recent
+> traffic) or Prometheus (alert history, traffic), GitHub (merged PRs,
+> deployments, releases), a local changes file, providers' status pages,
+> certificate/domain/credential expiry checks and dependency probes, then fingerprints errors, checks for traffic spikes, correlates recent
 > changes, and produces a deterministic verdict in table, Markdown, or JSON
 > format with PII redaction on by default. All 8/8 synthetic staged scenarios in
 > [docs/SCENARIOS.md](docs/SCENARIOS.md) pass in CI. Roadmap after v0.1 (more
@@ -25,7 +26,7 @@ It is read-only, runs on your own machine, and sends your data nowhere.
 **Go (1.22+):**
 
 ```
-go install github.com/alloteyphil/wasitus/cmd/wasitus@v0.1.2
+go install github.com/alloteyphil/wasitus/cmd/wasitus@v0.2.0
 wasitus version
 ```
 
