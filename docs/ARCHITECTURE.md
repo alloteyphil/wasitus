@@ -286,6 +286,7 @@ wasitus/
 │   ├── correlate/        # change scoring
 │   ├── verdict/          # verdict engine
 │   ├── redact/           # PII redaction
+│   ├── bundle/           # evidence bundles (ADR-0017); so far, the event attributes the analysis reads
 │   ├── render/           # table, markdown, json
 │   └── golden/           # golden-file test helper
 ├── demo/                 # the lab: compose file, services, mockpay, scenarios

@@ -22,7 +22,6 @@ import (
 	"github.com/alloteyphil/wasitus/internal/event"
 	"github.com/alloteyphil/wasitus/internal/redact"
 	"github.com/alloteyphil/wasitus/internal/render"
-	"github.com/alloteyphil/wasitus/internal/verdict"
 )
 
 func runTimeline(args []string, stdout, stderr io.Writer, now time.Time) int {
@@ -94,14 +93,9 @@ func runTimeline(args []string, stdout, stderr io.Writer, now time.Time) int {
 	res := collector.Run(ctx, win.WithLookback(cfg.Lookback), collectors)
 
 	var analysis analysisResult
-	if src := built.analysisSources(res.Failures); src.any() && ctx.Err() == nil {
-		collected := verdict.Missing{
-			Changes:     changeSourceFailed(res.Failures),
-			StatusPages: sourceFailed(res.Failures, statuspage.Source),
-			Expiry:      sourceFailed(res.Failures, expiry.Source),
-			Probes:      sourceFailed(res.Failures, probe.Source),
-		}
-		analysis = analyzeIncident(ctx, src, cfg, userRules, win, res.Events, collected)
+	src := built.analysisSources(res.Failures)
+	if st := newRunState(cfg, built, res.Failures); shouldAnalyze(src, st) && ctx.Err() == nil {
+		analysis = analyzeIncident(ctx, src, st, newAnalysisConfig(cfg), userRules, win, res.Events)
 	}
 
 	var warnings []string
@@ -279,14 +273,19 @@ func buildCollectors(cfg *config.Config, lookupEnv func(string) (string, bool), 
 // is left out, so the analysis does not repeat doomed requests; its failure
 // is already reported.
 func (b builtSources) analysisSources(failures []collector.Failure) analysisSources {
-	src := analysisSources{Expiry: b.expiry, Probes: b.probe, Now: b.now}
-	if b.signoz != nil {
-		if hasFatalFailure(failures, signoz.Source, signozFatal) {
-			src.ErrorsFailed = true // configured but unusable: not "no error source"
-		} else {
-			src.Errors = b.signoz.Client()
-			src.Traffic = b.signoz.Client()
-		}
+	src := analysisSources{Now: b.now}
+	// Set only when configured: a nil pointer in an interface is not a nil
+	// interface, and the analysis tests for nil.
+	if b.expiry != nil {
+		src.Expiry = b.expiry
+	}
+	if b.probe != nil {
+		src.Probes = b.probe
+	}
+	// An unusable SigNoz (runState.ErrorsFailed) is left out.
+	if b.signoz != nil && !b.signozUnusable(failures) {
+		src.Errors = b.signoz.Client()
+		src.Traffic = b.signoz.Client()
 	}
 	if b.prometheus != nil && !hasFatalFailure(failures, prometheus.Source, prometheus.IsFatal) {
 		src.Traffic = b.prometheus.Client()

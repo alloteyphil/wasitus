@@ -1,6 +1,7 @@
 # ADR-0017: Evidence bundles
 
-Date: 4 Dec 2026 · Status: proposed (revised 4 Dec 2026 after review on #78)
+Date: 4 Dec 2026 · Status: accepted (4 Dec 2026, #78, after three review
+rounds; implementation in progress)
 
 ## Context
 

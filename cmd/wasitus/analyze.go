@@ -54,20 +54,24 @@ func loadUserRules(cfg *config.Config) ([]byte, error) {
 type analysisSources struct {
 	Errors  collector.ErrorSource
 	Traffic collector.TrafficSource
-	// ErrorsFailed means an error source is configured but unusable (its
-	// collector already failed with bad credentials). The verdict then reads
-	// the errors as missing, not as "no error source".
-	ErrorsFailed bool
 	// Expiry holds the expiry checks' findings (ADR-0014), and Now when they
 	// ran, to tell whether the window reaches now. Nil: not configured.
-	Expiry *expiry.Collector
+	Expiry expiryFindings
 	// Probes holds the probe histories (ADR-0015). Nil: not configured.
-	Probes *probe.Collector
+	Probes probeHistorySource
 	Now    time.Time
 }
 
+// expiryFindings is what the analysis reads from the expiry checks after
+// collection (*expiry.Collector); a replay implements it from a bundle.
+type expiryFindings interface{ Findings() []expiry.Finding }
+
+// probeHistorySource is what the analysis reads from the probes after
+// collection (*probe.Collector); a replay implements it from a bundle.
+type probeHistorySource interface{ Histories() []probe.History }
+
 // probeHistories turns the probe histories into verdict input.
-func probeHistories(c *probe.Collector) []verdict.ProbeHistory {
+func probeHistories(c probeHistorySource) []verdict.ProbeHistory {
 	if c == nil {
 		return nil
 	}
@@ -117,28 +121,27 @@ func expiries(src analysisSources, win event.Window) (out []verdict.Expiry, reac
 	return out, reachesNow
 }
 
-// any reports whether there is anything to analyse.
-func (s analysisSources) any() bool { return s.Errors != nil || s.Traffic != nil || s.ErrorsFailed }
-
 // analyzeIncident runs stages 3–5 (fingerprinting, traffic spike detection,
 // change correlation, and verdict) using telemetry from src. Non-fatal query
 // failures are returned in Failures so the timeline still renders with
 // exitPartial, and each one is passed to the verdict as a missing input so it
-// is never read as "nothing found". collected says which sources already
-// failed during collection: a change source (GitHub, changes file) or a
-// status page.
+// is never read as "nothing found". st says which sources already failed
+// during collection and which kinds of source exist; cfg is the part of the
+// config the analysis reads. Neither is read from the config file here, so a
+// replay can pass recorded ones (ADR-0017).
 func analyzeIncident(
 	ctx context.Context,
 	src analysisSources,
-	cfg *config.Config,
+	st runState,
+	cfg analysisConfig,
 	userRules []byte,
 	win event.Window,
 	events []event.Event,
-	collected verdict.Missing,
 ) analysisResult {
 	var out analysisResult
+	collected := st.Collected
 	missing := verdict.Missing{Changes: collected.Changes, StatusPages: collected.StatusPages, Expiry: collected.Expiry,
-		Probes: collected.Probes, Errors: src.ErrorsFailed}
+		Probes: collected.Probes, Errors: st.ErrorsFailed}
 
 	var samples []collector.ErrorSample
 	if src.Errors != nil {
@@ -183,7 +186,7 @@ func analyzeIncident(
 		}
 	}
 
-	hosts := collectInternalHosts(cfg, events, samples, winBuckets, baseBuckets)
+	hosts := collectInternalHosts(cfg.InternalHosts, events, samples, winBuckets, baseBuckets)
 	rs, err := fingerprint.LoadRules(userRules, fingerprint.Options{InternalHosts: hosts})
 	if err != nil {
 		// userRules was already validated by loadUserRules, so this should not happen.
@@ -237,8 +240,8 @@ func analyzeIncident(
 		Traffic:           trafficRes,
 		ServiceTraffic:    serviceTraffic,
 		BaselineErrors:    baselineErrors,
-		NoErrorSource:     src.Errors == nil && !src.ErrorsFailed,
-		NoChangeSource:    cfg.Sources.GitHub == nil && cfg.Sources.ChangesFile == "",
+		NoErrorSource:     src.Errors == nil && !st.ErrorsFailed,
+		NoChangeSource:    st.NoChangeSource,
 		LateChanges:       lateChanges(events, sm),
 		ProviderIncidents: providerIncidents(events, sm.Start, win),
 		Probes:            probeHistories(src.Probes),
@@ -331,9 +334,11 @@ func rankChangesAgainstRise(events []event.Event, in verdict.Input, lookback tim
 // collectInternalHosts gathers the names of our own services so outbound calls
 // between internal services stay classified as ClassCode rather than third-party
 // dependencies. External dependencies (like mockpay) never emit telemetry to our
-// SigNoz instance or appear in cfg.Services.
+// SigNoz instance or appear in cfg.Services. configured are the hosts the
+// config names as ours (analysisConfig.InternalHosts), already checked, so
+// unlike event data they may name a whole domain (".corp.example").
 func collectInternalHosts(
-	cfg *config.Config,
+	configured []string,
 	events []event.Event,
 	samples []collector.ErrorSample,
 	winBuckets, baseBuckets map[string][]collector.TrafficBucket,
@@ -350,15 +355,8 @@ func collectInternalHosts(
 		}
 		seen[s] = true
 	}
-	for _, svc := range cfg.Services {
-		add(svc)
-	}
-	// internal_hosts comes from the operator's own config, so unlike event
-	// data it may name a whole domain (".corp.example").
-	for _, h := range cfg.InternalHosts {
-		if h = strings.TrimSpace(h); h != "" {
-			seen[h] = true
-		}
+	for _, h := range configured {
+		seen[h] = true
 	}
 	for _, e := range events {
 		if e.Kind == event.KindExternal {
