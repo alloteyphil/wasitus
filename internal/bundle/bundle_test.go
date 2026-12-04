@@ -16,7 +16,10 @@ import (
 // otherAttrUses are the uses of an Attrs field that do not read an event
 // attribute for the analysis, each as "function: expression" and keyed by
 // file. Listed one expression at a time, not whole functions, so a new read
-// inside one of these functions is still caught.
+// inside one of these functions is still caught. The match is on source
+// text, not types: an event variable that happens to have the listed name
+// (s inside toFingerprintSamples) would get through, so keep these
+// functions free of events.
 var otherAttrUses = map[string][]string{
 	// Error samples' attributes, which a bundle keeps only for the keys user
 	// rules read (ADR-0017 decision 4).
@@ -49,7 +52,7 @@ func TestEventAttrsCoverTheAnalysis(t *testing.T) {
 	}
 	for _, u := range uses {
 		if u.key == "" {
-			t.Errorf("%s: Attrs used other than with a constant key; name the attributes it reads in EventAttrs, or add the function to sampleAttrUses if they are sample attributes", u.where)
+			t.Errorf("%s: Attrs used other than with a constant key; name the attributes it reads in EventAttrs, or add the expression to otherAttrUses if they are not an event's", u.where)
 			continue
 		}
 		if _, ok := EventAttrs[u.key]; !ok {
