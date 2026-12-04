@@ -10,6 +10,7 @@ import (
 	"github.com/alloteyphil/wasitus/internal/collector/changesfile"
 	"github.com/alloteyphil/wasitus/internal/collector/expiry"
 	"github.com/alloteyphil/wasitus/internal/collector/probe"
+	"github.com/alloteyphil/wasitus/internal/collector/prometheus"
 	"github.com/alloteyphil/wasitus/internal/collector/signoz"
 	"github.com/alloteyphil/wasitus/internal/collector/statuspage"
 	"github.com/alloteyphil/wasitus/internal/config"
@@ -24,6 +25,11 @@ func TestNewRunState(t *testing.T) {
 	}
 	withChanges := &config.Config{Sources: config.Sources{ChangesFile: "changes.yaml"}}
 	fatal := collector.Failure{Collector: signoz.Source, Err: fmt.Errorf("alerts: %w", signoz.ErrUnauthorized)}
+	prom, err := prometheus.New(prometheus.Options{URL: "http://prometheus.test"}, true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	promFatal := collector.Failure{Collector: prometheus.Source, Err: fmt.Errorf("alerts: %w", prometheus.ErrUnauthorized)}
 	tests := []struct {
 		name     string
 		cfg      *config.Config
@@ -37,10 +43,40 @@ func TestNewRunState(t *testing.T) {
 			want: runState{NoChangeSource: true},
 		},
 		{
-			name: "signoz unauthorized: errors failed, not absent",
+			name: "signoz unauthorized: errors and traffic failed, not absent",
 			cfg:  withChanges, built: builtSources{signoz: sz},
 			failures: []collector.Failure{fatal},
+			want:     runState{ErrorsFailed: true, TrafficFailed: true},
+		},
+		{
+			name: "signoz unauthorized, prometheus serves traffic",
+			cfg:  withChanges, built: builtSources{signoz: sz, prometheus: prom},
+			failures: []collector.Failure{fatal},
 			want:     runState{ErrorsFailed: true},
+		},
+		{
+			name: "prometheus unauthorized, signoz serves traffic",
+			cfg:  withChanges, built: builtSources{signoz: sz, prometheus: prom},
+			failures: []collector.Failure{promFatal},
+			want:     runState{},
+		},
+		{
+			name: "prometheus only, unauthorized: traffic failed",
+			cfg:  withChanges, built: builtSources{prometheus: prom},
+			failures: []collector.Failure{promFatal},
+			want:     runState{TrafficFailed: true},
+		},
+		{
+			name: "both unauthorized",
+			cfg:  withChanges, built: builtSources{signoz: sz, prometheus: prom},
+			failures: []collector.Failure{fatal, promFatal},
+			want:     runState{ErrorsFailed: true, TrafficFailed: true},
+		},
+		{
+			name: "prometheus failure that is not fatal",
+			cfg:  withChanges, built: builtSources{prometheus: prom},
+			failures: []collector.Failure{{Collector: prometheus.Source, Err: errors.New("bad gateway")}},
+			want:     runState{},
 		},
 		{
 			name: "signoz failure that is not fatal",
@@ -87,6 +123,7 @@ func TestShouldAnalyze(t *testing.T) {
 		{"errors", analysisSources{Errors: src}, runState{}, true},
 		{"traffic only", analysisSources{Traffic: src}, runState{}, true},
 		{"error source failed", analysisSources{}, runState{ErrorsFailed: true}, true},
+		{"traffic source failed", analysisSources{}, runState{TrafficFailed: true}, true},
 	}
 	for _, tt := range tests {
 		if got := shouldAnalyze(tt.src, tt.st); got != tt.want {

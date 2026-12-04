@@ -147,7 +147,7 @@ func analyzeIncident(
 	var out analysisResult
 	collected := st.Collected
 	missing := verdict.Missing{Changes: collected.Changes, StatusPages: collected.StatusPages, Expiry: collected.Expiry,
-		Probes: collected.Probes, Errors: st.ErrorsFailed}
+		Probes: collected.Probes, Errors: st.ErrorsFailed, Traffic: st.TrafficFailed}
 
 	var samples []collector.ErrorSample
 	if src.Errors != nil {

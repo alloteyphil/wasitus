@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/alloteyphil/wasitus/internal/bundle"
 	"github.com/alloteyphil/wasitus/internal/event"
 	"github.com/alloteyphil/wasitus/internal/render"
 )
@@ -171,8 +173,42 @@ func TestPrometheusBadCredentials(t *testing.T) {
 	if fake.requests != 1 {
 		t.Errorf("Prometheus got %d requests, want 1 (traffic skipped after the auth failure)", fake.requests)
 	}
-	if got.Verdict != nil && strings.Contains(strings.Join(got.Verdict.Evidence, "\n"), "change source could not be read") {
+	// Prometheus was the only source: the verdict says traffic was not read,
+	// rather than giving no verdict (or reading it as "no surge").
+	if got.Verdict == nil {
+		t.Fatal("no verdict: the unread traffic is not reported")
+	}
+	evidence := strings.Join(got.Verdict.Evidence, "\n")
+	// Without an error source, traffic also carries the error counts.
+	const unread = "traffic could not be read, so neither a traffic surge nor a rise in errors was checked"
+	if got.Verdict.Side != "UNKNOWN" || got.Verdict.Confidence != "low" || !strings.Contains(evidence, unread) {
+		t.Errorf("verdict %s (%s), evidence:\n%s\nwant UNKNOWN (low) saying %q", got.Verdict.Side, got.Verdict.Confidence, evidence, unread)
+	}
+	if strings.Contains(evidence, "change source could not be read") {
 		t.Errorf("evidence blames a change source: %v", got.Verdict.Evidence)
+	}
+
+	// A bundle records the failed source, and replay reads traffic as
+	// missing too.
+	dir := t.TempDir()
+	cfg, path := filepath.Join(dir, "wasitus.yaml"), filepath.Join(dir, "b.json")
+	write(t, cfg, promConfig(srv.URL)+"    bearer_token_env: WASITUS_TEST_PROM_TOKEN\n")
+	if code, _, errOut := runCLI("timeline", "--config", cfg, "--from", "2026-11-26T09:00:00Z", "--to", "2026-11-26T09:15:00Z",
+		"--bundle", path); code != exitPartial || strings.Contains(errOut, "replay_matches") {
+		t.Fatalf("--bundle: exit %d, stderr %q", code, errOut)
+	}
+	b, err := readBundle(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(path); err == nil {
+		saveBundleFixture(t, "prometheus-unauthorized", data)
+	}
+	if b.State.TrafficSource != bundle.SourceFailed || !b.State.AnalysisRan || b.ReplayMatches == nil || !*b.ReplayMatches {
+		t.Errorf("bundle state %+v, replay_matches %v: want traffic failed, analysis ran, replay matching", b.State, b.ReplayMatches)
+	}
+	if _, out, _ := runCLI("replay", path); !strings.Contains(out, "traffic could not be read") {
+		t.Errorf("replay does not report the unread traffic:\n%s", out)
 	}
 }
 

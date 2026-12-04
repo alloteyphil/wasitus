@@ -1,0 +1,38 @@
+{
+  "bundle_version": 1,
+  "wasitus": {
+    "version": "0.0.0-dev"
+  },
+  "header": {
+    "note": "Personal data and secrets are redacted (internal/redact). The names listed here, the rest of each error message, the traffic volumes and the user rules file (rules_file: true) are not: read this before sharing the bundle.",
+    "hosts": [
+      "127.0.0.1",
+      "localhost"
+    ],
+    "traffic_volumes": false,
+    "rules_file": false
+  },
+  "from": "2026-11-26T09:00:00Z",
+  "to": "2026-11-26T10:00:00Z",
+  "lookback": "1h0m0s",
+  "now": "2026-11-26T10:00:00Z",
+  "state": {
+    "analysis_ran": true,
+    "errors_source": "failed",
+    "traffic_source": "failed",
+    "no_change_source": true
+  },
+  "internal_hosts": [
+    "127.0.0.1",
+    "localhost"
+  ],
+  "events": [],
+  "failures": [
+    "signoz: GET /api/v3/rules: unauthorized: check SIGNOZ_API_KEY (it may be invalid or expired) (invalid api key)"
+  ],
+  "verdict": {
+    "side": "UNKNOWN",
+    "confidence": "low"
+  },
+  "replay_matches": true
+}

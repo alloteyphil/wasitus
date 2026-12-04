@@ -89,8 +89,8 @@ func TestBundleFixtures(t *testing.T) {
 			}
 		})
 	}
-	if n < 11 {
-		t.Errorf("found %d bundle fixtures, want at least 11", n)
+	if n < 13 {
+		t.Errorf("found %d bundle fixtures, want at least 13", n)
 	}
 }
 

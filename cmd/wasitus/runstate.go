@@ -28,6 +28,10 @@ type runState struct {
 	// collector already failed with bad credentials). The verdict then reads
 	// the errors as missing, not as "no error source".
 	ErrorsFailed bool
+	// TrafficFailed means a traffic source is configured but none is usable
+	// (each failed with bad credentials). The verdict then reads traffic as
+	// missing, not as "no surge".
+	TrafficFailed bool
 	// NoChangeSource means no change source (GitHub, changes file) is
 	// configured, so "no change before the incident" is unknown.
 	NoChangeSource bool
@@ -44,15 +48,16 @@ func newRunState(cfg *config.Config, b builtSources, failures []collector.Failur
 			Probes:      sourceFailed(failures, probe.Source),
 		},
 		ErrorsFailed:   b.signozUnusable(failures),
+		TrafficFailed:  b.trafficUnusable(failures),
 		NoChangeSource: cfg.Sources.GitHub == nil && cfg.Sources.ChangesFile == "",
 	}
 }
 
 // shouldAnalyze reports whether there is anything to analyse: a usable
-// error or traffic source, or an error source that failed (the verdict then
-// says the errors are missing).
+// error or traffic source, or one that failed (the verdict then says what
+// is missing).
 func shouldAnalyze(src analysisSources, st runState) bool {
-	return src.Errors != nil || src.Traffic != nil || st.ErrorsFailed
+	return src.Errors != nil || src.Traffic != nil || st.ErrorsFailed || st.TrafficFailed
 }
 
 // analysisConfig is the part of the config the analysis reads. A replay
@@ -88,4 +93,11 @@ func newAnalysisConfig(cfg *config.Config) analysisConfig {
 // already failed fatally (bad credentials).
 func (b builtSources) signozUnusable(failures []collector.Failure) bool {
 	return b.signoz != nil && hasFatalFailure(failures, signoz.Source, signozFatal)
+}
+
+// trafficUnusable reports whether a traffic backend (SigNoz, Prometheus) is
+// configured but analysisSources leaves traffic out, because each failed
+// fatally. Derived from analysisSources, so the two cannot drift apart.
+func (b builtSources) trafficUnusable(failures []collector.Failure) bool {
+	return (b.signoz != nil || b.prometheus != nil) && b.analysisSources(failures).Traffic == nil
 }

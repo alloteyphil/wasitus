@@ -170,10 +170,14 @@ func (m Missing) Any() bool {
 }
 
 // evidence returns one line per missing input other than Errors, which
-// decideMissingErrors reports itself.
-func (m Missing) evidence() []string {
+// decideMissingErrors reports itself. Without an error source, traffic also
+// carries the error counts, so unread traffic hides a rise in errors too.
+func (m Missing) evidence(noErrorSource bool) []string {
 	var ev []string
-	if m.Traffic {
+	switch {
+	case m.Traffic && noErrorSource:
+		ev = append(ev, "traffic could not be read, so neither a traffic surge nor a rise in errors was checked")
+	case m.Traffic:
 		ev = append(ev, "traffic could not be read, so a traffic surge was not checked")
 	}
 	if m.BaselineErrors {
@@ -241,13 +245,13 @@ func Decide(in Input, cfg Config) Result {
 	var r Result
 	switch {
 	case in.NoErrorSource:
-		r = withMissing(decideWithoutErrorSource(in, candidates, cfg), in.Missing)
+		r = withMissing(decideWithoutErrorSource(in, candidates, cfg), in)
 	case in.Missing.Errors:
 		// Without the window's errors, neither the class shares nor "no new
 		// error classes" can be trusted, so no rule below may decide.
 		r = decideMissingErrors(in, candidates, classes)
 	default:
-		r = withMissing(decide(in, candidates, classes, cfg), in.Missing)
+		r = withMissing(decide(in, candidates, classes, cfg), in)
 	}
 	return withStart(withProbes(withIncidents(r, in), in), in)
 }
@@ -321,13 +325,15 @@ func majorIncident(in Input) (ProviderIncident, bool) {
 	return ProviderIncident{}, false
 }
 
-// withMissing names each missing input in r's Evidence and caps confidence at
-// medium, because a missing input could have changed the verdict.
-func withMissing(r Result, m Missing) Result {
+// withMissing names each of in's missing inputs in r's Evidence and caps
+// confidence at medium, because a missing input could have changed the
+// verdict.
+func withMissing(r Result, in Input) Result {
+	m := in.Missing
 	if !m.Any() {
 		return r
 	}
-	r.Evidence = append(r.Evidence, m.evidence()...)
+	r.Evidence = append(r.Evidence, m.evidence(in.NoErrorSource)...)
 	if r.Confidence == ConfidenceHigh {
 		r.Confidence = ConfidenceMedium
 	}
@@ -567,7 +573,7 @@ func decideMissingErrors(in Input, candidates []correlate.Candidate, classes []C
 		ev = append(ev, in.Traffic.Reason)
 	}
 	ev = append(ev, candidateLine(in, candidates)...)
-	ev = append(ev, in.Missing.evidence()...)
+	ev = append(ev, in.Missing.evidence(in.NoErrorSource)...)
 	return Result{
 		Side:       SideUnknown,
 		Confidence: ConfidenceLow,

@@ -75,7 +75,6 @@ type bundleRun struct {
 	now         time.Time
 	src         analysisSources // as the analysis saw them, before recording
 	st          runState
-	trafficConf bool // a traffic backend is configured, usable or not
 	analysisRan bool
 	rec         *recorder
 	events      []event.Event
@@ -96,7 +95,7 @@ func newBundle(r bundleRun) *bundle.Bundle {
 		State: bundle.State{
 			AnalysisRan:       r.analysisRan,
 			ErrorsSource:      sourceState(r.src.Errors != nil, r.st.ErrorsFailed),
-			TrafficSource:     sourceState(r.src.Traffic != nil, r.trafficConf),
+			TrafficSource:     sourceState(r.src.Traffic != nil, r.st.TrafficFailed),
 			ChangesFailed:     r.st.Collected.Changes,
 			StatusPagesFailed: r.st.Collected.StatusPages,
 			ExpiryFailed:      r.st.Collected.Expiry,
@@ -180,6 +179,7 @@ func replayBundle(b *bundle.Bundle) (analysisResult, error) {
 		Collected: verdict.Missing{Changes: b.State.ChangesFailed, StatusPages: b.State.StatusPagesFailed,
 			Expiry: b.State.ExpiryFailed, Probes: b.State.ProbesFailed},
 		ErrorsFailed:   b.State.ErrorsSource == bundle.SourceFailed,
+		TrafficFailed:  b.State.TrafficSource == bundle.SourceFailed,
 		NoChangeSource: b.State.NoChangeSource,
 	}
 	ac := analysisConfig{Lookback: lookback, InternalHosts: b.InternalHosts}

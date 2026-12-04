@@ -58,7 +58,15 @@ func TestMissingInputs(t *testing.T) {
 			wantSide:  SideExternal,
 			wantCause: CauseAccount,
 			wantConf:  ConfidenceMedium,
-			want:      []string{"100% of errors", "traffic could not be read"},
+			want:      []string{"100% of errors", "traffic could not be read, so a traffic surge was not checked"},
+			notWant:   []string{"rise in errors"}, // the samples say what the errors were
+		},
+		{
+			name:     "missing traffic without an error source hides a rise in errors too",
+			in:       Input{NoErrorSource: true, Missing: Missing{Traffic: true}},
+			wantSide: SideUnknown,
+			wantConf: ConfidenceLow,
+			want:     []string{"no error source is configured", "neither a traffic surge nor a rise in errors was checked"},
 		},
 		{
 			name:      "missing baseline errors during a spike is named",
