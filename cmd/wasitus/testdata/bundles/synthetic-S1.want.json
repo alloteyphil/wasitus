@@ -1,0 +1,9 @@
+{
+  "verdict": {
+    "side": "OUR_SIDE",
+    "cause": "change",
+    "confidence": "high",
+    "change_id": "github:alloteyphil/wasitus:deployment:101"
+  },
+  "replay_matches": true
+}

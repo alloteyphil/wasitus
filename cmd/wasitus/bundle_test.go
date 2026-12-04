@@ -39,6 +39,7 @@ func TestBundleWithoutAnalysis(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	saveBundleFixture(t, "no-analysis", data)
 	if b.State.AnalysisRan || b.Verdict != nil || b.ReplayMatches != nil {
 		t.Errorf("no analysis ran, but state %+v, verdict %v, replay_matches %v", b.State, b.Verdict, b.ReplayMatches)
 	}
@@ -116,6 +117,7 @@ func TestBundleRecordsReplayMismatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	saveBundleFixture(t, "mismatch", data)
 	if got.ReplayMatches == nil || *got.ReplayMatches || got.Replayed == nil || *got.Replayed == v {
 		t.Errorf("replay_matches %v, replayed %+v, live %+v: want a recorded mismatch", got.ReplayMatches, got.Replayed, v)
 	}

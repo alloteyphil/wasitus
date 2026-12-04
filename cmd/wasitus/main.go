@@ -25,7 +25,8 @@ const (
 const usage = `wasitus: was it us? Incident timelines and verdicts.
 
 Usage:
-  wasitus timeline --from TIME [--to TIME] [--config FILE] [--timeout DURATION] [--format table|markdown|json] [--no-redact]
+  wasitus timeline --from TIME [--to TIME] [--config FILE] [--timeout DURATION] [--format table|markdown|json] [--no-redact] [--bundle FILE]
+  wasitus replay [--format table|markdown|json] BUNDLE
   wasitus version
 
 TIME is "now", an offset into the past such as "-2h", an RFC 3339 timestamp,
@@ -51,6 +52,8 @@ func run(args []string, stdout, stderr io.Writer, now func() time.Time) int {
 		return exitOK
 	case "timeline":
 		return runTimeline(args[1:], stdout, stderr, now())
+	case "replay":
+		return runReplay(args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "wasitus: unknown command %q\n\n%s", args[0], usage)
 		return exitUsage

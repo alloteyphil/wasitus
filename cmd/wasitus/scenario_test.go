@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"runtime"
 	"slices"
@@ -377,6 +378,49 @@ func checkScenarioBundle(t *testing.T, sc scenarioFixture, cfgPath, wantOut stri
 		if e.Link != "" {
 			t.Errorf("%s: event %s keeps its link", sc.ID, e.ID)
 		}
+	}
+	checkScenarioReplay(t, sc.ID, path, wantOut)
+	saveBundleFixture(t, "synthetic-"+sc.ID, data)
+}
+
+// checkScenarioReplay runs `wasitus replay` on a scenario's bundle: it must
+// print the live run's verdict and error groups (ADR-0017: the verdict is
+// what must match; events lose links and attributes).
+func checkScenarioReplay(t *testing.T, id, path, liveOut string) {
+	t.Helper()
+	code, out, errOut := runCLI("replay", "--format", "json", path)
+	if code != exitOK {
+		t.Fatalf("%s replay: exit %d, stderr %q", id, code, errOut)
+	}
+	if errOut != "" {
+		t.Errorf("%s replay: stderr %q, want none", id, errOut)
+	}
+	type report struct {
+		Window      map[string]any    `json:"window"`
+		ErrorGroups []json.RawMessage `json:"error_groups"`
+		Verdict     json.RawMessage   `json:"verdict"`
+		Events      []json.RawMessage `json:"events"`
+	}
+	var live, replayed report
+	if err := json.Unmarshal([]byte(liveOut), &live); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(out), &replayed); err != nil {
+		t.Fatalf("%s replay output: %v", id, err)
+	}
+	for _, k := range []string{"from", "to", "lookback"} {
+		if live.Window[k] != replayed.Window[k] {
+			t.Errorf("%s replay: window %s %v, live %v", id, k, replayed.Window[k], live.Window[k])
+		}
+	}
+	if !reflect.DeepEqual(live.Verdict, replayed.Verdict) {
+		t.Errorf("%s replay verdict:\n%s\nlive:\n%s", id, replayed.Verdict, live.Verdict)
+	}
+	if !reflect.DeepEqual(live.ErrorGroups, replayed.ErrorGroups) {
+		t.Errorf("%s replay error groups differ:\n%s\nlive:\n%s", id, replayed.ErrorGroups, live.ErrorGroups)
+	}
+	if len(live.Events) != len(replayed.Events) {
+		t.Errorf("%s replay: %d events, live %d", id, len(replayed.Events), len(live.Events))
 	}
 }
 
