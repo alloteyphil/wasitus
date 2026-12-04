@@ -143,10 +143,10 @@ func runTimeline(args []string, stdout, stderr io.Writer, now time.Time) int {
 		return exitError
 	}
 	for _, w := range warnings {
-		fmt.Fprintf(stderr, "warning: %s\n", redactor.String(w))
+		printLine(stderr, "warning: ", redactor.String(w))
 	}
 	for _, f := range failures {
-		fmt.Fprintf(stderr, "warning: %s\n", redactor.String(f.Error()))
+		printLine(stderr, "warning: ", redactor.String(f.Error()))
 	}
 	if *bundlePath != "" {
 		b := newBundle(bundleRun{
@@ -158,11 +158,11 @@ func runTimeline(args []string, stdout, stderr io.Writer, now time.Time) int {
 		w, err := writeBundle(*bundlePath, b, userRules)
 		if err != nil {
 			// The bundle asked for was not produced: that wins over exitPartial.
-			fmt.Fprintf(stderr, "wasitus: write bundle: %v\n", err)
+			printLine(stderr, "wasitus: write bundle: ", err.Error())
 			return exitError
 		}
 		if w != "" {
-			fmt.Fprintf(stderr, "warning: %s\n", w)
+			printLine(stderr, "warning: ", w)
 		}
 	}
 	if len(failures) > 0 {

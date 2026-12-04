@@ -8,6 +8,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/alloteyphil/wasitus/internal/render"
+
 	_ "time/tzdata" // embed zone data so --config timezones work on any OS
 )
 
@@ -35,6 +37,13 @@ or "YYYY-MM-DD HH:MM" read in the config timezone.
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, time.Now))
+}
+
+// printLine writes prefix and text as one stderr line. The text can come
+// from a source or a shared bundle, so it is made terminal-safe: an escape
+// sequence in an API error or a bundle is shown, not obeyed.
+func printLine(w io.Writer, prefix, text string) {
+	fmt.Fprintf(w, "%s%s\n", prefix, render.SafeText(text))
 }
 
 // run is main without the process-level side effects, so tests can drive it.

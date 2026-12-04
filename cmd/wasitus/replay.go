@@ -45,17 +45,17 @@ func runReplay(args []string, stdout, stderr io.Writer) int {
 
 	b, err := readBundle(fs.Arg(0))
 	if err != nil {
-		fmt.Fprintf(stderr, "wasitus replay: %v\n", err)
+		printLine(stderr, "wasitus replay: ", err.Error())
 		return exitError
 	}
 	res, err := replayBundle(b)
 	if err != nil {
-		fmt.Fprintf(stderr, "wasitus replay: %v\n", err)
+		printLine(stderr, "wasitus replay: ", err.Error())
 		return exitError
 	}
 	lookback, err := time.ParseDuration(b.Lookback) // Decode checked it
 	if err != nil {
-		fmt.Fprintf(stderr, "wasitus replay: %v\n", err)
+		printLine(stderr, "wasitus replay: ", err.Error())
 		return exitError
 	}
 
@@ -77,17 +77,19 @@ func runReplay(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "wasitus: write output: %v\n", err)
 		return exitError
 	}
+	// Every line below can carry text from the bundle: redacted again (a
+	// hand-edited bundle need not be) and made terminal-safe.
 	for _, w := range warnings {
-		fmt.Fprintf(stderr, "warning: %s\n", redactor.String(w))
+		printLine(stderr, "warning: ", redactor.String(w))
 	}
 	for _, f := range b.Failures {
-		fmt.Fprintf(stderr, "warning: %s\n", f)
+		printLine(stderr, "warning: ", redactor.String(f))
 	}
 	for _, f := range res.Failures {
-		fmt.Fprintf(stderr, "warning: %s\n", redactor.String(f.Error()))
+		printLine(stderr, "warning: ", redactor.String(f.Error()))
 	}
 	for _, n := range replayNotes(b, res) {
-		fmt.Fprintf(stderr, "note: %s\n", n)
+		printLine(stderr, "note: ", redactor.String(n))
 	}
 	if len(b.Failures) > 0 || len(res.Failures) > 0 {
 		return exitPartial

@@ -98,3 +98,45 @@ func TestShortDuration(t *testing.T) {
 		}
 	}
 }
+
+// Bidirectional overrides, built from code points so the source shows them.
+var rlo, pdf = string(rune(0x202e)), string(rune(0x202c))
+
+func TestSafeText(t *testing.T) {
+	for _, tt := range []struct{ in, want string }{
+		{"plain text, tabs\tstay", "plain text, tabs\tstay"},
+		{"\x1b]0;PWNED\x07\x1b[2J\x1b[31mred", `\x1b]0;PWNED\x07\x1b[2J\x1b[31mred`},
+		{"line\rover\nnext", `line\x0dover\x0anext`},
+		{"del\x7f c1\u009b31m", `del\x7f c1\x9b31m`},
+		{"bidi " + rlo + "evil" + pdf, `bidi \` + "u202eevil" + `\` + "u202c"},
+		{"lone \x9b byte", `lone \x9b byte`},
+		{"café ✓ [email]", "café ✓ [email]"},
+	} {
+		if got := SafeText(tt.in); got != tt.want {
+			t.Errorf("SafeText(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
+
+// Text from a source or a bundle cannot drive the terminal through the
+// table or Markdown output.
+func TestRenderEscapesControlCharacters(t *testing.T) {
+	evil := "\x1b]0;PWNED\x07\x1b[2J\u009b31m" + rlo
+	tl := Timeline{
+		Window: event.Window{From: at(14, 3, 0), To: at(14, 4, 0)},
+		Events: []event.Event{{ID: "1", Time: at(14, 3, 5), Kind: event.KindChange, Source: "src" + evil,
+			Service: "svc" + evil, Title: "title" + evil, Link: "https://x.test/" + evil}},
+		ErrorGroups: []ErrorGroup{{Class: "code" + evil, Service: "svc" + evil, Signature: "sig" + evil, Count: 1, Share: 1}},
+		Verdict:     &Verdict{Label: "OUR_SIDE" + evil, Confidence: "high" + evil, Evidence: []string{"ev" + evil}},
+		Warnings:    []string{"warn" + evil},
+	}
+	for _, f := range []Format{FormatTable, FormatMarkdown} {
+		var buf bytes.Buffer
+		if err := Render(&buf, f, tl); err != nil {
+			t.Fatal(err)
+		}
+		if out := buf.String(); strings.ContainsFunc(out, func(r rune) bool { return unsafeRune(r) && r != '\n' }) {
+			t.Errorf("%s output keeps a control character:\n%q", f, out)
+		}
+	}
+}

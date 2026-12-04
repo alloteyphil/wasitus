@@ -7,6 +7,8 @@ import (
 	"strings"
 	"text/tabwriter"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/alloteyphil/wasitus/internal/event"
 	"github.com/alloteyphil/wasitus/internal/redact"
@@ -53,7 +55,7 @@ func Table(w io.Writer, t Timeline) error {
 				service = "-"
 			}
 			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n",
-				e.Time.In(loc).Format(layout), e.Kind, e.Source, service, oneLine(e.Title))
+				e.Time.In(loc).Format(layout), oneLine(string(e.Kind)), oneLine(e.Source), service, oneLine(e.Title))
 		}
 		if err := tw.Flush(); err != nil {
 			return err
@@ -126,7 +128,39 @@ func shortDuration(d time.Duration) string {
 	return d.String()
 }
 
-// oneLine keeps free text from breaking the table layout.
+// oneLine keeps free text from breaking the table layout, or the terminal.
 func oneLine(s string) string {
-	return strings.Join(strings.Fields(s), " ")
+	return SafeText(strings.Join(strings.Fields(s), " "))
+}
+
+// SafeText escapes what a terminal would act on rather than show: control
+// characters (C0 but tab, DEL, C1: escape sequences can retitle the window,
+// clear the screen or rewrite a printed verdict), bidirectional controls
+// (text that reads differently than it is) and invalid UTF-8 (a lone byte
+// can be a C1 control). Each becomes a visible \xNN or \uNNNN. Text from a
+// source or a shared bundle goes through it before it is printed.
+func SafeText(s string) string {
+	if utf8.ValidString(s) && !strings.ContainsFunc(s, unsafeRune) {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		switch {
+		case r == utf8.RuneError && size == 1:
+			fmt.Fprintf(&b, `\x%02x`, s[i]) // an invalid byte
+		case unsafeRune(r) && r < 0x100:
+			fmt.Fprintf(&b, `\x%02x`, r)
+		case unsafeRune(r):
+			fmt.Fprintf(&b, `\u%04x`, r)
+		default:
+			b.WriteRune(r)
+		}
+		i += size
+	}
+	return b.String()
+}
+
+func unsafeRune(r rune) bool {
+	return unicode.IsControl(r) && r != '\t' || unicode.Is(unicode.Bidi_Control, r)
 }
