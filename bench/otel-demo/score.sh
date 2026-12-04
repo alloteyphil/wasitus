@@ -59,12 +59,13 @@ run_changes() {
 # ch QUERY: a read-only query to the lab's ClickHouse, as demo/scripts/smoke.sh.
 ch() { docker exec signoz-telemetrystore-clickhouse-0-0 clickhouse-client -q "$1"; }
 
-# signal KIND SERVICE ON OFF -> "yes DETAIL" or "no DETAIL": did the flag's
-# own symptom show while it was on, compared with the 15 minutes before?
+# signal KIND SERVICE ON OFF -> "yes DETAIL", "no DETAIL" or "unchecked
+# DETAIL" (nothing to compare with; reported as a failed check): did the
+# flag's own symptom show while it was on, compared with the 15 minutes before?
 # Fixed before pass 2's first run; do not tune it to the results.
 #   errors   SERVICE's error spans: at least 10 while on, at twice the rate before
-#   latency  SERVICE's Server p95: at least 20 spans while on, p95 twice the p95 before
-#   traffic  SERVICE's Server spans: a rate 1.5 times the rate before
+#   latency  SERVICE's Server p95: at least 20 spans on and before, p95 twice the p95 before
+#   traffic  SERVICE's Server spans: at least 100 while on, a rate 1.5 times the rate before
 signal() {
   local kind=$1 svc=$2 on=$3 off=$4 lead on_s lead_s sql
   lead=$(shift_time "$on" -15)
@@ -76,11 +77,11 @@ signal() {
   case $kind in
     errors) sql="SELECT if(a >= 10 AND a / $mins >= 2 * b / 15, 'yes', 'no'), concat(toString(a), ' errors while on, ', toString(b), ' in the 15 min before')
       FROM (SELECT countIf(has_error AND $on_s) AS a, countIf(has_error AND $lead_s) AS b $base)" ;;
-    latency) sql="SELECT if(n >= 20 AND a >= 2 * b, 'yes', 'no'), concat('Server p95 ', toString(round(a / 1e6)), ' ms while on, ', toString(round(b / 1e6)), ' ms before')
-      FROM (SELECT quantileIf(0.95)(duration_nano, $on_s) AS a, quantileIf(0.95)(duration_nano, $lead_s) AS b, countIf($on_s) AS n $base AND kind_string = 'Server')" ;;
-    traffic) sql="SELECT if(a / $mins >= 1.5 * b / 15, 'yes', 'no'), concat(toString(round(a / $mins)), ' Server spans/min while on, ', toString(round(b / 15)), ' before')
+    latency) sql="SELECT if(nb < 20, 'unchecked', if(n >= 20 AND a >= 2 * b, 'yes', 'no')), concat('Server p95 ', toString(round(a / 1e6)), ' ms while on, ', toString(round(b / 1e6)), ' ms before (', toString(nb), ' spans)')
+      FROM (SELECT quantileIf(0.95)(duration_nano, $on_s) AS a, quantileIf(0.95)(duration_nano, $lead_s) AS b, countIf($on_s) AS n, countIf($lead_s) AS nb $base AND kind_string = 'Server')" ;;
+    traffic) sql="SELECT if(b = 0, 'unchecked', if(a >= 100 AND a / $mins >= 1.5 * b / 15, 'yes', 'no')), concat(toString(round(a / $mins)), ' Server spans/min while on, ', toString(round(b / 15)), ' before')
       FROM (SELECT countIf($on_s) AS a, countIf($lead_s) AS b $base AND kind_string = 'Server')" ;;
-    *) echo "no unknown signal kind $kind"; return ;;
+    *) echo "unchecked: no signal kind '$kind' in expected.yaml"; return ;;
   esac
   ch "$sql" | tr '\t' ' '
 }
@@ -108,10 +109,10 @@ score() { # score ACCEPT_JSON SIDE CAUSE -> correct | abstained | wrong-side | w
 
 # blames_flag REPORT FLAG: a verdict that blames a change must blame this
 # run's flag turning on; its "off" flip ends the fault, it does not cause it.
-# The JSON names the change only in its evidence text.
+# The blamed change is .verdict.change.Change (internal/verdict Result.Change).
 blames_flag() {
   jq -e --arg f "flagd: set $2 to " --arg off "flagd: set $2 to off" \
-    '[.verdict.evidence[]? | select(contains($f) and (contains($off) | not))] | length > 0' "$1" >/dev/null
+    '(.verdict.change.Change.title // "") | startswith($f) and (startswith($off) | not)' "$1" >/dev/null
 }
 
 # built_from BINARY: the commit the binary was built from (Go build info),
@@ -155,7 +156,9 @@ tail -n +2 "$out/runs.tsv" | while IFS=$'\t' read -r id flag on off; do
   if [[ $has_signal != yes ]]; then
     # "no" is a finding; anything else means the check itself failed.
     result="no signal"
-    [[ $has_signal == no ]] || { sig="check failed"; result=error; }
+    [[ $has_signal == no ]] || { sig="check failed: ${sig}"; result=error; }
+    # A restart often explains a missing symptom, so show it here too.
+    [[ -n $started ]] && result="$result, mixed ($started started)"
     echo "| $id | $(jq -r 'join(", ")' <<<"$accept") | both | $sig | not run | $result |" >>"$out/scorecard.md"
     continue
   fi

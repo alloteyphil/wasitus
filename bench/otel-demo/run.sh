@@ -87,7 +87,16 @@ case "${1:-}" in
       expected_json | ruby -rjson -e '
         reps, seed = Integer(ARGV[0]), Integer(ARGV[1])
         runs = JSON.parse($stdin.read)["runs"]
-        plan = runs.product((1..reps).to_a).shuffle(random: Random.new(seed))
+        # In rounds (every run once, then every run again), each round
+        # shuffled, and a round never starts with the run the last one ended
+        # with, so a flag never follows itself: its recovery tail would sit
+        # in its own next window.
+        rng, plan = Random.new(seed), []
+        (1..reps).each do |n|
+          round = runs.shuffle(random: rng)
+          round.rotate!(1) if runs.size > 1 && plan.any? && round.first["id"] == plan.last[0]["id"]
+          plan.concat(round.map { |r| [r, n] })
+        end
         puts "# seed #{seed}, #{reps} repeats"
         plan.each { |r, n| puts ["#{r["id"]}.r#{n}", r["flag"], r["variant"], r["owner"]].join("\t") }
       ' "${REPEATS:-2}" "$seed" >"$out/plan.tsv"
@@ -112,13 +121,23 @@ case "${1:-}" in
         continue
       fi
       echo "$(now) $id: $flag -> $variant for ${on_min}m"
-      set_flag "$flag" "$variant"
-      on=$(now)
-      record_change "$owner" "flagd: set $flag to $variant"
       # Stopped while the flag is on: turn it off and log that, so flagd and
       # the change log agree. The run gets no runs.tsv row and repeats on
       # resume; score.sh reads only the flips inside the scored attempt.
-      trap 'set_flag "$flag" off; record_change "$owner" "flagd: set $flag to off (bench stopped)"; echo "$(now) $id: stopped, flag off" >&2; exit 130' INT TERM HUP
+      # Installed before the flag turns on, and EXIT too, so a signal or a
+      # set -e failure between here and "off" cannot leave the flag on.
+      stop_run() {
+        trap - INT TERM HUP EXIT
+        set_flag "$flag" off || true
+        record_change "$owner" "flagd: set $flag to off (bench stopped)" || true
+        echo "$(now) $id: stopped, flag off" >&2
+        kill "$events_pid" 2>/dev/null || true
+      }
+      trap 'stop_run; exit 130' INT TERM HUP
+      trap 'stop_run' EXIT
+      set_flag "$flag" "$variant"
+      on=$(now)
+      record_change "$owner" "flagd: set $flag to $variant"
       # In the background and waited for, so a signal runs the trap at once
       # instead of after the sleep.
       sleep $((on_min * 60)) &
@@ -127,6 +146,7 @@ case "${1:-}" in
       off=$(now)
       record_change "$owner" "flagd: set $flag to off"
       trap - INT TERM HUP
+      trap 'kill "$events_pid" 2>/dev/null || true' EXIT
       printf '%s\t%s\t%s\t%s\n' "$id" "$flag" "$on" "$off" >>"$out/runs.tsv"
       echo "$(now) $id: off; quiet for ${gap_min}m"
       sleep $((gap_min * 60))

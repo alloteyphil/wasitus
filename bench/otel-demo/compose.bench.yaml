@@ -6,9 +6,16 @@ services:
   otel-collector:
     networks: [default, signoz-network]
 
+  # The demo's Playwright browser user switches, with every flag off, between
+  # working and stuck on "add to cart" timeouts: on 4 Dec 2026 frontend-proxy
+  # went ~995 -> ~158 Server spans/min and back, which the traffic check and
+  # wasitus would both read as an incident. HTTP users only; 10 of them (demo:
+  # 5) so a 10%-error flag like adFailure clears score.sh's floor of 10 errors.
   load-generator:
     environment:
       - LOCUST_LOCUSTFILE=bench_locustfile.py
+      - LOCUST_BROWSER_TRAFFIC_ENABLED=false
+      - LOCUST_USERS=10
     volumes:
       - ${BENCH_LOCUSTFILE:?set by run.sh}:/usr/src/app/bench_locustfile.py:ro
 

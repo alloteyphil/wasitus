@@ -187,7 +187,12 @@ failures except through that one parsing bug.
 3. **No `agent` noise.** The load generator runs `locustfile_bench.py`: the
    demo's own locustfile without its `ask_agent` task, which failed about
    110 times per window in pass 1. Starting the agent instead would need its
-   MCP, chatbot and LLM replay services in the same 8 GB Docker VM.
+   MCP, chatbot and LLM replay services in the same 8 GB Docker VM. Its
+   Playwright browser user is off too: with every flag off it switched
+   between working and stuck on "add to cart" timeouts, and frontend-proxy
+   traffic between about 995 and 158 Server spans/min. In its place, 10 HTTP
+   users (demo: 5), so a flag that fails 10% of ad requests clears the
+   symptom check's floor of 10 errors.
 4. **Higher memory limits** in `compose.bench.yaml` for the services that
    restarted in pass 1 (product-catalog, checkout) or ran above 85% of
    their limit at start-up (flagd, frontend-proxy, astronomy-db), and
@@ -197,7 +202,8 @@ failures except through that one parsing bug.
    started inside its window.
 6. **Each flag twice, in a shuffled order.** `run.sh flags` writes
    `out/plan.tsv` once (the order and its seed: `REPEATS`, `SEED`) and
-   follows it on resume. A run is named `ID.rN`. The with-changes config
+   follows it on resume. Each round runs every flag once, so a flag never
+   follows itself. A run is named `ID.rN`. The with-changes config
    reads only the flips within a minute of that attempt.
 7. **Both passes kept**: pass 2 goes to `results/pass2/`.
 8. **Windows no longer start on the previous run's "off" flip.** The gap
