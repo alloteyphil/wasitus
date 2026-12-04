@@ -30,6 +30,12 @@ type analysisResult struct {
 	Verdict     *render.Verdict
 	Warnings    []string
 	Failures    []error
+	// Decision is the verdict with its blamed change, for an evidence
+	// bundle; nil when the analysis stopped early.
+	Decision *verdict.Result
+	// InternalHosts is the final internal-host list the rules used, which a
+	// bundle records so a replay needs no config (ADR-0017).
+	InternalHosts []string
 }
 
 // loadUserRules reads and validates the optional user fingerprint rules file
@@ -187,6 +193,7 @@ func analyzeIncident(
 	}
 
 	hosts := collectInternalHosts(cfg.InternalHosts, events, samples, winBuckets, baseBuckets)
+	out.InternalHosts = hosts
 	rs, err := fingerprint.LoadRules(userRules, fingerprint.Options{InternalHosts: hosts})
 	if err != nil {
 		// userRules was already validated by loadUserRules, so this should not happen.
@@ -258,6 +265,7 @@ func analyzeIncident(
 
 	out.ErrorGroups = toRenderErrorGroups(fpReport.Groups)
 	out.Verdict = toRenderVerdict(v)
+	out.Decision = &v
 	return out
 }
 

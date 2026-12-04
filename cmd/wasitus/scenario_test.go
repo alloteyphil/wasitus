@@ -8,12 +8,14 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/alloteyphil/wasitus/internal/bundle"
 	"github.com/alloteyphil/wasitus/internal/render"
 )
 
@@ -321,6 +323,59 @@ func runScenarioCheck(t *testing.T, sc scenarioFixture) {
 		}
 		if !strings.Contains(o2, sc.ExpectedLabel) {
 			t.Errorf("%s (%s) format=%s: output missing verdict label %q:\n%s", sc.ID, sc.Name, format, sc.ExpectedLabel, o2)
+		}
+	}
+
+	// 3. With --bundle: the same output, and a bundle that replays to the
+	// same verdict (ADR-0017).
+	checkScenarioBundle(t, sc, cfgPath, out, report.Verdict)
+}
+
+func checkScenarioBundle(t *testing.T, sc scenarioFixture, cfgPath, wantOut string, want *render.Verdict) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "bundle.json")
+	code, out, errOut := runCLI("timeline", "--config", cfgPath, "--from", sc.WindowFrom, "--to", sc.WindowTo,
+		"--format", "json", "--bundle", path)
+	if code != exitOK {
+		t.Fatalf("%s --bundle: exit = %d, stderr = %q", sc.ID, code, errOut)
+	}
+	if out != wantOut {
+		t.Errorf("%s: --bundle changed the output", sc.ID)
+	}
+	if strings.Contains(errOut, "bundle:") {
+		t.Errorf("%s: bundle warning: %s", sc.ID, errOut)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		t.Errorf("%s: bundle mode %v, want 0600", sc.ID, info.Mode().Perm())
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := bundle.Decode(data)
+	if err != nil {
+		t.Fatalf("%s: %v", sc.ID, err)
+	}
+	if b.ReplayMatches == nil || !*b.ReplayMatches {
+		t.Errorf("%s: replay_matches = %v, replayed %+v, want true", sc.ID, b.ReplayMatches, b.Replayed)
+	}
+	if b.Verdict == nil || b.Verdict.Side != want.Side || b.Verdict.Cause != want.Cause || b.Verdict.Confidence != want.Confidence {
+		t.Errorf("%s: bundle verdict %+v, run printed %s/%s (%s)", sc.ID, b.Verdict, want.Side, want.Cause, want.Confidence)
+	}
+	res, err := replayBundle(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Decision == nil || summarize(*res.Decision) != *b.Verdict {
+		t.Errorf("%s: replay gives %+v, bundle says %+v", sc.ID, res.Decision, b.Verdict)
+	}
+	for _, e := range b.Events {
+		if e.Link != "" {
+			t.Errorf("%s: event %s keeps its link", sc.ID, e.ID)
 		}
 	}
 }
