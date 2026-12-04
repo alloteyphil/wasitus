@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -188,6 +189,21 @@ var urlAuthority = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://([^\s/?#"'<>\\]
 // requests) names it with no URL:
 // `HTTPConnectionPool(host='agent', port=8080): Max retries exceeded with url: /prompt`.
 var hostArgument = regexp.MustCompile(`(?i)\bhost=\\?['"]([^\s'"\\]+)\\?['"]`)
+
+// MessageHosts returns every host named in text, as URLs or host arguments,
+// in the order found, lower case and without duplicates. It finds hosts the
+// way fingerprinting does; an evidence bundle lists them (ADR-0017).
+func MessageHosts(text string) []string {
+	var out []string
+	for _, re := range []*regexp.Regexp{urlAuthority, hostArgument} {
+		for _, m := range re.FindAllStringSubmatch(text, -1) {
+			if h := hostOf(m[1]); h != "" && !slices.Contains(out, h) {
+				out = append(out, h)
+			}
+		}
+	}
+	return out
+}
 
 // lastMessageHost returns the host of the last URL or host argument in msg.
 func lastMessageHost(msg string) string {

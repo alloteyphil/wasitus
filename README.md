@@ -117,6 +117,16 @@ post-incident reviews), and `--format json` (for scripts and other tools).
 Personal data and secrets (emails, phone numbers, card numbers, tokens) are
 redacted by default; pass `--no-redact` to disable redaction locally.
 
+`--bundle FILE` also writes an **evidence bundle**: what the run's analysis
+read and the verdict it gave, as one JSON file, so the verdict can be checked
+later without the original sources ([ADR-0017](docs/adr/0017-evidence-bundles.md)).
+A bundle is always redacted, whatever `--no-redact` says, and keeps only what
+the verdict needs. Its `header` lists the names it still holds (services,
+hosts, IP addresses, repositories, providers): read it before you share the
+file. Writing a bundle replays it at once; if redaction changed the verdict,
+wasitus warns and the bundle records `replay_matches: false`. If the file
+cannot be written, wasitus exits `1` after printing the timeline.
+
 Built-in fingerprint rules cover common code, dependency, account/billing, rate
 limit, and certificate/token expiry patterns. Set `rules_file` in your config
 YAML to add extra rules for your own providers without modifying `wasitus`.

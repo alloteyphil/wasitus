@@ -27,6 +27,9 @@ var otherAttrUses = map[string][]string{
 	"internal/fingerprint/rules.go": {"matches: in.s.Attrs"}, // attr_equals
 	// Output: redacts every attribute for display, decides nothing.
 	"internal/render/format.go": {"redactTimeline: e.Attrs"},
+	// The bundle itself: filters and redacts attributes (by EventAttrs and
+	// the rules' keys) and lists the IP addresses they hold in its header.
+	"internal/bundle/redact.go": {"Redact: e.Attrs", "Redact: s.Attrs", "header: e.Attrs", "header: s.Attrs"},
 }
 
 // use is one use of an Attrs field that no allow-list entry covers.

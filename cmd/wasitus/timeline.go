@@ -33,6 +33,7 @@ func runTimeline(args []string, stdout, stderr io.Writer, now time.Time) int {
 	timeout := fs.Duration("timeout", time.Minute, "maximum time to spend collecting")
 	formatFlag := fs.String("format", string(render.FormatTable), "output format: table, markdown, or json")
 	noRedact := fs.Bool("no-redact", false, "disable PII and secret redaction in output")
+	bundlePath := fs.String("bundle", "", "also write an evidence bundle (always redacted) to this file")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return exitOK
@@ -94,8 +95,17 @@ func runTimeline(args []string, stdout, stderr io.Writer, now time.Time) int {
 
 	var analysis analysisResult
 	src := built.analysisSources(res.Failures)
-	if st := newRunState(cfg, built, res.Failures); shouldAnalyze(src, st) && ctx.Err() == nil {
-		analysis = analyzeIncident(ctx, src, st, newAnalysisConfig(cfg), userRules, win, res.Events)
+	st := newRunState(cfg, built, res.Failures)
+	ac := newAnalysisConfig(cfg)
+	var rec *recorder
+	analyzed := src
+	if *bundlePath != "" {
+		rec = &recorder{}
+		analyzed = rec.wrap(src)
+	}
+	ran := shouldAnalyze(src, st) && ctx.Err() == nil
+	if ran {
+		analysis = analyzeIncident(ctx, analyzed, st, ac, userRules, win, res.Events)
 	}
 
 	var warnings []string
@@ -137,6 +147,23 @@ func runTimeline(args []string, stdout, stderr io.Writer, now time.Time) int {
 	}
 	for _, f := range failures {
 		fmt.Fprintf(stderr, "warning: %s\n", redactor.String(f.Error()))
+	}
+	if *bundlePath != "" {
+		b := newBundle(bundleRun{
+			win: win, ac: ac, now: now, src: src, st: st,
+			trafficConf: built.signoz != nil || built.prometheus != nil,
+			analysisRan: ran, rec: rec, events: res.Events, userRules: userRules,
+			analysis: analysis, failures: res.Failures,
+		})
+		w, err := writeBundle(*bundlePath, b, userRules)
+		if err != nil {
+			// The bundle asked for was not produced: that wins over exitPartial.
+			fmt.Fprintf(stderr, "wasitus: write bundle: %v\n", err)
+			return exitError
+		}
+		if w != "" {
+			fmt.Fprintf(stderr, "warning: %s\n", w)
+		}
 	}
 	if len(failures) > 0 {
 		return exitPartial
