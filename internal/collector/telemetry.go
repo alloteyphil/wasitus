@@ -17,9 +17,9 @@ import (
 // fixed-size time bucket. Its fields mirror traffic.Bucket so backends can
 // return it without importing internal/traffic.
 type TrafficBucket struct {
-	Start    time.Time
-	Requests int
-	Errors   int
+	Start    time.Time `json:"start"`
+	Requests int       `json:"requests"`
+	Errors   int       `json:"errors"`
 }
 
 // ErrorSample is one error (a failed span or an error log record) read from a

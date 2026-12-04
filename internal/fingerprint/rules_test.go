@@ -1,6 +1,7 @@
 package fingerprint
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -440,5 +441,25 @@ func TestClassValid(t *testing.T) {
 		if c.Valid() {
 			t.Errorf("%q.Valid() = true", c)
 		}
+	}
+}
+
+func TestAttrKeys(t *testing.T) {
+	builtin, err := LoadRules(nil, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if keys := builtin.AttrKeys(); len(keys) != 0 {
+		t.Errorf("built-in rules read attributes %q; a bundle without user rules would drop them", keys)
+	}
+	user := []byte(`- {id: a, class: account, match: {all: [{attr_equals: {via: b, code: x}}]}}
+- {id: b, class: account, match: {any: [{attr_equals: {code: y}}, {message_contains: z}]}}
+`)
+	rs, err := LoadRules(user, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := rs.AttrKeys(), []string{"code", "via"}; !slices.Equal(got, want) {
+		t.Errorf("AttrKeys = %q, want %q", got, want)
 	}
 }

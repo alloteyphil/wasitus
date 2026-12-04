@@ -368,3 +368,21 @@ func compileCondition(rc *rawCondition) (condition, error) {
 	}
 	return c, nil
 }
+
+// AttrKeys returns the sample attribute keys the rules read (attr_equals),
+// sorted and without duplicates. An evidence bundle keeps only these sample
+// attributes (ADR-0017 decision 4); the built-in rules read none.
+func (rs *RuleSet) AttrKeys() []string {
+	var keys []string
+	for _, r := range rs.rules {
+		for _, conds := range [][]condition{r.all, r.any} {
+			for _, c := range conds {
+				for k := range c.attrEquals {
+					keys = append(keys, k)
+				}
+			}
+		}
+	}
+	slices.Sort(keys)
+	return slices.Compact(keys)
+}
