@@ -37,7 +37,8 @@ wasitus can now reach an `EXTERNAL` verdict without SigNoz.
 - Demo lab: mockpay serves a Statuspage-format status page that declares
   `outage`, `slow` and `badcert` incidents (never a suspended account or a
   rate limit); both lab configs read it. Through Prometheus only, a staged
-  outage (S2) now gives `EXTERNAL / dependency` at low confidence.
+  outage (S2) now gives `EXTERNAL / dependency` at low confidence from the
+  status page alone (medium with the lab's probes, below).
 - `sources.status_pages`: providers' Atlassian Statuspage incidents appear on
   the timeline and in the verdict's evidence (marked when they match the
   failing dependency). They never overrule the errors; only with no error
@@ -67,8 +68,12 @@ wasitus can now reach an `EXTERNAL` verdict without SigNoz.
   kept failing through the lookback sets one only where it more than doubled.
   The start is never earlier than before. A change that becomes a candidate
   only because the start moved later is blamed at most at medium, and the
-  evidence says how the start was set. On the OpenTelemetry Demo bench this
-  took pass 1 from 0 to 2 correct of 12, with none wrong.
+  evidence says how the start was set. Re-scored on the same OpenTelemetry
+  Demo bench data, pass 1 went from 0 to 2 correct of 12, with none wrong.
+  To tell ongoing errors apart, the lookback's error samples are now fetched
+  whenever the window has errors and the lookback is at least 30 minutes, not
+  only on a traffic spike: one more query per run. If it fails, the start
+  skips the ongoing test, the run warns, and it exits partial (code 3).
 - When SigNoz and Prometheus are both configured, traffic comes from
   Prometheus and error samples from SigNoz.
 - When SigNoz rejects the API key, the verdict is now `UNKNOWN` (error samples
@@ -115,9 +120,10 @@ wasitus can now reach an `EXTERNAL` verdict without SigNoz.
 - Prometheus: an alert firing across a query chunk boundary (windows longer
   than about 6.9 days) was split into a false RESOLVED and FIRED pair.
 - High confidence needed enough errors in total, not of the class that
-  decided: 9 dependency errors plus 1 code error could give a high code
-  verdict. Both the high-confidence floor and the minimum of errors needed
-  to decide now count the dominant class only.
+  decided: adding 1 stray code error to 9 dependency errors raised
+  `EXTERNAL / dependency` from medium to high. Both the high-confidence
+  floor and the minimum of errors needed to decide now count the dominant
+  class only.
 
 ## [0.1.2] - 2026-12-01
 

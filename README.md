@@ -12,13 +12,14 @@ It is read-only, runs on your own machine, and sends your data nowhere.
 > **Status: v0.2.0 shipped.** Install via Homebrew or
 > [GitHub Releases](https://github.com/alloteyphil/wasitus/releases/tag/v0.2.0).
 > `wasitus` collects signals from SigNoz (alerts, error spans/logs, request-rate
-> traffic) or Prometheus (alert history, traffic), GitHub (merged PRs,
+> traffic) and/or Prometheus (alert history, traffic), GitHub (merged PRs,
 > deployments, releases), a local changes file, providers' status pages,
-> certificate/domain/credential expiry checks and dependency probes, then fingerprints errors, checks for traffic spikes, correlates recent
+> certificate/domain/credential expiry checks and dependency probes, then
+> fingerprints errors, checks for traffic spikes, correlates recent
 > changes, and produces a deterministic verdict in table, Markdown, or JSON
 > format with PII redaction on by default. All 8/8 synthetic staged scenarios in
-> [docs/SCENARIOS.md](docs/SCENARIOS.md) pass in CI. Roadmap after v0.1 (more
-> backends for reach — Prometheus, Loki/OTLP, Datadog):
+> [docs/SCENARIOS.md](docs/SCENARIOS.md) pass in CI. Roadmap (more
+> backends for reach — Loki/OTLP, Datadog):
 > [docs/PLAN.md](docs/PLAN.md) §5b · [ADR-0008](docs/adr/0008-multi-backend-observability.md).
 
 ## Install
