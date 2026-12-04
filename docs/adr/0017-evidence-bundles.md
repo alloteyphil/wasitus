@@ -97,7 +97,10 @@ verdict. `timeline` is the only command that makes a verdict.
   collector failures are still printed.
 
 `wasitus replay FILE [--format table|markdown|json]` renders the timeline
-and verdict from a bundle, with no network access and no config file.
+and verdict from a bundle, with no network access and no config file. Its
+output is not identical to the live run's: events lack the links and
+attributes the bundle dropped (decision 4), and free text is redacted even
+where the live run used `--no-redact`. The verdict is what must match.
 
 ### 3. Always redacted, and checked at write time
 
@@ -155,11 +158,12 @@ To keep a bundle shareable within what the verdict needs:
   the rest are stored as decision 3 says.
 - **Kept, because the verdict depends on them:** service names, hosts and
   IPs in messages, provider names, probe targets, expiry subjects, change
-  titles, authors and IDs (a GitHub change ID names the repository), and
-  traffic volumes (business data).
+  titles and IDs (a GitHub change ID names the repository), and traffic
+  volumes (business data). Change authors are not a verdict input, so they
+  are dropped with the other unread attributes.
 
 The bundle's header lists what it contains of each kind: services, hosts,
-IP addresses, repositories, authors, providers, probe targets and expiry
+IP addresses, repositories, providers, probe targets and expiry
 subjects, and says that traffic volumes are included. Whoever shares a
 bundle sees what they share. A consistent renaming (pseudonymization,
 applied to the internal-host list too so the verdict is unchanged) is left
@@ -224,7 +228,7 @@ bundles made from our own lab or the OpenTelemetry Demo go in this repo
 
 ## Open questions
 
-- **Pseudonymization.** Rename services, hosts, repositories and authors
+- **Pseudonymization.** Rename services, hosts and repositories
   consistently in the bundle and its internal-host list, for public fixtures
   from other teams. Wait for a team that needs it.
 - **Size limits.** Decide after measuring S1–S8 and the bench windows.
