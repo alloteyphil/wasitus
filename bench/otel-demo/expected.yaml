@@ -8,6 +8,9 @@
 # outside (more customers than usual).
 # accept: verdicts that count as correct. UNKNOWN is never correct, but it is
 # scored as "abstained", not as "wrong side" (docs/PLAN.md §5c).
+# signal: the fault's own symptom, checked before a run is scored (added
+# 4 Dec 2026 for pass 2, before its first run; labels unchanged). A run
+# without it is reported as "no signal", not scored. See score.sh.
 
 runs:
   - id: payment-failure
@@ -17,6 +20,7 @@ runs:
     side: OUR_SIDE
     why: payment service fails half of its charge requests with its own error
     accept: [OUR_SIDE]
+    signal: {kind: errors, service: payment}
 
   - id: payment-unreachable
     flag: paymentUnreachable
@@ -28,6 +32,7 @@ runs:
       config mistake. The host is not in internal_hosts, so this tests whether
       an unknown host name alone pulls the verdict to EXTERNAL.
     accept: [OUR_SIDE]
+    signal: {kind: errors, service: checkout}
 
   - id: product-catalog-failure
     flag: productCatalogFailure
@@ -36,6 +41,7 @@ runs:
     side: OUR_SIDE
     why: product-catalog returns an error for one product
     accept: [OUR_SIDE]
+    signal: {kind: errors, service: product-catalog}
 
   - id: ad-failure
     flag: adFailure
@@ -44,6 +50,7 @@ runs:
     side: OUR_SIDE
     why: ad service fails its requests
     accept: [OUR_SIDE]
+    signal: {kind: errors, service: ad}
 
   - id: catalog-lock-contention
     flag: productCatalogLockContention
@@ -52,6 +59,7 @@ runs:
     side: OUR_SIDE
     why: lock contention in our own catalog database; may show as latency only, with few errors
     accept: [OUR_SIDE]
+    signal: {kind: latency, service: product-catalog}
 
   - id: homepage-flood
     flag: loadGeneratorFloodHomepage
@@ -61,3 +69,4 @@ runs:
     cause: traffic
     why: far more requests than usual from outside; nothing in the shop changed
     accept: [EXTERNAL/traffic]
+    signal: {kind: traffic, service: frontend-proxy}
