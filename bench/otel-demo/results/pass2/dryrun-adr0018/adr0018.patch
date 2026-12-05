@@ -1,0 +1,68 @@
+diff --git a/cmd/wasitus/start.go b/cmd/wasitus/start.go
+index 1c61c98..4b7ac60 100644
+--- a/cmd/wasitus/start.go
++++ b/cmd/wasitus/start.go
+@@ -96,11 +96,21 @@ func newStartModel(events []event.Event, fp fingerprint.Report, window []fingerp
+ 		}
+ 	}
+ 	shareCounts := servicesCounts(fp.Groups, nil)
++	all0 := newTargets(win)
++	for svc, at := range t0.by {
++		all0.record(svc, at)
++	}
+ 	for _, g := range fp.Groups {
+ 		if overShare(shareCounts[g.Service], fp.Total) {
+-			t0.record(g.Service, g.First)
++			all0.record(g.Service, g.First)
++			if at, ok := burstStart(g, window); ok {
++				t0.record(g.Service, at)
++			}
+ 		}
+ 	}
++	if len(t0.list()) == 0 {
++		t0 = all0
++	}
+ 	start0, targets0 := laterStart(before, legacy, t0)
+ 
+ 	m := startModel{Before: before, Ignored: ignored}
+@@ -166,7 +176,9 @@ func newStartModel(events []event.Event, fp fingerprint.Report, window []fingerp
+ 			// its own background is already its evidence.
+ 			t.record(g.Service, s)
+ 		} else if fresh[g.Service] >= minServiceErrors {
+-			t.record(g.Service, g.First)
++			if at, ok := burstStart(g, window); ok {
++				t.record(g.Service, at)
++			}
+ 		}
+ 	}
+ 	// Rule 4: never earlier than the rule 0 start.
+@@ -174,6 +186,29 @@ func newStartModel(events []event.Event, fp fingerprint.Report, window []fingerp
+ 	return m
+ }
+ 
++// Dry run (ADR-0018 option D): a group's start is its first error that
++// begins burstMin errors of the group within burstSpan.
++const (
++	burstMin  = 5
++	burstSpan = 5 * time.Minute
++)
++
++func burstStart(g fingerprint.Group, window []fingerprint.Sample) (time.Time, bool) {
++	var times []time.Time
++	for _, s := range window {
++		if s.Service == g.Service && fingerprint.Signature(s) == g.Signature {
++			times = append(times, s.Time)
++		}
++	}
++	slices.SortFunc(times, func(a, b time.Time) int { return a.Compare(b) })
++	for i := 0; i+burstMin-1 < len(times); i++ {
++		if times[i+burstMin-1].Sub(times[i]) < burstSpan {
++			return times[i], true
++		}
++	}
++	return time.Time{}, false
++}
++
+ // isFiredAlert reports whether e is an alert that fired (ADR-0016 rule 0).
+ func isFiredAlert(e event.Event) bool { return e.Attrs["state"] == "firing" }
+ 
