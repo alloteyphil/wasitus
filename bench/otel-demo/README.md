@@ -265,6 +265,30 @@ below: every demo container last started at about 14:03Z, before the run
   surge in this bench.
 - **Without a change log nothing is decided**, as designed.
 
+### Re-scored with ADR-0018 (5 Dec 2026)
+
+The early starts above came from a background `flagd` timeout that each
+demo service logs about every 10 minutes: a 1-to-3-error group whose
+service had the share from the flag's own errors.
+[ADR-0018](../../docs/adr/0018-group-burst-start.md) starts a group at its
+first burst (5 errors within 5 minutes) instead of its first error (#86).
+The same runs, labels, windows and change logs, scored with `cab4961`
+([`results/pass2/rescore-adr0018/`](results/pass2/rescore-adr0018/)):
+
+| config | correct | wrong | abstained (UNKNOWN) | no signal |
+|---|---|---|---|---|
+| with-changes | 7 (was 4) | 0 | 4 (was 7) | 1 |
+| no-changes | 0 | 0 | 11 | 1 |
+
+- **New correct ones:** `ad-failure.r1` and `payment-failure` r1/r2, each
+  `OUR_SIDE / change` (medium, ADR-0016 rule 7 cap) naming the run's own
+  "on" flip, 10 to 21 seconds before the first symptom.
+- **Still UNKNOWN:** `catalog-lock-contention` r1/r2 (no error class reaches
+  60%: code 52%, dependency 48%) and `homepage-flood` r1/r2 (external
+  traffic).
+- No verdict changed in the no-changes config, and none became wrong. The
+  ADR's dry run (`results/pass2/dryrun-adr0018/`) predicted the same.
+
 Notes on how the pass ran:
 
 - **The Mac slept from 17:53 to 20:00Z** (lid closed on battery; caffeinate

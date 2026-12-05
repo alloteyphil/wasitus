@@ -1,0 +1,121 @@
+{
+  "window": {
+    "from": "2026-12-04T19:54:37Z",
+    "to": "2026-12-04T20:24:37Z",
+    "lookback": "60m",
+    "timezone": "UTC"
+  },
+  "events": [
+    {
+      "id": "signoz:errors:ad:1796414471896",
+      "time": "2026-12-04T20:01:11.896254589Z",
+      "end": "2026-12-04T20:21:21.905405969Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "ad",
+      "title": "3 error spans",
+      "severity": "warning",
+      "attrs": {
+        "error_count": "3",
+        "server_address": "flagd",
+        "signal": "traces"
+      }
+    },
+    {
+      "id": "signoz:errors:flagd:1796414471900",
+      "time": "2026-12-04T20:01:11.900439256Z",
+      "end": "2026-12-04T20:21:41.684317256Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "flagd",
+      "title": "6 error spans (stream closed due to server-side timeout)",
+      "severity": "critical",
+      "attrs": {
+        "error_count": "6",
+        "signal": "traces"
+      }
+    },
+    {
+      "id": "signoz:errors:payment:1796414491676",
+      "time": "2026-12-04T20:01:31.676Z",
+      "end": "2026-12-04T20:21:41.683Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "payment",
+      "title": "3 error spans (4 DEADLINE_EXCEEDED: Deadline exceeded after 600.001s,name resolution:...)",
+      "severity": "warning",
+      "attrs": {
+        "error_count": "3",
+        "server_address": "flagd",
+        "signal": "traces"
+      }
+    },
+    {
+      "id": "signoz:errors:recommendation:1796414637252",
+      "time": "2026-12-04T20:03:57.252057513Z",
+      "end": "2026-12-04T20:24:21.266747343Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "recommendation",
+      "title": "3 error spans (<_MultiThreadedRendezvous of RPC that terminated with: status = StatusCode.DEADLINE_EXCEEDED details...)",
+      "severity": "warning",
+      "attrs": {
+        "error_count": "3",
+        "exception_type": "grpc._channel._MultiThreadedRendezvous",
+        "signal": "traces"
+      }
+    }
+  ],
+  "error_groups": [
+    {
+      "class": "code",
+      "service": "flagd",
+      "signature": "stream closed due to server-side timeout",
+      "rule_id": "fallback-ours",
+      "count": 6,
+      "share": 0.4
+    },
+    {
+      "class": "code",
+      "service": "ad",
+      "signature": "(no message)",
+      "rule_id": "fallback-ours",
+      "count": 3,
+      "share": 0.2
+    },
+    {
+      "class": "dependency",
+      "service": "recommendation",
+      "signature": "<_MultiThreadedRendezvous of RPC that terminated with: status = StatusCode.DEADLINE_EXCEEDED details = \"Stream removed (Deadline Exceeded)\" debug_error_string = \"DEADLINE_EXCEEDED:Stream removed (Deadline Exceeded)\" >",
+      "rule_id": "fallback-outbound",
+      "count": 3,
+      "share": 0.2
+    },
+    {
+      "class": "code",
+      "service": "payment",
+      "signature": "<n> DEADLINE_EXCEEDED: Deadline exceeded after <n>s,name resolution: <n>s,remote_addr=<ip>:<n>",
+      "rule_id": "fallback-ours",
+      "count": 2,
+      "share": 0.13333333333333333
+    },
+    {
+      "class": "code",
+      "service": "payment",
+      "signature": "<n> DEADLINE_EXCEEDED: Deadline exceeded after <n>s,remote_addr=<ip>:<n>",
+      "rule_id": "fallback-ours",
+      "count": 1,
+      "share": 0.06666666666666667
+    }
+  ],
+  "verdict": {
+    "label": "UNKNOWN",
+    "side": "UNKNOWN",
+    "confidence": "low",
+    "evidence": [
+      "80% of errors (12/15) classified as code",
+      "top error group in flagd: stream closed due to server-side timeout (6 occurrences, rule fallback-ours)",
+      "no changes in the lookback window to attribute the code errors to"
+    ]
+  }
+}
