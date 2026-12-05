@@ -1,0 +1,178 @@
+diff --git a/cmd/wasitus/analyze.go b/cmd/wasitus/analyze.go
+index 6453cdf..ce325e8 100644
+--- a/cmd/wasitus/analyze.go
++++ b/cmd/wasitus/analyze.go
+@@ -202,6 +202,7 @@ func analyzeIncident(
+ 	}
+ 
+ 	fpReport := rs.Group(toFingerprintSamples(samples))
++	winBuckets, baseBuckets = dropUnobserved(winBuckets), dropUnobserved(baseBuckets)
+ 	trafficRes, serviceTraffic := analyzeTraffic(winBuckets, baseBuckets, tcfg, runningUntil(trafficWin, src.Now))
+ 
+ 	// The lookback's error samples: always fetched when there are window
+@@ -247,6 +248,7 @@ func analyzeIncident(
+ 		Traffic:           trafficRes,
+ 		ServiceTraffic:    serviceTraffic,
+ 		BaselineErrors:    baselineErrors,
++		BaselineScale:     float64(win.To.Sub(win.From)) / float64(cfg.Lookback),
+ 		NoErrorSource:     src.Errors == nil && !st.ErrorsFailed,
+ 		NoChangeSource:    st.NoChangeSource,
+ 		LateChanges:       lateChanges(events, sm),
+@@ -262,6 +264,19 @@ func analyzeIncident(
+ 		in.RiseCandidates = rankChangesAgainstRise(events, in, cfg.Lookback)
+ 	}
+ 	v := verdict.Decide(in, verdict.DefaultConfig())
++	if os.Getenv("WASITUS_DEBUG_TRAFFIC") != "" {
++		if trafficRes != nil {
++			fmt.Fprintf(os.Stderr, "DEBUG traffic: spike=%v factor=%.2f win=%d exp=%d recent=%v winErr=%.4f baseErr=%.4f reason=%q\n",
++				trafficRes.IsSpike, trafficRes.Factor, trafficRes.WindowRequests, trafficRes.ExpectedRequests, trafficRes.RecentBaseline,
++				trafficRes.WindowErrorRate, trafficRes.BaselineErrorRate, trafficRes.Reason)
++		} else {
++			fmt.Fprintln(os.Stderr, "DEBUG traffic: nil")
++		}
++		fmt.Fprintf(os.Stderr, "DEBUG baselineErrors=%v windowShares=%v total=%d\n", baselineErrors, fpReport.Shares, fpReport.Total)
++		for svc, r := range serviceTraffic {
++			fmt.Fprintf(os.Stderr, "DEBUG svc %s spike=%v factor=%.2f win=%d exp=%d winErr=%.4f baseErr=%.4f\n", svc, r.IsSpike, r.Factor, r.WindowRequests, r.ExpectedRequests, r.WindowErrorRate, r.BaselineErrorRate)
++		}
++	}
+ 
+ 	out.ErrorGroups = toRenderErrorGroups(fpReport.Groups)
+ 	out.Verdict = toRenderVerdict(v)
+@@ -652,3 +667,32 @@ func dedupeStrings(in []string) []string {
+ 	}
+ 	return out
+ }
++
++// dropUnobserved (dry run): a bucket in which no service had any request is
++// treated as no data, not as zero requests for every service.
++func dropUnobserved(in map[string][]collector.TrafficBucket) map[string][]collector.TrafficBucket {
++	if len(in) == 0 {
++		return in
++	}
++	seen := make(map[time.Time]bool)
++	for _, bs := range in {
++		for _, b := range bs {
++			if b.Requests > 0 || b.Errors > 0 {
++				seen[b.Start.UTC()] = true
++			}
++		}
++	}
++	out := make(map[string][]collector.TrafficBucket, len(in))
++	for svc, bs := range in {
++		var kept []collector.TrafficBucket
++		for _, b := range bs {
++			if seen[b.Start.UTC()] {
++				kept = append(kept, b)
++			}
++		}
++		if len(kept) > 0 {
++			out[svc] = kept
++		}
++	}
++	return out
++}
+diff --git a/internal/traffic/mix.go b/internal/traffic/mix.go
+index 308b4bb..4a316c9 100644
+--- a/internal/traffic/mix.go
++++ b/internal/traffic/mix.go
+@@ -61,3 +61,31 @@ func share(n, total int) float64 {
+ 	}
+ 	return rate(n, total)
+ }
++
++// ErrorMixStableGrowth (dry run) is ErrorMixStable where a class's share
++// change counts only if the class rose: its share grew by more than
++// tolerance and its window count is above its baseline count times scale
++// (what the window would hold at the baseline's rate). A class that fell
++// is not a new failure mode, whatever the shares.
++func ErrorMixStableGrowth(baseline, window map[string]int, tolerance, scale float64) bool {
++	if math.IsNaN(tolerance) || tolerance < 0 || math.IsNaN(scale) || scale <= 0 {
++		return false
++	}
++	baseTotal, windowTotal := total(baseline), total(window)
++	if windowTotal == 0 {
++		return true
++	}
++	for class, n := range window {
++		if n <= 0 {
++			continue
++		}
++		rise := share(window[class], windowTotal) - share(baseline[class], baseTotal)
++		if baseTotal == 0 {
++			rise = 1
++		}
++		if rise > tolerance+mixEpsilon && float64(n) > float64(max(baseline[class], 0))*scale {
++			return false
++		}
++	}
++	return true
++}
+diff --git a/internal/verdict/verdict.go b/internal/verdict/verdict.go
+index 766739e..36e0074 100644
+--- a/internal/verdict/verdict.go
++++ b/internal/verdict/verdict.go
+@@ -5,6 +5,7 @@ import (
+ 	"fmt"
+ 	"maps"
+ 	"math"
++	"os"
+ 	"slices"
+ 	"strings"
+ 	"time"
+@@ -67,6 +68,10 @@ type Input struct {
+ 	// baseline period, used with traffic.ErrorMixStable to distinguish a pure
+ 	// traffic surge (S6) from a spike that triggered new failure modes (S4).
+ 	BaselineErrors map[fingerprint.Class]int
++	// BaselineScale (dry run) is the window's length over the baseline's:
++	// a class's baseline count times this is what the window would hold at
++	// the baseline's rate. Zero: not known, mix compared by shares only.
++	BaselineScale float64
+ 
+ 	// NoErrorSource means no configured source can return error samples (for
+ 	// example Prometheus only, which counts errors but has no messages). It
+@@ -348,7 +353,7 @@ func decide(in Input, candidates []correlate.Candidate, classes []ClassShare, cf
+ 	// The error rate must also stay near baseline: a retry storm after a bad
+ 	// deploy raises traffic and errors together while keeping the same mix.
+ 	if in.Traffic != nil && in.Traffic.IsSpike && errorMixStable(in, cfg.MixTolerance) &&
+-		errorRatesSteady(in, cfg.SurgeMaxErrorRateIncrease) {
++		errorRatesSteady(in, cfg.SurgeMaxErrorRateIncrease) && surgeCarriesGrowth(in) {
+ 		return decideTrafficSurge(in, candidates, classes, cfg)
+ 	}
+ 
+@@ -730,6 +735,9 @@ func errorMixStable(in Input, tolerance float64) bool {
+ 			baseCounts[string(class)] = n
+ 		}
+ 	}
++	if in.BaselineScale > 0 {
++		return traffic.ErrorMixStableGrowth(baseCounts, winCounts, tolerance, in.BaselineScale)
++	}
+ 	return traffic.ErrorMixStable(baseCounts, winCounts, tolerance)
+ }
+ 
+@@ -927,3 +935,26 @@ func topN(in []correlate.Candidate, n int) []correlate.Candidate {
+ func pct(v float64) string {
+ 	return fmt.Sprintf("%.0f%%", math.Round(v*100))
+ }
++
++// surgeCarriesGrowth (scratch, traffic-gap dry run) reports whether the
++// services that spiked account for at least half of the window's added
++// requests (sum over services of max(0, window-expected)). A spike on a
++// downstream service while every service merely doubled is a low baseline,
++// not a surge. With no per-service results it does not block.
++func surgeCarriesGrowth(in Input) bool {
++	var added, bySpikes int
++	for _, r := range in.ServiceTraffic {
++		d := r.WindowRequests - r.ExpectedRequests
++		if d <= 0 {
++			continue
++		}
++		added += d
++		if r.IsSpike {
++			bySpikes += d
++		}
++	}
++	if os.Getenv("WASITUS_DEBUG_TRAFFIC") != "" {
++		fmt.Fprintf(os.Stderr, "DEBUG growth added=%d bySpikes=%d\n", added, bySpikes)
++	}
++	return added == 0 || 2*bySpikes >= added
++}
