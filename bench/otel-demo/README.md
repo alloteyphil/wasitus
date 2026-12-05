@@ -232,7 +232,8 @@ Files: [`results/pass2/`](results/pass2/) (`scorecard.md`, each run's JSON
 report and configs, `run.log`, `plan.tsv` seed 7189, `starts.tsv`). wasitus
 built from `f33bec8`. `starts.tsv` is empty: no demo container started
 during the pass. Docker's `StartedAt` agrees, including after the sleep
-below: every demo container last started at about 14:03Z, before the run.
+below: every demo container last started at about 14:03Z, before the run
+(flagd-ui was restarted by Docker at 04:26Z on 5 Dec, after the pass).
 
 | config | correct | wrong | abstained (UNKNOWN) | no signal |
 |---|---|---|---|---|
@@ -269,7 +270,7 @@ Notes on how the pass ran:
 - **The Mac slept from 17:53 to 20:00Z** (lid closed on battery; caffeinate
   cannot stop clamshell sleep). All of round 1 had finished. Round 2 started
   at 20:09Z, so the hour before `homepage-flood.r2` is mostly missing
-  telemetry: its window starts at 19:54, six minutes before the wake. Keep
+  telemetry: its window starts at 19:54, about 5 minutes before the wake. Keep
   the Mac on power with the lid open for a pass.
 - **SigNoz ran out of memory while scoring in an 8 GB Docker VM.** The
   first three scorings each had one to three runs where ClickHouse refused a
