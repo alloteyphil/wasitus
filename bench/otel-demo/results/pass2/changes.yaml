@@ -1,0 +1,97 @@
+# Feature-flag flips during the bench, written by run.sh.
+- time: "2026-12-04T15:03:29Z"
+  kind: change
+  service: ad
+  title: "flagd: set adFailure to on"
+- time: "2026-12-04T15:13:29Z"
+  kind: change
+  service: ad
+  title: "flagd: set adFailure to off"
+- time: "2026-12-04T15:33:29Z"
+  kind: change
+  service: payment
+  title: "flagd: set paymentFailure to 50%"
+- time: "2026-12-04T15:43:29Z"
+  kind: change
+  service: payment
+  title: "flagd: set paymentFailure to off"
+- time: "2026-12-04T16:03:29Z"
+  kind: change
+  service: product-catalog
+  title: "flagd: set productCatalogLockContention to on"
+- time: "2026-12-04T16:13:29Z"
+  kind: change
+  service: product-catalog
+  title: "flagd: set productCatalogLockContention to off"
+- time: "2026-12-04T16:33:29Z"
+  kind: change
+  service: checkout
+  title: "flagd: set paymentUnreachable to on"
+- time: "2026-12-04T16:43:29Z"
+  kind: change
+  service: checkout
+  title: "flagd: set paymentUnreachable to off"
+- time: "2026-12-04T17:03:29Z"
+  kind: change
+  service: load-generator
+  title: "flagd: set loadGeneratorFloodHomepage to on"
+- time: "2026-12-04T17:13:29Z"
+  kind: change
+  service: load-generator
+  title: "flagd: set loadGeneratorFloodHomepage to off"
+- time: "2026-12-04T17:33:29Z"
+  kind: change
+  service: product-catalog
+  title: "flagd: set productCatalogFailure to on"
+- time: "2026-12-04T17:43:29Z"
+  kind: change
+  service: product-catalog
+  title: "flagd: set productCatalogFailure to off"
+- time: "2026-12-04T20:09:37Z"
+  kind: change
+  service: load-generator
+  title: "flagd: set loadGeneratorFloodHomepage to on"
+- time: "2026-12-04T20:19:37Z"
+  kind: change
+  service: load-generator
+  title: "flagd: set loadGeneratorFloodHomepage to off"
+- time: "2026-12-04T20:39:37Z"
+  kind: change
+  service: product-catalog
+  title: "flagd: set productCatalogFailure to on"
+- time: "2026-12-04T20:49:37Z"
+  kind: change
+  service: product-catalog
+  title: "flagd: set productCatalogFailure to off"
+- time: "2026-12-04T21:09:37Z"
+  kind: change
+  service: product-catalog
+  title: "flagd: set productCatalogLockContention to on"
+- time: "2026-12-04T21:19:37Z"
+  kind: change
+  service: product-catalog
+  title: "flagd: set productCatalogLockContention to off"
+- time: "2026-12-04T21:39:37Z"
+  kind: change
+  service: payment
+  title: "flagd: set paymentFailure to 50%"
+- time: "2026-12-04T21:49:37Z"
+  kind: change
+  service: payment
+  title: "flagd: set paymentFailure to off"
+- time: "2026-12-04T22:09:38Z"
+  kind: change
+  service: ad
+  title: "flagd: set adFailure to on"
+- time: "2026-12-04T22:19:38Z"
+  kind: change
+  service: ad
+  title: "flagd: set adFailure to off"
+- time: "2026-12-04T22:39:38Z"
+  kind: change
+  service: checkout
+  title: "flagd: set paymentUnreachable to on"
+- time: "2026-12-04T22:49:38Z"
+  kind: change
+  service: checkout
+  title: "flagd: set paymentUnreachable to off"

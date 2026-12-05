@@ -1,0 +1,9 @@
+# Flag flips of run ad-failure.r2 only, from changes.yaml (score.sh).
+- time: '2026-12-04T22:09:38Z'
+  kind: change
+  service: ad
+  title: 'flagd: set adFailure to on'
+- time: '2026-12-04T22:19:38Z'
+  kind: change
+  service: ad
+  title: 'flagd: set adFailure to off'

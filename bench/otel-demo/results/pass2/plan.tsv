@@ -1,0 +1,13 @@
+# seed 7189, 2 repeats
+ad-failure.r1	adFailure	on	ad
+payment-failure.r1	paymentFailure	50%	payment
+catalog-lock-contention.r1	productCatalogLockContention	on	product-catalog
+payment-unreachable.r1	paymentUnreachable	on	checkout
+homepage-flood.r1	loadGeneratorFloodHomepage	on	load-generator
+product-catalog-failure.r1	productCatalogFailure	on	product-catalog
+homepage-flood.r2	loadGeneratorFloodHomepage	on	load-generator
+product-catalog-failure.r2	productCatalogFailure	on	product-catalog
+catalog-lock-contention.r2	productCatalogLockContention	on	product-catalog
+payment-failure.r2	paymentFailure	50%	payment
+ad-failure.r2	adFailure	on	ad
+payment-unreachable.r2	paymentUnreachable	on	checkout

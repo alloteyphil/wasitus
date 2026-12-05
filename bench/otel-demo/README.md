@@ -27,7 +27,8 @@ postmortems).
 
 ## Run it
 
-Needs Docker with about 8 GB of memory, jq and Ruby (for reading YAML).
+Needs Docker with about 8 GB of memory for the runs and 12 GB for scoring
+(SigNoz's ClickHouse runs out at 8 GB), jq and Ruby (for reading YAML).
 
 ```sh
 git clone --branch 3.1.0 --depth 1 https://github.com/open-telemetry/opentelemetry-demo.git ../opentelemetry-demo
@@ -224,6 +225,51 @@ Changes to wasitus itself that these runs suggest are listed in
 
 `run.sh` must not be edited while `run.sh flags` is running: bash reads a
 script as it runs, so an edit can break the loop.
+
+## Pass 2 results (run 4 Dec 2026, scored 5 Dec)
+
+Files: [`results/pass2/`](results/pass2/) (`scorecard.md`, each run's JSON
+report and configs, `run.log`, `plan.tsv` seed 7189, `starts.tsv`). wasitus
+built from `f33bec8`.
+
+| config | correct | wrong | abstained (UNKNOWN) | no signal |
+|---|---|---|---|---|
+| with-changes | 4 | 0 | 7 | 1 |
+| no-changes | 0 | 0 | 11 | 1 |
+
+- **Correct, both rounds:** `payment-unreachable` and
+  `product-catalog-failure`, each `OUR_SIDE / change` (medium) naming the
+  run's own "on" flip, 2 to 10 seconds before the first symptom.
+- **No wrong verdicts.** Nothing blamed a provider, and no run blamed the
+  wrong change.
+- **No signal:** `ad-failure.r2` (8 errors while on, floor 10). Not scored.
+- **Main reason for abstaining: incident start before the flag.** In
+  `ad-failure.r1` and `payment-failure` r1/r2, wasitus started the incident
+  7 to 10 minutes before the flag went on, at errors already happening
+  in the window's lead. The flip then comes after the start and is "not
+  considered as a cause". `catalog-lock-contention.r1` did the same.
+  `catalog-lock-contention.r2` started on time and ranked its own flip
+  first (score 0.60), but no error class reached 60% (code 52%,
+  dependency 48%), so it stayed UNKNOWN.
+- **`homepage-flood` (EXTERNAL / traffic): UNKNOWN in both rounds.** The
+  traffic rose 15 to 24 times, but the verdict followed 15 or 16
+  background errors (top group: flagd stream timeouts, 6). External traffic is still not reached.
+- **Without a change log nothing is decided**, as designed.
+
+Notes on how the pass ran:
+
+- **The Mac slept from 17:53 to 20:00Z** (lid closed on battery; caffeinate
+  cannot stop clamshell sleep). All of round 1 had finished. Round 2 started
+  at 20:09Z, so the hour before `homepage-flood.r2` is mostly missing
+  telemetry: its window starts at 19:54, six minutes before the wake. Keep
+  the Mac on power with the lid open for a pass.
+- **SigNoz ran out of memory while scoring in an 8 GB Docker VM.** The
+  first three scorings each had one to three runs where ClickHouse refused a
+  query (`(total) memory limit exceeded ... 6.97 GiB`), even with the demo
+  stopped. wasitus still gave a verdict, the same as in the other scorings,
+  but exited non-zero, so the run scored `error`. With Docker at 12 GB the
+  scoring had no errors, and every verdict matched the earlier ones. The
+  committed scorecard is that clean one.
 
 ## How the demo is connected
 
