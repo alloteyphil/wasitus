@@ -1,0 +1,22 @@
+diff --git a/cmd/wasitus/start.go b/cmd/wasitus/start.go
+index 1c61c98..0e2b869 100644
+--- a/cmd/wasitus/start.go
++++ b/cmd/wasitus/start.go
+@@ -97,7 +97,7 @@ func newStartModel(events []event.Event, fp fingerprint.Report, window []fingerp
+ 	}
+ 	shareCounts := servicesCounts(fp.Groups, nil)
+ 	for _, g := range fp.Groups {
+-		if overShare(shareCounts[g.Service], fp.Total) {
++		if overShare(shareCounts[g.Service], fp.Total) && g.Count >= minServiceErrors {
+ 			t0.record(g.Service, g.First)
+ 		}
+ 	}
+@@ -165,7 +165,7 @@ func newStartModel(events []event.Event, fp fingerprint.Report, window []fingerp
+ 			// is for "groups that are not ongoing", and more than doubling
+ 			// its own background is already its evidence.
+ 			t.record(g.Service, s)
+-		} else if fresh[g.Service] >= minServiceErrors {
++		} else if fresh[g.Service] >= minServiceErrors && g.Count >= minServiceErrors {
+ 			t.record(g.Service, g.First)
+ 		}
+ 	}
