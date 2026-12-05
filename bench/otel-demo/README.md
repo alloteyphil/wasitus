@@ -330,19 +330,27 @@ The same runs, labels, windows and change logs, scored with `bce2269`
 
 - **New correct ones:** `homepage-flood.r1`, both configs, `EXTERNAL /
   traffic` (medium: the baseline is the recent 2 hours, not 7 days).
-  `frontend` and `frontend-proxy` spiked about 5x and carried 99.8% of the
-  added requests.
+  `frontend` (5.21x) and `frontend-proxy` (5.03x, from ADR-0019's dry run;
+  the JSON gives only the strongest) spiked and carried 99.8% of the added
+  requests.
 - **Still UNKNOWN:**
   - `homepage-flood.r2`: the 2 hours before its window fall in the Mac's
     sleep (above), so `frontend` has no usable baseline.
   - Pass 1's `homepage-flood`: its flood was weak (1372 server spans a
     minute against 838 before), and 98% of its errors were the load
     generator's `agent` lookups.
-- **Pass 1 is unchanged.** Its `payment-failure` stays `UNKNOWN`. Without
-  the surge share it was `EXTERNAL / traffic`, the wrong side: every
-  service had about doubled against a low baseline right after the lab
-  started, and only `flagd` crossed 3x. The spiking services carried 19% of
-  the added requests.
+- **Pass 1's verdicts are unchanged** since its ADR-0016 re-score
+  (`results/pass1/rescore-adr0016/scorecard-0785a81.md`).
+  `product-catalog-failure` now scores "no signal" instead of "abstained"
+  because of pass 2's `score.sh` signal check (the flag never took effect),
+  not because of ADR-0019. `payment-failure` is `UNKNOWN` because its start
+  is early: the first symptom is 17:19, from the ongoing `agent`-lookup
+  errors, and the flag went on at 17:33:38. The surge share only keeps it
+  from going wrong. Without the share it was `EXTERNAL / traffic`, the
+  wrong side. Every service had about doubled against a low baseline right
+  after the lab started, and only `flagd` crossed 3x. The spiking services
+  carried 19% of the added requests (from ADR-0019's dry run; an `UNKNOWN`
+  verdict writes no share line).
 - Both passes match the ADR's dry run (`results/pass2/dryrun-adr0019/`) row
   for row. The scoring had no errors (Docker at 12 GB).
 
