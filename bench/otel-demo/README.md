@@ -230,7 +230,9 @@ script as it runs, so an edit can break the loop.
 
 Files: [`results/pass2/`](results/pass2/) (`scorecard.md`, each run's JSON
 report and configs, `run.log`, `plan.tsv` seed 7189, `starts.tsv`). wasitus
-built from `f33bec8`.
+built from `f33bec8`. `starts.tsv` is empty: no demo container started
+during the pass. Docker's `StartedAt` agrees, including after the sleep
+below: every demo container last started at about 14:03Z, before the run.
 
 | config | correct | wrong | abstained (UNKNOWN) | no signal |
 |---|---|---|---|---|
@@ -240,6 +242,8 @@ built from `f33bec8`.
 - **Correct, both rounds:** `payment-unreachable` and
   `product-catalog-failure`, each `OUR_SIDE / change` (medium) naming the
   run's own "on" flip, 2 to 10 seconds before the first symptom.
+  `payment-unreachable.r1` also started early at first. It is correct only
+  because ADR-0016 moved the start later, which caps it at medium.
 - **No wrong verdicts.** Nothing blamed a provider, and no run blamed the
   wrong change.
 - **No signal:** `ad-failure.r2` (8 errors while on, floor 10). Not scored.
@@ -247,13 +251,17 @@ built from `f33bec8`.
   `ad-failure.r1` and `payment-failure` r1/r2, wasitus started the incident
   7 to 10 minutes before the flag went on, at errors already happening
   in the window's lead. The flip then comes after the start and is "not
-  considered as a cause". `catalog-lock-contention.r1` did the same.
-  `catalog-lock-contention.r2` started on time and ranked its own flip
-  first (score 0.60), but no error class reached 60% (code 52%,
-  dependency 48%), so it stayed UNKNOWN.
+  considered as a cause". `catalog-lock-contention.r1` also started early.
+- **Second reason: no error class reached 60%.** In both
+  `catalog-lock-contention` runs, code was 52% and dependency 48%. So r1
+  would have stayed UNKNOWN even with an on-time start. r2 started on time
+  and ranked its own flip first (score 0.60), but stayed UNKNOWN.
 - **`homepage-flood` (EXTERNAL / traffic): UNKNOWN in both rounds.** The
-  traffic rose 15 to 24 times, but the verdict followed 15 or 16
-  background errors (top group: flagd stream timeouts, 6). External traffic is still not reached.
+  traffic rose about 15 times. (r2's scorecard row says 24 times because
+  its 15-minute lead includes about 5 minutes of the sleep gap below.) The
+  verdict followed 15 or 16 background errors instead (top group: flagd
+  stream timeouts, 6). wasitus does not yet blame an external traffic
+  surge in this bench.
 - **Without a change log nothing is decided**, as designed.
 
 Notes on how the pass ran:
