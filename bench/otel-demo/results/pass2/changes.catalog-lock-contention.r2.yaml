@@ -1,0 +1,9 @@
+# Flag flips of run catalog-lock-contention.r2 only, from changes.yaml (score.sh).
+- time: '2026-12-04T21:09:37Z'
+  kind: change
+  service: product-catalog
+  title: 'flagd: set productCatalogLockContention to on'
+- time: '2026-12-04T21:19:37Z'
+  kind: change
+  service: product-catalog
+  title: 'flagd: set productCatalogLockContention to off'

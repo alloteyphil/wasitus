@@ -1,0 +1,9 @@
+# Flag flips of run product-catalog-failure.r2 only, from changes.yaml (score.sh).
+- time: '2026-12-04T20:39:37Z'
+  kind: change
+  service: product-catalog
+  title: 'flagd: set productCatalogFailure to on'
+- time: '2026-12-04T20:49:37Z'
+  kind: change
+  service: product-catalog
+  title: 'flagd: set productCatalogFailure to off'

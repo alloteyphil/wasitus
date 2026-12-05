@@ -1,0 +1,42 @@
+# wasitus config for the OpenTelemetry Demo bench, as the shop's own team
+# would write it: their SigNoz, their feature-flag change log, and their own
+# hosts (every service and database in the demo's compose files). Written
+# before any run; see expected.yaml.
+#   set -a && source demo/.env && set +a
+#   wasitus timeline --config bench/otel-demo/wasitus.yaml --from ... --to ...
+
+timezone: UTC
+lookback: 60m
+
+sources:
+  signoz:
+    url: http://localhost:8080
+    api_key_env: SIGNOZ_API_KEY
+  # Every feature-flag flip, written by run.sh like a flag audit log.
+  changes_file: changes.product-catalog-failure.r2.yaml
+
+internal_hosts:
+  - ad
+  - cart
+  - checkout
+  - currency
+  - email
+  - frontend
+  - frontend-proxy
+  - image-provider
+  - load-generator
+  - payment
+  - product-catalog
+  - quote
+  - recommendation
+  - shipping
+  - flagd
+  - flagd-ui
+  - astronomy-db
+  - valkey-cart
+  - otel-collector
+  # Added 2026-12-02 17:15 UTC, before the first flag: the load generator
+  # also calls the demo's own AI agent ("agent", compose.agent.yaml), which
+  # core mode does not start. It is the shop's host, missed when this list
+  # was first written from compose.yaml.
+  - agent

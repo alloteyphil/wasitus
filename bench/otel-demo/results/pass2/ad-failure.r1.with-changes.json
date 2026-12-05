@@ -1,0 +1,275 @@
+{
+  "window": {
+    "from": "2026-12-04T14:48:29Z",
+    "to": "2026-12-04T15:18:29Z",
+    "lookback": "60m",
+    "timezone": "UTC"
+  },
+  "events": [
+    {
+      "id": "signoz:errors:ad:1796392989353",
+      "time": "2026-12-04T14:03:09.353759717Z",
+      "end": "2026-12-04T15:13:44.395505844Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "ad",
+      "title": "26 error spans (UNAVAILABLE)",
+      "severity": "critical",
+      "attrs": {
+        "error_count": "26",
+        "server_address": "ad",
+        "signal": "traces"
+      }
+    },
+    {
+      "id": "signoz:errors:flagd:1796392989482",
+      "time": "2026-12-04T14:03:09.482625759Z",
+      "end": "2026-12-04T15:14:04.180781464Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "flagd",
+      "title": "12 error spans (stream closed due to server-side timeout)",
+      "severity": "critical",
+      "attrs": {
+        "error_count": "12",
+        "signal": "traces"
+      }
+    },
+    {
+      "id": "signoz:errors:recommendation:1796392993672",
+      "time": "2026-12-04T14:03:13.672553844Z",
+      "end": "2026-12-04T15:14:37.717306841Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "recommendation",
+      "title": "8 error spans (<_MultiThreadedRendezvous of RPC that terminated with: status = StatusCode.DEADLINE_EXCEEDED details...)",
+      "severity": "critical",
+      "attrs": {
+        "error_count": "8",
+        "exception_type": "grpc._channel._MultiThreadedRendezvous",
+        "signal": "traces"
+      }
+    },
+    {
+      "id": "signoz:errors:payment:1796393009156",
+      "time": "2026-12-04T14:03:29.156Z",
+      "end": "2026-12-04T15:14:04.179Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "payment",
+      "title": "8 error spans (4 DEADLINE_EXCEEDED: Deadline exceeded after 599.999s,time to current attempt start:...)",
+      "severity": "critical",
+      "attrs": {
+        "error_count": "8",
+        "server_address": "flagd",
+        "signal": "traces"
+      }
+    },
+    {
+      "id": "1e07ce37c938",
+      "time": "2026-12-04T15:03:29Z",
+      "kind": "change",
+      "source": "changes-file",
+      "service": "ad",
+      "title": "flagd: set adFailure to on",
+      "severity": "info"
+    },
+    {
+      "id": "signoz:errors:load-generator:1796396619093",
+      "time": "2026-12-04T15:03:39.093028883Z",
+      "end": "2026-12-04T15:13:29.050819462Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "load-generator",
+      "title": "18 error spans (HTTP 500)",
+      "severity": "critical",
+      "attrs": {
+        "error_count": "18",
+        "http_status": "500",
+        "signal": "traces"
+      }
+    },
+    {
+      "id": "signoz:errors:frontend-proxy:1796396619097",
+      "time": "2026-12-04T15:03:39.097774Z",
+      "end": "2026-12-04T15:13:29.055056Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "frontend-proxy",
+      "title": "36 error spans (HTTP 500)",
+      "severity": "critical",
+      "attrs": {
+        "error_count": "36",
+        "http_status": "500",
+        "signal": "traces"
+      }
+    },
+    {
+      "id": "signoz:errors:frontend:1796396619098",
+      "time": "2026-12-04T15:03:39.098Z",
+      "end": "2026-12-04T15:13:29.056Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "frontend",
+      "title": "72 error spans (14 UNAVAILABLE:)",
+      "severity": "critical",
+      "attrs": {
+        "error_count": "72",
+        "exception_type": "14",
+        "http_status": "500",
+        "signal": "traces"
+      }
+    },
+    {
+      "id": "signoz:alert:01a2378d-ff71-7d3f-ab9a-be96310a9511:14393017380961843648:1796396946610:firing",
+      "time": "2026-12-04T15:09:06.61Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "ad",
+      "title": "Alert FIRED: OTel Demo service error rate above 5%",
+      "severity": "critical",
+      "link": "http://localhost:8080/compositeQuery=%257B%2522queryType%2522%253A%2522builder%2522%252C%2522builder%2522%253A%257B%2522queryData%2522%253A%255B%257B%2522dataSource%2522%253A%2522traces%2522%252C%2522filter%2522%253A%257B%2522expression%2522%253A%2522%2528%2528deployment.environment.name%253D%2527otel-demo%2527%2BAND%2Bkind_string%253D%2527Server%2527%2BAND%2Bhas_error%253Dtrue%2529%2BAND%2Bservice.name%253D%2527ad%2527%2529%2BOR%2B%2528%2528deployment.environment.name%253D%2527otel-demo%2527%2BAND%2Bkind_string%253D%2527Server%2527%2529%2BAND%2Bservice.name%253D%2527ad%2527%2529%2522%257D%257D%255D%252C%2522queryFormulas%2522%253A%255B%255D%257D%257D&endTime=1796396946000000000&startTime=1796396466000000000",
+      "attrs": {
+        "alert_type": "TRACES_BASED_ALERT",
+        "fingerprint": "14393017380961843648",
+        "rule_id": "01a2378d-ff71-7d3f-ab9a-be96310a9511",
+        "rule_name": "OTel Demo service error rate above 5%",
+        "state": "firing",
+        "value": "6.527459954233409"
+      }
+    },
+    {
+      "id": "6faceea7b1d5",
+      "time": "2026-12-04T15:13:29Z",
+      "kind": "change",
+      "source": "changes-file",
+      "service": "ad",
+      "title": "flagd: set adFailure to off",
+      "severity": "info"
+    }
+  ],
+  "error_groups": [
+    {
+      "class": "code",
+      "service": "frontend",
+      "signature": "HTTP 500",
+      "rule_id": "fallback-ours",
+      "count": 36,
+      "share": 0.20454545454545456
+    },
+    {
+      "class": "code",
+      "service": "ad",
+      "signature": "UNAVAILABLE",
+      "rule_id": "fallback-ours",
+      "count": 18,
+      "share": 0.10227272727272728
+    },
+    {
+      "class": "code",
+      "service": "frontend",
+      "signature": "(no message)",
+      "rule_id": "fallback-ours",
+      "count": 18,
+      "share": 0.10227272727272728
+    },
+    {
+      "class": "code",
+      "service": "frontend",
+      "signature": "<n> UNAVAILABLE:",
+      "rule_id": "fallback-ours",
+      "count": 18,
+      "share": 0.10227272727272728
+    },
+    {
+      "class": "code",
+      "service": "frontend",
+      "signature": "API request failed: <n> UNAVAILABLE:",
+      "rule_id": "fallback-ours",
+      "count": 18,
+      "share": 0.10227272727272728
+    },
+    {
+      "class": "code",
+      "service": "frontend-proxy",
+      "signature": "HTTP 500",
+      "rule_id": "fallback-ours",
+      "count": 18,
+      "share": 0.10227272727272728
+    },
+    {
+      "class": "dependency",
+      "service": "frontend-proxy",
+      "signature": "HTTP 500",
+      "rule_id": "fallback-outbound",
+      "count": 18,
+      "share": 0.10227272727272728
+    },
+    {
+      "class": "dependency",
+      "service": "load-generator",
+      "signature": "HTTP 500",
+      "rule_id": "fallback-outbound",
+      "count": 18,
+      "share": 0.10227272727272728
+    },
+    {
+      "class": "code",
+      "service": "flagd",
+      "signature": "stream closed due to server-side timeout",
+      "rule_id": "fallback-ours",
+      "count": 5,
+      "share": 0.028409090909090908
+    },
+    {
+      "class": "code",
+      "service": "ad",
+      "signature": "(no message)",
+      "rule_id": "fallback-ours",
+      "count": 3,
+      "share": 0.017045454545454544
+    },
+    {
+      "class": "dependency",
+      "service": "recommendation",
+      "signature": "<_MultiThreadedRendezvous of RPC that terminated with: status = StatusCode.DEADLINE_EXCEEDED details = \"Stream removed (Deadline Exceeded)\" debug_error_string = \"DEADLINE_EXCEEDED:Stream removed (Deadline Exceeded)\" >",
+      "rule_id": "fallback-outbound",
+      "count": 3,
+      "share": 0.017045454545454544
+    },
+    {
+      "class": "code",
+      "service": "payment",
+      "signature": "<n> DEADLINE_EXCEEDED: Deadline exceeded after <n>s,LB pick: <n>s,remote_addr=<ip>:<n>",
+      "rule_id": "fallback-ours",
+      "count": 1,
+      "share": 0.005681818181818182
+    },
+    {
+      "class": "code",
+      "service": "payment",
+      "signature": "<n> DEADLINE_EXCEEDED: Deadline exceeded after <n>s,metadata filters: <n>s,remote_addr=<ip>:<n>",
+      "rule_id": "fallback-ours",
+      "count": 1,
+      "share": 0.005681818181818182
+    },
+    {
+      "class": "code",
+      "service": "payment",
+      "signature": "<n> DEADLINE_EXCEEDED: Deadline exceeded after <n>s,remote_addr=<ip>:<n>",
+      "rule_id": "fallback-ours",
+      "count": 1,
+      "share": 0.005681818181818182
+    }
+  ],
+  "verdict": {
+    "label": "UNKNOWN",
+    "side": "UNKNOWN",
+    "confidence": "low",
+    "evidence": [
+      "78% of errors (137/176) classified as code",
+      "top error group in frontend: HTTP 500 (36 occurrences, rule fallback-ours)",
+      "no changes in the lookback window to attribute the code errors to (first symptom at 2026-12-04 14:53 UTC); 2 changes after it are not considered as a cause"
+    ]
+  }
+}

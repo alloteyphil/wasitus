@@ -1,0 +1,27 @@
+2026-12-04T14:03:29Z plan written: 12 runs, seed 7189
+2026-12-04T14:03:29Z waiting 60m (baseline, or quiet time owed when resuming)
+2026-12-04T15:03:29Z ad-failure.r1: adFailure -> on for 10m
+2026-12-04T15:13:29Z ad-failure.r1: off; quiet for 20m
+2026-12-04T15:33:29Z payment-failure.r1: paymentFailure -> 50% for 10m
+2026-12-04T15:43:29Z payment-failure.r1: off; quiet for 20m
+2026-12-04T16:03:29Z catalog-lock-contention.r1: productCatalogLockContention -> on for 10m
+2026-12-04T16:13:29Z catalog-lock-contention.r1: off; quiet for 20m
+2026-12-04T16:33:29Z payment-unreachable.r1: paymentUnreachable -> on for 10m
+2026-12-04T16:43:29Z payment-unreachable.r1: off; quiet for 20m
+2026-12-04T17:03:29Z homepage-flood.r1: loadGeneratorFloodHomepage -> on for 10m
+2026-12-04T17:13:29Z homepage-flood.r1: off; quiet for 20m
+2026-12-04T17:33:29Z product-catalog-failure.r1: productCatalogFailure -> on for 10m
+2026-12-04T17:43:29Z product-catalog-failure.r1: off; quiet for 20m
+2026-12-04T20:09:37Z homepage-flood.r2: loadGeneratorFloodHomepage -> on for 10m
+2026-12-04T20:19:37Z homepage-flood.r2: off; quiet for 20m
+2026-12-04T20:39:37Z product-catalog-failure.r2: productCatalogFailure -> on for 10m
+2026-12-04T20:49:37Z product-catalog-failure.r2: off; quiet for 20m
+2026-12-04T21:09:37Z catalog-lock-contention.r2: productCatalogLockContention -> on for 10m
+2026-12-04T21:19:37Z catalog-lock-contention.r2: off; quiet for 20m
+2026-12-04T21:39:37Z payment-failure.r2: paymentFailure -> 50% for 10m
+2026-12-04T21:49:37Z payment-failure.r2: off; quiet for 20m
+2026-12-04T22:09:37Z ad-failure.r2: adFailure -> on for 10m
+2026-12-04T22:19:38Z ad-failure.r2: off; quiet for 20m
+2026-12-04T22:39:38Z payment-unreachable.r2: paymentUnreachable -> on for 10m
+2026-12-04T22:49:38Z payment-unreachable.r2: off; quiet for 20m
+2026-12-04T23:09:38Z all flags done: bench/otel-demo/score.sh

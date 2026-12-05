@@ -1,0 +1,9 @@
+# Flag flips of run payment-failure.r1 only, from changes.yaml (score.sh).
+- time: '2026-12-04T15:33:29Z'
+  kind: change
+  service: payment
+  title: 'flagd: set paymentFailure to 50%'
+- time: '2026-12-04T15:43:29Z'
+  kind: change
+  service: payment
+  title: 'flagd: set paymentFailure to off'

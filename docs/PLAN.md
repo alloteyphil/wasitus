@@ -345,9 +345,11 @@ In this order. Each item is its own pull request.
 3. **OpenTelemetry Demo bench, second pass.** `score.sh` marks a run as mixed
    when a demo container restarted inside its window; `compose.bench.yaml`
    raises the memory limits that cause the restarts; each flag runs twice,
-   in a shuffled order (`bench/otel-demo/README.md`).
+   in a shuffled order (`bench/otel-demo/README.md`). Done 5 Dec 2026:
+   with changes logged 4 correct, 0 wrong, 7 abstained; results in
+   `bench/otel-demo/results/pass2/`.
 4. **golangci-lint installed locally**, so `make check` runs lint as CI
-   does.
+   does. Done 4 Dec 2026 (v2.15.0, the CI pin).
 
 Early in v0.3: **evidence bundles** (below), the safe way to run shadow mode
 and to turn postmortems into fixtures.

@@ -1,0 +1,9 @@
+# Flag flips of run payment-unreachable.r2 only, from changes.yaml (score.sh).
+- time: '2026-12-04T22:39:38Z'
+  kind: change
+  service: checkout
+  title: 'flagd: set paymentUnreachable to on'
+- time: '2026-12-04T22:49:38Z'
+  kind: change
+  service: checkout
+  title: 'flagd: set paymentUnreachable to off'
