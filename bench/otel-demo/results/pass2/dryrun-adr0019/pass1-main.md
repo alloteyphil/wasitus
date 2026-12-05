@@ -1,6 +1,6 @@
 # OpenTelemetry Demo bench: scorecard
 
-wasitus 0.0.0-dev (built from commit 7c5b523+dirty), OpenTelemetry Demo 3.1.0, scored 2026-12-05T04:54Z.
+wasitus 0.0.0-dev (built from commit fb9ae33), OpenTelemetry Demo 3.1.0, scored 2026-12-05T05:43Z.
 Window per run: flag on − 15 min to flag off + 5 min.
 
 Signal: the flag's own symptom (expected.yaml, signal); a run without it is not scored.

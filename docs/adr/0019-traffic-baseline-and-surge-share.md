@@ -54,12 +54,14 @@ real zero, a bucket where one service had no requests while others had
 spans. That is a quiet period the source observed, and `internal/traffic`
 needs it as a zero.
 
-**B. Treat a bucket as unobserved when no service had any request or error
-in it, and drop it for every service.** *Chosen.* A bucket with spans from
-any service shows the source was receiving data; there a service's 0 is a
-real 0. The rule sits in `analyzeIncident` before `analyzeTraffic`, so it
-covers every traffic source, and Prometheus results (which have no gaps
-filled) are unchanged unless every series is 0 in a bucket.
+**B. For a source that fills gaps, treat a bucket as unobserved when no
+service had any request or error in it, and drop it for every service.**
+*Chosen.* A bucket with spans from any service shows the source was
+receiving data; there a service's 0 is a real 0. Only a gap-filling source
+(SigNoz) needs it: its zeros cannot be told from a quiet period. Prometheus
+fills no gaps, so an all-zero bucket there is an observed quiet period (a
+small app at night) and is kept; dropping it would change that source's
+daily baselines (review of #89).
 
 ### For 2 (mix)
 
@@ -73,8 +75,18 @@ S4 looks for.
 **E. A class counts as changed only if it rose: its share grew by more
 than `MixTolerance` and its window count is above its baseline count scaled
 to the window's length** (`baseline × window / lookback`). *Chosen.* A
-class that is new in the window (baseline 0) always fails, so S4 is kept;
-a class whose share grew only because others fell does not.
+class whose share grew only because others fell no longer fails. A class
+that is new in the window fails exactly as today: always when the lookback
+had no errors, otherwise when its share is above 15 points (its count is
+always above a scaled 0). So S4 is kept as it is now, no stronger: 1 new
+error among 16 (6%) is still "stable", today and with this rule. Making a
+new class fail at any share is a separate change with its own dry run.
+
+**K. Compare against a robust baseline rate**: a class's median count per
+10-minute slice of the lookback (ADR-0016's slices) × the window's slice
+count, not its total × scale. *Deferred* (review of #89): one earlier fault
+inside the hour raises the total far more than the median, which is the
+risk under decision 2 below. It needs its own dry run.
 
 ### For 3 (which spike is a surge)
 
@@ -96,19 +108,34 @@ added requests**: over every service, added = Σ max(0, window − expected),
 and the spiking services' share of it must be 50% or more. *Chosen.* A real
 surge is where the extra traffic is; a downstream service that crossed 3x
 while everything doubled is not. It needs no per-user list and no new
-config.
+config. It counts every service's added requests, internal calls
+included, so it is biased against a surge that fans out (see Risks).
+
+**J. Count added requests at entry points only**: root server spans,
+whose parent is not a span of another of our services. *Deferred* (review
+of #89): this is G without a config list and fixes both fan-out (a deep
+call graph adds downstream requests) and fan-in (`flagd`, called by every
+service) on principle. It needs a new query (root spans per service) and
+its own dry run.
 
 ## Decision
 
-1. **Unobserved buckets** (option B). Before traffic is analysed, a
-   bucket start at which no service has a request or an error is removed
-   from every service's window and baseline buckets. `internal/traffic`
-   then treats it as no data, as it already documents. Its daily
-   coverage and recent fallback are unchanged.
+1. **Unobserved buckets** (option B). For a traffic source that fills
+   gaps (a property of the source; today only SigNoz), a bucket start at
+   which no service has a request or an error is removed from every
+   service's window and baseline buckets before traffic is analysed.
+   `internal/traffic` then treats it as no data, as it already documents.
+   Its daily coverage and recent fallback are unchanged. If every window
+   bucket is unobserved (telemetry lost, or nothing at all received),
+   there is no traffic result and the evidence says "no traffic data in
+   the window", not that traffic was quiet: wasitus cannot tell telemetry
+   loss from a total outage.
 2. **Mix by growth** (option E). `errorMixStable` passes unless some
    class in the window has a share rise above `MixTolerance` **and** a
    count above its baseline count × (window length / lookback). With no
-   baseline errors any window class fails, as today. The evidence line
+   baseline errors any window class fails, as today; a new class among
+   baseline errors fails only above 15 points of share, as today. It is
+   never stricter than today's check. The evidence line
    changes from "error mix stayed within 15% of baseline" to say no class
    rose above its baseline rate. When the window has no errors the check
    passes, as today.
@@ -121,9 +148,10 @@ config.
    (`SurgeMaxErrorRateIncrease`), and a recent baseline still caps the
    verdict at medium.
 
-Why 50%: in the bench the two cases are far apart (99.8% and 19%), and
-half is the least that lets one say the spiking services are where the
-traffic went. A constant in `verdict.Config` like `MixTolerance`.
+Why 50%: it is a majority, the least share at which the spiking services
+are where most of the extra traffic went. The bench does not pin it: any
+value from about 20% to 99% gives the same results (99.8% and 19%). A
+constant in `verdict.Config` like `MixTolerance`.
 
 ## Consequences
 
@@ -148,15 +176,24 @@ traffic went. A constant in `verdict.Config` like `MixTolerance`.
     no usable baseline; and pass 1 homepage-flood, whose flood was weak
     (1372 server spans a minute against 838 before) and whose errors were
     98% the load generator's `agent` lookups.
-  - pass 1's "today" scorecard is the ADR-0018 dry run's (`7c5b523`
-    patched), which matched main for pass 1.
+  - pass 1's "today" scorecard was re-scored on main `fb9ae33` (the same
+    code as `fd44d8c`; #88 removed only an editor folder) so both columns
+    share a base; its rows match the patched build's exactly.
+  - The bench's traffic source is SigNoz only, so limiting decision 1 to
+    gap-filled sources does not change the dry run.
   - `go test ./...` passes unchanged with the patch, S1 to S8 included.
 - **Risks.**
   - **A fault in the lookback hides a new class's rise** (decision 2).
     Pass 1's runs are 30 minutes apart, so payment-failure's lookback held
     the previous run's code errors (633), and the window's 230 were "below
-    the baseline rate". Decision 3 is what stopped that run. The same holds
-    for any incident that follows another within the lookback.
+    the baseline rate". Decision 3 stopped that run, by chance. The same
+    holds for any incident that follows another within the lookback.
+    Option K is the mitigation.
+  - **A surge into a deep call graph** (decision 3): an edge surge whose
+    requests fan out adds requests to many downstream services, each under
+    3x. Together they can outweigh the edge's own increase, the share
+    falls under 50%, and a real surge abstains. homepage-flood passes only
+    because its downstream barely grew. Option J is the fix.
   - **A surge spread thin**: if extra traffic lands on many services each
     under 3x, decision 3 does not help and the run stays `UNKNOWN`, as
     today.
@@ -167,15 +204,25 @@ traffic went. A constant in `verdict.Config` like `MixTolerance`.
     service's data while others flow still reports that service as 0; the
     near-idle guard covers the common case.
 - **Tests with the implementation:**
-  - collector-independent fixture: buckets with no data from any service in
-    the 7-day baseline → recent baseline used, spike kept;
+  - gap-filled source: buckets with no data from any service in the 7-day
+    baseline → recent baseline used, spike kept;
   - a bucket where one service has 0 and another has traffic stays a 0;
+  - Prometheus (no gap fill): an all-zero bucket is kept;
+  - every window bucket unobserved → no spike, "no traffic data" reason;
   - mix: share up 16 points with count below the scaled baseline → stable;
-    a new class (baseline 0) → unstable (S4 unchanged); scale 0 or NaN →
-    unstable;
+    a new class with no baseline errors → unstable; a new class at a small
+    share (1 of 16) among baseline errors → stable, as today; scale 0 or
+    NaN → unstable;
+  - mix: an earlier fault in the lookback and a new rise of the same
+    class in the window: pin today's result (stable), to change with K;
   - surge share: 99.8% → surge; 19% → no surge; no `ServiceTraffic` →
     unchanged; 50% exactly → surge;
-  - fuzz `ErrorMixStableGrowth` with the existing mix seeds;
+  - fan-out surge: edge 4x, downstream services 2.5x each adding more in
+    total → no surge (documents the limit);
+  - fuzz `ErrorMixStableGrowth` with the existing mix seeds, with the
+    invariant: for any scale above 0, whenever `ErrorMixStable` passes, it passes too;
+  - the dry run's debug output (environment variable, stderr) is not
+    shipped;
   - replay fixtures from the two bench bundles (scrubbed) for
     homepage-flood.r1 and pass 1 payment-failure;
   - invariant: more added requests on a service that did not spike never
@@ -183,3 +230,14 @@ traffic went. A constant in `verdict.Config` like `MixTolerance`.
     that decisions 1 and 2 allow.
 - After merge, pass 1 and pass 2 are re-scored with the same labels,
   windows and change logs, and reported next to their scorecards.
+
+## Review
+
+First draft (5 Dec 2026) reviewed in #89: APPROVE WITH CHANGES. The
+diagnosis and dry run were confirmed. Changes made: decision 1 limited
+to gap-filled sources, with the no-data window case stated; the claim that
+a new class always fails corrected (it fails as today, never more often),
+with tests for it; the 50% stated as a majority the bench does not pin;
+the fan-out bias named as a risk with a fixture, and options J (entry
+points only) and K (median rate per slice) listed as deferred; pass 1's
+"today" re-scored on main.
