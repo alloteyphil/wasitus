@@ -1,0 +1,27 @@
+== ad-failure.r1
+ad "(no message)" n=3 firing=false slices=[1 1 1 1 1 0]
+recommendation "<_MultiThreadedRendezvous of RPC that terminated with: status = StatusCode.DEADLINE_EXCEEDED details = \"Stream removed (Deadline Exceeded)\" debug_error_string = \"DEADLINE_EXCEEDED:S
+payment "<n> DEADLINE_EXCEEDED: Deadline exceeded after <n>s,LB pick: <n>s,remote_addr=<ip>:<n>" n=1 firing=false slices=[0 1 0 0 0 0]
+payment "<n> DEADLINE_EXCEEDED: Deadline exceeded after <n>s,metadata filters: <n>s,remote_addr=<ip>:<n>" n=1 firing=false slices=[1 0 0 1 0 0]
+payment "<n> DEADLINE_EXCEEDED: Deadline exceeded after <n>s,remote_addr=<ip>:<n>" n=1 firing=false slices=[]
+== payment-failure.r1
+flagd "stream closed due to server-side timeout" n=4 firing=false slices=[2 1 2 2 1 1]
+ad "(no message)" n=3 firing=true slices=[1 1 1 1 1 1]
+recommendation "<_MultiThreadedRendezvous of RPC that terminated with: status = StatusCode.DEADLINE_EXCEEDED details = \"Stream removed (Deadline Exceeded)\" debug_error_string = \"DEADLINE_EXCEEDED:S
+payment "<n> DEADLINE_EXCEEDED: Deadline exceeded after <n>s,LB pick: <n>s,remote_addr=<ip>:<n>" n=2 firing=false slices=[0 1 0 0 1 0]
+otelcol-contrib "Error scraping metrics: error reading process name for pid <n>: open /hostfs/proc/<n>/status: no such file or directory" n=1 firing=false slices=[]
+payment "<n> DEADLINE_EXCEEDED: Deadline exceeded after <n>s,remote_addr=<ip>:<n>" n=1 firing=false slices=[0 0 1 0 0 0]
+== payment-failure.r2
+flagd "stream closed due to server-side timeout" n=4 firing=false slices=[2 2 2 2 2 1]
+ad "(no message)" n=3 firing=false slices=[1 1 1 1 1 1]
+payment "<n> DEADLINE_EXCEEDED: Deadline exceeded after <n>s,remote_addr=<ip>:<n>" n=3 firing=false slices=[0 0 0 1 0 1]
+recommendation "<_MultiThreadedRendezvous of RPC that terminated with: status = StatusCode.DEADLINE_EXCEEDED details = \"Stream removed (Deadline Exceeded)\" debug_error_string = \"DEADLINE_EXCEEDED:S
+== catalog-lock-contention.r1
+ad "(no message)" n=3 firing=false slices=[1 1 1 1 1 1]
+recommendation "<_MultiThreadedRendezvous of RPC that terminated with: status = StatusCode.DEADLINE_EXCEEDED details = \"Stream removed (Deadline Exceeded)\" debug_error_string = \"DEADLINE_EXCEEDED:S
+frontend-proxy "HTTP 503" n=2 firing=false slices=[]
+load-generator "HTTP 503" n=2 firing=false slices=[]
+otelcol-contrib "Error scraping metrics: error reading process name for pid <n>: open /hostfs/proc/<n>/status: no such file or directory" n=1 firing=false slices=[1 0 0 0 0 0]
+payment "<n> DEADLINE_EXCEEDED: Deadline exceeded after <n>s,LB pick: <n>s,remote_addr=<ip>:<n>" n=1 firing=true slices=[0 1 1 0 1 0]
+payment "<n> DEADLINE_EXCEEDED: Deadline exceeded after <n>s,remote_addr=<ip>:<n>" n=1 firing=true slices=[1 0 0 0 0 1]
+payment "<n> DEADLINE_EXCEEDED: Deadline exceeded after <n>s,time to current attempt start: <n>s,remote_addr=<ip>:<n>" n=1 firing=true slices=[]

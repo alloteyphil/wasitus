@@ -1,0 +1,81 @@
+diff --git a/cmd/wasitus/start.go b/cmd/wasitus/start.go
+index 1c61c98..c82b3a0 100644
+--- a/cmd/wasitus/start.go
++++ b/cmd/wasitus/start.go
+@@ -77,7 +77,24 @@ type startModel struct {
+ // error samples (fp is their report); base is nil when the lookback's
+ // samples were not fetched. events are every collected event, the lookback
+ // included.
++// newStartModel (dry run, ADR-0018 decision 4): today's model and the burst
++// model, and the burst model only when its start is later.
+ func newStartModel(events []event.Event, fp fingerprint.Report, window []fingerprint.Sample, base *baselineSamples, win event.Window) startModel {
++	today := startModelWith(false, events, fp, window, base, win)
++	burst := startModelWith(true, events, fp, window, base, win)
++	if !burst.Start.After(today.Start) {
++		return today
++	}
++	return burst
++}
++
++func startModelWith(useBurst bool, events []event.Event, fp fingerprint.Report, window []fingerprint.Sample, base *baselineSamples, win event.Window) startModel {
++	groupStart := func(g fingerprint.Group) (time.Time, bool) {
++		if !useBurst {
++			return g.First, true
++		}
++		return burstStart(g, window)
++	}
+ 	legacy := legacyTargets(events, fp, win)
+ 	before, _ := earliest(legacy)
+ 
+@@ -98,7 +115,9 @@ func newStartModel(events []event.Event, fp fingerprint.Report, window []fingerp
+ 	shareCounts := servicesCounts(fp.Groups, nil)
+ 	for _, g := range fp.Groups {
+ 		if overShare(shareCounts[g.Service], fp.Total) {
+-			t0.record(g.Service, g.First)
++			if at, ok := groupStart(g); ok {
++				t0.record(g.Service, at)
++			}
+ 		}
+ 	}
+ 	start0, targets0 := laterStart(before, legacy, t0)
+@@ -166,7 +185,9 @@ func newStartModel(events []event.Event, fp fingerprint.Report, window []fingerp
+ 			// its own background is already its evidence.
+ 			t.record(g.Service, s)
+ 		} else if fresh[g.Service] >= minServiceErrors {
+-			t.record(g.Service, g.First)
++			if at, ok := groupStart(g); ok {
++				t.record(g.Service, at)
++			}
+ 		}
+ 	}
+ 	// Rule 4: never earlier than the rule 0 start.
+@@ -174,6 +195,29 @@ func newStartModel(events []event.Event, fp fingerprint.Report, window []fingerp
+ 	return m
+ }
+ 
++// Dry run (ADR-0018 option D): a group's start is its first error that
++// begins burstMin errors of the group within burstSpan.
++const (
++	burstMin  = 5
++	burstSpan = 5 * time.Minute
++)
++
++func burstStart(g fingerprint.Group, window []fingerprint.Sample) (time.Time, bool) {
++	var times []time.Time
++	for _, s := range window {
++		if s.Service == g.Service && fingerprint.Signature(s) == g.Signature {
++			times = append(times, s.Time)
++		}
++	}
++	slices.SortFunc(times, func(a, b time.Time) int { return a.Compare(b) })
++	for i := 0; i+burstMin-1 < len(times); i++ {
++		if times[i+burstMin-1].Sub(times[i]) < burstSpan {
++			return times[i], true
++		}
++	}
++	return time.Time{}, false
++}
++
+ // isFiredAlert reports whether e is an alert that fired (ADR-0016 rule 0).
+ func isFiredAlert(e event.Event) bool { return e.Attrs["state"] == "firing" }
+ 
