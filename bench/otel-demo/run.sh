@@ -54,7 +54,8 @@ set_flag() {
   # it off. For an "if" rule, the matched branch takes the variant too.
   jq --arg f "$1" --arg v "$2" '.flags[$f].defaultVariant = $v
     | if (.flags[$f].targeting.if | type) == "array" and (.flags[$f].targeting.if | length) == 3
-      then .flags[$f].targeting.if[1] = $v else . end' "$flags_file" >"$tmp"
+      then .flags[$f].targeting.if[1] = $v else . end' "$flags_file" >"$tmp" ||
+    { rm -f "$tmp"; return 1; }
   cat "$tmp" >"$flags_file"
   rm -f "$tmp"
 }
