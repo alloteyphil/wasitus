@@ -1,6 +1,6 @@
 # ADR-0018: An error group starts where its errors come in a burst
 
-Date: 5 Dec 2026 · Status: proposed (second draft, after review)
+Date: 5 Dec 2026 · Status: proposed (third draft, after two reviews)
 
 ## Context
 
@@ -92,19 +92,28 @@ have no lookback rate to rise over.
    the group such that the group has at least **5 errors** (`burstMin`) in
    `[e, e + 5 minutes)` (`burstSpan`), its own samples in time order. A
    group with no such error sets no start. The service still needs its
-   share, and rule 3's 5 errors per service still apply.
+   share, and rule 3's 5 errors per service still apply. "The group" is a
+   `fingerprint.Group` (class, service and signature): grouping keeps each
+   group's sample times, so the burst test never pools two groups that
+   share a signature under different classes and never recomputes
+   signatures. (The dry-run patch matches on service and signature only;
+   the implementation must not.)
 2. **A rising ongoing group** (rule 3, more than twice its baseline per
    5-minute bucket) keeps its start at the bucket where it rose. That can
    be about 3 errors, fewer than a burst: the rise over its own measured
    background is its evidence, which a fresh group does not have.
 3. **Fired alerts** still set a start, whatever the error groups.
-4. **Never earlier, no target left.** If burst starts leave rule 0 with no
-   target at all, rule 0 uses the targets it uses today (every group over
-   the share, at its first error). Without this, `laterStart` would fall
-   back to the start before ADR-0016, which can be earlier than today's
-   (review of #85). With it, the start is never earlier than today's: a
-   burst start is never before the group's first error, and the fallback is
-   today's rule 0.
+4. **Never earlier than today, by construction.** The start is computed
+   twice: today's way (every group at its first error, ADR-0016 rules 0 to
+   5 unchanged) and with burst starts. The burst start is used only when it
+   is not earlier than today's; otherwise today's start and targets are
+   used. A rule-by-rule fallback is not enough (review of #85): with burst
+   starts, rule 0 can lose all targets and fall back to the start before
+   ADR-0016; rule 3 can lose its fresh group's target and fall back to a
+   rule 0 start set by an ongoing group's burst; and a lone unattributed
+   alert, which `targets.list` drops when a service target exists, can
+   become rule 0's only target. Each of these is earlier than today's
+   start, and each is a fixture.
 5. **The cap stays.** The start before ADR-0016 (`Before`) is unchanged and
    remains the reference for ADR-0016 rule 7, so a change that is a
    candidate only because the start moved later is capped at **medium**.
@@ -116,6 +125,9 @@ Why 5 in 5 minutes: it is the 5 that ADR-0016 rule 3 already asks of a
 service, and 5 minutes is the bucket ADR-0016 rule 3 uses. A background
 that repeats more often than once a minute can still make a burst; ADR-0016
 rule 2 (2 or more errors in every 10-minute slice) is meant for that case.
+Rule 2 is off for a service with an alert firing at the window's start, so
+such a background then makes a burst at the window's first minute: the
+same start as today, so no worse.
 
 ## Consequences
 
@@ -136,12 +148,20 @@ rule 2 (2 or more errors in every 10-minute slice) is meant for that case.
     show that: its runs are 30 minutes apart, so a 45-minute lead holds the
     previous run's fault, which sets the start in every version. A fixture
     covers it instead.
-- **Remaining risk:** a real fault whose errors are sparse (fewer than 5 in
-  any 5 minutes in every group: a quiet service, a few failed checkouts)
-  sets no start from errors. The start then comes from other groups,
-  alerts, or today's rule 0 (decision 4), so it is later or the same; a
-  change between can be blamed, capped at medium. A responder's rollback in
-  that gap is the worst case.
+- **Remaining risks.** In each, the start is later than today's or the
+  same (decision 4), and a change between the two can be blamed, capped at
+  medium. A responder's rollback in that gap is the worst case.
+  - **A ramping onset**, the common shape: a fault that trickles before it
+    gets dense now starts at the dense point, not at its first error, so a
+    change or rollback inside the trickle becomes a candidate.
+  - **A sparse fault**: fewer than 5 errors in any 5 minutes in every
+    group (a quiet service, a few failed checkouts) sets no start from
+    errors.
+  - **Sampled traces.** The bench keeps every span. With 10% head
+    sampling, 5 sampled errors in 5 minutes is about 50 real ones, so a
+    moderate fault may make no burst. wasitus does not know the sampling
+    rate today; scaling `burstMin` by a configured rate is left until a
+    sampled source is in the scorecard.
 - **Tests with the implementation:**
   - fixture: one background error per 10 minutes over 60 minutes of window,
     a change, then a burst: the change is a candidate (capped medium), and
@@ -149,8 +169,12 @@ rule 2 (2 or more errors in every 10-minute slice) is meant for that case.
   - fixture: a stray early error in a large group before a change: the
     change is a candidate;
   - fixture: a burst before a change: the change stays dropped;
-  - fixture: every over-share group without a burst and no fired alert: the
-    start is today's rule 0 start, not the earlier one before ADR-0016;
+  - fixtures for decision 4's three cases: every over-share group without
+    a burst and no fired alert; an ongoing dense group and a fresh sparse
+    group of the same service; a fired unattributed alert before a service
+    whose group has no burst. In each the start is today's;
+  - fixture: one signature in two classes, neither with a burst alone,
+    together 5 in 5 minutes: no burst;
   - invariant: the start is never earlier than without this rule.
 - After merge, pass 2 is re-scored with the same labels, windows and
   per-run change logs, and reported next to its scorecard.
@@ -161,5 +185,13 @@ First draft (5 Dec 2026, option A, 5 errors per group) reviewed in #85:
 CHANGES NEEDED. Mechanism confirmed; the timeout period is 10 minutes, not
 30, so A depends on the window's length; with no target left the start
 could fall back earlier than today's; option E suggested; B's example was
-wrong; the evidence did not say why the start moved. This draft answers
-each.
+wrong; the evidence did not say why the start moved. The second draft
+answered each.
+
+Second draft (option D) reviewed in #85: CHANGES NEEDED. D and the
+rejections of A, B, C and E accepted; decision 4 covered only rule 0's empty
+case (rule 3's floor and the unattributed alert could still move the start
+earlier), so it is now structural; the burst test pooled groups that share
+a signature across classes, so it now uses each group's own samples; the
+ramping onset, sampled traces and the firing-alert background are named.
+The dry run was redone with the structural decision 4 (same results).
