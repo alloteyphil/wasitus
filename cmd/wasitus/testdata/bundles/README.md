@@ -20,9 +20,26 @@ the `replayed` one).
 | `mismatch` | `TestBundleRecordsReplayMismatch`: a user rule that redaction defeats |
 | `signoz-unauthorized` | `TestTimelineSigNozFailureIsPartial`: errors and traffic failed (`failed` source states) |
 | `prometheus-unauthorized` | `TestPrometheusBadCredentials`: no error source, traffic failed |
+| `bench-homepage-flood-r1` | OpenTelemetry Demo bench pass 2, homepage-flood.r1 (ADR-0019): a surge carried by `frontend` and `frontend-proxy`, `EXTERNAL / traffic` (medium) |
+| `bench-pass1-payment-failure` | OpenTelemetry Demo bench pass 1, payment-failure (ADR-0019): a lone `flagd` spike while every service grew about 2x; without the surge share it was `EXTERNAL / traffic`, the wrong side |
 
-Bundles recorded from the live lab come later; only bundles from our own
-lab or the OpenTelemetry Demo go here (ADR-0002).
+Only bundles from our own lab or the OpenTelemetry Demo go here (ADR-0002).
+
+The two `bench-` bundles were recorded before ADR-0019, when the SigNoz
+collector still returned zero-filled buckets where nothing was observed.
+Their `traffic_queries` were then filtered the way the collector records
+traffic since (each bucket in which no service had a request or an error
+left out), with:
+
+```sh
+jq -c '.traffic_queries |= map(. as $q
+  | ([$q.buckets[]?[] | select(.requests > 0 or .errors > 0) | .start] | unique) as $seen
+  | .buckets |= (with_entries(.value |= map(select(.start as $s | $seen | index($s))))
+                | with_entries(select(.value | length > 0))))' IN.json > OUT.json
+```
+
+Everything else is as recorded, including the verdict they recorded then
+(`UNKNOWN`, before this rule).
 
 When a verdict change is intended, fix the `want` file by hand and say why
 in the pull request. To rewrite the bundles themselves (after a format
