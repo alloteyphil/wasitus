@@ -78,9 +78,19 @@ type startModel struct {
 	// never a start (rule 0).
 	Ignored int
 	// NoBurst counts the error groups whose first error is before Start but
-	// that set no start there, having no burst (ADR-0018). Zero unless the
-	// burst model was used.
+	// that had no burst at or before it (ADR-0018). Zero unless Burst.
 	NoBurst int
+	// Burst is true when the start came from the burst model (ADR-0018),
+	// which is used only when its start is later than the first-error one.
+	Burst bool
+}
+
+// skippedGroup is a group that does not start at its first error (ADR-0018):
+// it bursts later (At), or not at all (!OK).
+type skippedGroup struct {
+	g  fingerprint.Group
+	at time.Time
+	ok bool
 }
 
 // newStartModel computes the incident start for win. window are the window's
@@ -99,6 +109,7 @@ func newStartModel(events []event.Event, fp fingerprint.Report, window []fingerp
 	if !burst.Start.After(first.Start) {
 		return first
 	}
+	burst.Burst = true
 	return burst
 }
 
@@ -119,14 +130,14 @@ func burstStart(times []time.Time) (time.Time, bool) {
 func buildStartModel(burst bool, events []event.Event, fp fingerprint.Report, window []fingerprint.Sample, base *baselineSamples, win event.Window) startModel {
 	// groupStart is where g starts; skipped collects the groups that would
 	// have started at their first error but have no burst there.
-	var skipped []fingerprint.Group
+	var skipped []skippedGroup
 	groupStart := func(g fingerprint.Group) (time.Time, bool) {
 		if !burst {
 			return g.First, true
 		}
 		at, ok := burstStart(g.Times)
 		if !ok || at.After(g.First) {
-			skipped = append(skipped, g)
+			skipped = append(skipped, skippedGroup{g: g, at: at, ok: ok})
 		}
 		return at, ok
 	}
@@ -235,17 +246,20 @@ func buildStartModel(burst bool, events []event.Event, fp fingerprint.Report, wi
 	return m
 }
 
-// countBefore counts the distinct groups whose first error is before start:
-// those that would have set an earlier start without ADR-0018.
-func countBefore(groups []fingerprint.Group, start time.Time) int {
+// countBefore counts the distinct groups whose first error is before start
+// and that have no burst at or before it: those the evidence reports as
+// having "no burst before the start used". A group that burst before the
+// start but was floored to it (ADR-0016 rule 4), or that set it with its
+// burst, is not counted.
+func countBefore(groups []skippedGroup, start time.Time) int {
 	type key struct {
 		class              fingerprint.Class
 		service, signature string
 	}
 	seen := make(map[key]bool)
-	for _, g := range groups {
-		if g.First.Before(start) {
-			seen[key{g.Class, g.Service, g.Signature}] = true
+	for _, s := range groups {
+		if s.g.First.Before(start) && (!s.ok || s.at.After(start)) {
+			seen[key{s.g.Class, s.g.Service, s.g.Signature}] = true
 		}
 	}
 	return len(seen)

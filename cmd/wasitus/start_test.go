@@ -351,8 +351,11 @@ func TestStartInvariants(t *testing.T) {
 					t.Fatalf("%s, %s: target %+v is earlier than the first-error target %v", ctx, name, tg, f)
 				}
 			}
-			if got.Start.Equal(first.Start) && got.NoBurst != 0 {
+			if got.Start.Equal(first.Start) && (got.Burst || got.NoBurst != 0) {
 				t.Fatalf("%s, %s: equal starts but the burst model was used", ctx, name)
+			}
+			if got.Burst != got.Start.After(first.Start) {
+				t.Fatalf("%s, %s: Burst = %v, but start %v vs first-error %v", ctx, name, got.Burst, got.Start, first.Start)
 			}
 		}
 		for _, m := range []startModel{sm, rule0} {

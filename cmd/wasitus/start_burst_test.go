@@ -228,3 +228,31 @@ func TestBurstDoesNotPoolGroupsAcrossClasses(t *testing.T) {
 		t.Errorf("NoBurst = %d, want 2", sm.NoBurst)
 	}
 }
+
+// The evidence counts only groups with no burst at or before the start used
+// (review of #86). An ongoing load-generator group keeps rule 0's share
+// total large, so checkout's small group passes the share only in rule 3.
+// payment has a stray error at 10:01 and bursts at 10:12; checkout has one
+// at 10:00:30 and bursts at 10:08, which sets the start. Only payment had
+// no burst at or before it.
+func TestBurstNoBurstCountsOnlyGroupsWithoutABurst(t *testing.T) {
+	noise := every("load-generator", "agent unreachable", stFrom, stWin.To, 20*time.Second)
+	payment := concat(
+		every("payment", "charge failed", at("10:01:00"), at("10:01:01"), time.Second),
+		every("payment", "charge failed", at("10:12:00"), at("10:17:00"), 10*time.Second),
+	)
+	checkout := concat(
+		every("checkout", "cart total mismatch", at("10:00:30"), at("10:00:31"), time.Second),
+		every("checkout", "cart total mismatch", at("10:08:00"), at("10:09:00"), 10*time.Second),
+	)
+	sm, _ := model(t, concat(noise, payment, checkout), nil)
+	if !sm.Burst {
+		t.Fatalf("Burst = false (start %v), want the burst model", sm.Start)
+	}
+	if want := at("10:08:00"); !sm.Start.Equal(want) {
+		t.Fatalf("Start = %v, want %v (checkout's burst)", sm.Start, want)
+	}
+	if sm.NoBurst != 1 {
+		t.Fatalf("NoBurst = %d, want 1 (payment; checkout set the start with its burst)", sm.NoBurst)
+	}
+}
