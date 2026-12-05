@@ -137,8 +137,21 @@ func (c *Client) TrafficBuckets(ctx context.Context, w event.Window, step time.D
 		chunkStart = chunkEnd
 	}
 
+	// The query asks SigNoz to fill gaps, so a service quiet in a bucket
+	// where others had spans gets its real 0. But a bucket with no span from
+	// any service is filled with zeros too, and there nothing was observed:
+	// leave it out, as collector.TrafficSource requires (ADR-0019).
+	observed := make(map[int64]bool)
+	for k, c := range merged {
+		if c.requests > 0 || c.errors > 0 {
+			observed[k.tsMs] = true
+		}
+	}
 	out := make(map[string][]TrafficBucket)
 	for k, c := range merged {
+		if !observed[k.tsMs] {
+			continue
+		}
 		out[k.service] = append(out[k.service], TrafficBucket{
 			Start:    time.UnixMilli(k.tsMs).UTC(),
 			Requests: c.requests,

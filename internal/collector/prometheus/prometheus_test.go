@@ -490,3 +490,30 @@ func TestToCount(t *testing.T) {
 		}
 	}
 }
+
+// TestTrafficBucketsKeepsAllZeroBuckets: Prometheus fills no gaps, so a
+// bucket where every series is 0 is an observed quiet period (a small app at
+// night), not missing data, and is kept as zeros (ADR-0019 decision 1 is for
+// gap-filling sources only).
+func TestTrafficBucketsKeepsAllZeroBuckets(t *testing.T) {
+	f, srv := newFake(t)
+	step := 5 * time.Minute
+	win := event.Window{From: t0, To: t0.Add(10 * time.Minute)} // buckets 09:00, 09:05
+	f.results["sum by (job) (increase(http_server_request_duration_seconds_count[5m]))"] = func(start, _ time.Time, _ time.Duration) string {
+		return matrix(
+			seriesJSON{map[string]string{"job": "storefront"}, map[time.Time]string{start: "0", start.Add(step): "4"}},
+			seriesJSON{map[string]string{"job": "orders"}, map[time.Time]string{start: "0", start.Add(step): "0"}},
+		)
+	}
+	got, _, err := newClient(t, srv, nil).TrafficBuckets(context.Background(), win, step)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]collector.TrafficBucket{
+		"storefront": {{Start: t0, Requests: 0}, {Start: t0.Add(step), Requests: 4}},
+		"orders":     {{Start: t0, Requests: 0}, {Start: t0.Add(step), Requests: 0}},
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("buckets =\n%v\nwant\n%v", got, want)
+	}
+}

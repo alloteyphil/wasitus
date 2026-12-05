@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1013,5 +1014,81 @@ func TestTrafficOverflowAndInvalidValues(t *testing.T) {
 	bs := buckets["orders-service"]
 	if len(bs) != 1 || bs[0].Requests != 100 || bs[0].Errors != 0 {
 		t.Errorf("buckets = %+v, want single valid bucket (100 req, 0 err)", bs)
+	}
+}
+
+// TestTrafficLeavesOutUnobservedBuckets: SigNoz fills gaps, so a bucket with
+// no span from any service comes back as zeros; it is no data and is left
+// out (ADR-0019). A service's 0 in a bucket where another had spans is a
+// real quiet period and is kept.
+func TestTrafficLeavesOutUnobservedBuckets(t *testing.T) {
+	const t0, t1, t2 = 1795683600000, 1795683900000, 1795684200000
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprintf(w, `{"status":"success","data":{"type":"time_series","data":{"results":[
+			{"queryName":"A","aggregations":[{"index":0,"series":[
+				{"labels":[{"key":{"name":"service.name"},"value":"frontend"}],"values":[
+					{"timestamp":%[1]d,"value":0},{"timestamp":%[2]d,"value":120},{"timestamp":%[3]d,"value":0}]},
+				{"labels":[{"key":{"name":"service.name"},"value":"cart"}],"values":[
+					{"timestamp":%[1]d,"value":0},{"timestamp":%[2]d,"value":0},{"timestamp":%[3]d,"value":0}]}
+			]}]},
+			{"queryName":"B","aggregations":[{"index":0,"series":[
+				{"labels":[{"key":{"name":"service.name"},"value":"cart"}],"values":[
+					{"timestamp":%[1]d,"value":0},{"timestamp":%[2]d,"value":0},{"timestamp":%[3]d,"value":2}]}
+			]}]}
+		]}}}`, t0, t1, t2)
+	}))
+	defer srv.Close()
+
+	c, err := NewClient(srv.URL, "k", srv.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	buckets, _, err := c.TrafficBuckets(context.Background(), testWindow(t), 5*time.Minute)
+	if err != nil {
+		t.Fatalf("TrafficBuckets() error = %v", err)
+	}
+	starts := func(svc string) []int64 {
+		var out []int64
+		for _, b := range buckets[svc] {
+			out = append(out, b.Start.UnixMilli())
+		}
+		return out
+	}
+	// t0: nothing anywhere, left out. t1: frontend had requests, so cart's 0
+	// is kept. t2: cart had errors, so frontend's 0 is kept.
+	if got, want := starts("frontend"), []int64{t1, t2}; !slices.Equal(got, want) {
+		t.Errorf("frontend bucket starts = %v, want %v", got, want)
+	}
+	if got, want := starts("cart"), []int64{t1, t2}; !slices.Equal(got, want) {
+		t.Errorf("cart bucket starts = %v, want %v", got, want)
+	}
+	if bs := buckets["cart"]; len(bs) == 2 && (bs[0].Requests != 0 || bs[1].Errors != 2) {
+		t.Errorf("cart buckets = %+v, want 0 requests at t1 and 2 errors at t2", bs)
+	}
+}
+
+// TestTrafficAllUnobservedIsEmpty: a window in which no service had any span
+// returns no buckets at all, not zeros (ADR-0019).
+func TestTrafficAllUnobservedIsEmpty(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"status":"success","data":{"type":"time_series","data":{"results":[
+			{"queryName":"A","aggregations":[{"index":0,"series":[
+				{"labels":[{"key":{"name":"service.name"},"value":"frontend"}],"values":[
+					{"timestamp":1795683600000,"value":0},{"timestamp":1795683900000,"value":0}]}
+			]}]}
+		]}}}`)
+	}))
+	defer srv.Close()
+
+	c, err := NewClient(srv.URL, "k", srv.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	buckets, _, err := c.TrafficBuckets(context.Background(), testWindow(t), 5*time.Minute)
+	if err != nil {
+		t.Fatalf("TrafficBuckets() error = %v", err)
+	}
+	if len(buckets) != 0 {
+		t.Errorf("buckets = %+v, want none", buckets)
 	}
 }
