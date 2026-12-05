@@ -28,6 +28,10 @@ type Group struct {
 	// of outbound samples, else the last URL in the message), lower case,
 	// sorted. Empty for errors that name no other host.
 	Peers []string `json:"peers,omitempty"`
+	// Times are the group's own sample times, UTC, earliest first (Count of
+	// them). Not rendered: the incident start reads them to find where the
+	// group's errors come in a burst (ADR-0018).
+	Times []time.Time `json:"-"`
 }
 
 // Report is what Group returns: every sample classified and grouped.
@@ -105,6 +109,7 @@ func (rs *RuleSet) Group(samples []Sample) Report {
 			builders[key] = b
 		}
 		b.g.Count++
+		b.g.Times = append(b.g.Times, t)
 		if t.Before(b.g.First) {
 			b.g.First = t
 		}
@@ -132,6 +137,7 @@ func (rs *RuleSet) Group(samples []Sample) Report {
 		g.Share = float64(g.Count) / float64(total)
 		g.RuleID = topRule(b.rules)
 		g.Examples = examples(b.messages)
+		slices.SortFunc(g.Times, time.Time.Compare)
 		if len(b.peers) > 0 {
 			g.Peers = slices.Sorted(maps.Keys(b.peers))
 		}

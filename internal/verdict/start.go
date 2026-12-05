@@ -8,7 +8,7 @@ import (
 	"github.com/alloteyphil/wasitus/internal/correlate"
 )
 
-// StartInfo is how the incident start was set (ADR-0016).
+// StartInfo is how the incident start was set (ADR-0016 and ADR-0018).
 type StartInfo struct {
 	// At is the start used.
 	At time.Time
@@ -25,6 +25,10 @@ type StartInfo struct {
 	// alerts (resolved or no-data alerts, error summaries), which never set
 	// a start.
 	IgnoredSymptoms int
+	// NoBurstGroups counts error groups whose first error is before At but
+	// that set no start there, because their errors never came 5 in 5
+	// minutes before it (ADR-0018).
+	NoBurstGroups int
 	// MovedChanges are the changes that came after the start before
 	// ADR-0016 but not after At: candidates only because the start moved
 	// later, so a verdict blaming one is at most medium (rule 7).
@@ -60,9 +64,14 @@ func withStart(r Result, in Input) Result {
 			"%d error group(s) were already happening through the lookback and set the incident start only where they more than doubled (start used: %s UTC)",
 			s.RisingGroups, at))
 	}
+	if s.NoBurstGroups > 0 {
+		r.Evidence = append(r.Evidence, fmt.Sprintf(
+			"%d error group(s) had no burst (5 errors in 5 minutes) before the start used and did not set it (ADR-0018; start used: %s UTC)",
+			s.NoBurstGroups, at))
+	}
 	// Only when rule 0 alone moved the start, so the line does not repeat
 	// a reason given above.
-	if s.Moved && s.IgnoredSymptoms > 0 && s.OngoingGroups == 0 && s.RisingGroups == 0 {
+	if s.Moved && s.IgnoredSymptoms > 0 && s.OngoingGroups == 0 && s.RisingGroups == 0 && s.NoBurstGroups == 0 {
 		r.Evidence = append(r.Evidence, fmt.Sprintf(
 			"%d symptom event(s) that are not fired alerts (resolved or no-data alerts, error summaries) were not used as the incident start (start used: %s UTC)",
 			s.IgnoredSymptoms, at))
