@@ -1,6 +1,7 @@
 # ADR-0018: An error group starts where its errors come in a burst
 
-Date: 5 Dec 2026 · Status: proposed (fourth draft, after three reviews)
+Date: 5 Dec 2026 · Status: accepted (5 Dec 2026, #85, after three review
+rounds; implemented in the pull request that follows it)
 
 ## Context
 

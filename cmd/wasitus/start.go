@@ -36,6 +36,12 @@ const (
 	// its mean per startBucket in the lookback (rule 3).
 	startBucket = 5 * time.Minute
 	ongoingRise = 2.0
+	// burstMin and burstSpan: a group starts at its first error that begins
+	// burstMin of its errors within burstSpan, so isolated errors (a
+	// background timeout every 10 minutes, a one-off blip) set no start
+	// whatever the window's length (ADR-0018).
+	burstMin  = 5
+	burstSpan = 5 * time.Minute
 )
 
 // baselineSamples are the lookback's error samples (ADR-0016 rule 1), for the
@@ -71,13 +77,70 @@ type startModel struct {
 	// (resolved and no-data alerts, error summaries): kept on the timeline,
 	// never a start (rule 0).
 	Ignored int
+	// NoBurst counts the error groups whose first error is before Start but
+	// that had no burst at or before it (ADR-0018). Zero unless Burst.
+	NoBurst int
+	// Burst is true when the start came from the burst model (ADR-0018),
+	// which is used only when its start is later than the first-error one.
+	Burst bool
+}
+
+// skippedGroup is a group that does not start at its first error (ADR-0018):
+// it bursts later (At), or not at all (!OK).
+type skippedGroup struct {
+	g  fingerprint.Group
+	at time.Time
+	ok bool
 }
 
 // newStartModel computes the incident start for win. window are the window's
 // error samples (fp is their report); base is nil when the lookback's
 // samples were not fetched. events are every collected event, the lookback
 // included.
+//
+// ADR-0018: the start is computed twice, each group starting at its first
+// error (ADR-0016 as it was) and at its first burst. The burst model is used
+// only when its start is later; on a tie or when it is earlier, the first
+// model is, with its targets. So the start, and every service's target, is
+// never earlier than ADR-0016 alone gives (decision 4).
 func newStartModel(events []event.Event, fp fingerprint.Report, window []fingerprint.Sample, base *baselineSamples, win event.Window) startModel {
+	first := buildStartModel(false, events, fp, window, base, win)
+	burst := buildStartModel(true, events, fp, window, base, win)
+	if !burst.Start.After(first.Start) {
+		return first
+	}
+	burst.Burst = true
+	return burst
+}
+
+// burstStart is the first of times (sorted) that begins burstMin of them
+// within burstSpan: where a group's errors stop being isolated (ADR-0018).
+// False when there is no burst.
+func burstStart(times []time.Time) (time.Time, bool) {
+	for i := 0; i+burstMin-1 < len(times); i++ {
+		if times[i+burstMin-1].Sub(times[i]) < burstSpan {
+			return times[i], true
+		}
+	}
+	return time.Time{}, false
+}
+
+// buildStartModel is newStartModel with each group starting at its first
+// error, or with burst, at its first burst.
+func buildStartModel(burst bool, events []event.Event, fp fingerprint.Report, window []fingerprint.Sample, base *baselineSamples, win event.Window) startModel {
+	// groupStart is where g starts; skipped collects the groups that would
+	// have started at their first error but have no burst there.
+	var skipped []skippedGroup
+	groupStart := func(g fingerprint.Group) (time.Time, bool) {
+		if !burst {
+			return g.First, true
+		}
+		at, ok := burstStart(g.Times)
+		if !ok || at.After(g.First) {
+			skipped = append(skipped, skippedGroup{g: g, at: at, ok: ok})
+		}
+		return at, ok
+	}
 	legacy := legacyTargets(events, fp, win)
 	before, _ := earliest(legacy)
 
@@ -98,7 +161,9 @@ func newStartModel(events []event.Event, fp fingerprint.Report, window []fingerp
 	shareCounts := servicesCounts(fp.Groups, nil)
 	for _, g := range fp.Groups {
 		if overShare(shareCounts[g.Service], fp.Total) {
-			t0.record(g.Service, g.First)
+			if at, ok := groupStart(g); ok {
+				t0.record(g.Service, at)
+			}
 		}
 	}
 	start0, targets0 := laterStart(before, legacy, t0)
@@ -107,8 +172,11 @@ func newStartModel(events []event.Event, fp fingerprint.Report, window []fingerp
 	if base == nil || base.Missing || win.From.Sub(base.From) < minOngoingLookback || len(fp.Groups) == 0 {
 		// Rule 5: the ongoing test is off.
 		m.Start, m.Targets = start0, targets0
+		m.NoBurst = countBefore(skipped, m.Start)
 		return m
 	}
+	skipped0 := skipped
+	skipped = nil
 
 	// Rules 2 and 3.
 	hist := newHistory(base, win)
@@ -135,6 +203,7 @@ func newStartModel(events []event.Event, fp fingerprint.Report, window []fingerp
 		// start is rule 0's (the ADR's "equals the rule 0 start"). Applying
 		// the 5-error minimum here could move it, breaking that invariant.
 		m.Start, m.Targets = start0, targets0
+		m.NoBurst = countBefore(skipped0, m.Start)
 		return m
 	}
 
@@ -166,12 +235,34 @@ func newStartModel(events []event.Event, fp fingerprint.Report, window []fingerp
 			// its own background is already its evidence.
 			t.record(g.Service, s)
 		} else if fresh[g.Service] >= minServiceErrors {
-			t.record(g.Service, g.First)
+			if at, ok := groupStart(g); ok {
+				t.record(g.Service, at)
+			}
 		}
 	}
 	// Rule 4: never earlier than the rule 0 start.
 	m.Start, m.Targets = laterStart(start0, targets0, t)
+	m.NoBurst = countBefore(append(skipped0, skipped...), m.Start)
 	return m
+}
+
+// countBefore counts the distinct groups whose first error is before start
+// and that have no burst at or before it: those the evidence reports as
+// having "no burst before the start used". A group that burst before the
+// start but was floored to it (ADR-0016 rule 4), or that set it with its
+// burst, is not counted.
+func countBefore(groups []skippedGroup, start time.Time) int {
+	type key struct {
+		class              fingerprint.Class
+		service, signature string
+	}
+	seen := make(map[key]bool)
+	for _, s := range groups {
+		if s.g.First.Before(start) && (!s.ok || s.at.After(start)) {
+			seen[key{s.g.Class, s.g.Service, s.g.Signature}] = true
+		}
+	}
+	return len(seen)
 }
 
 // isFiredAlert reports whether e is an alert that fired (ADR-0016 rule 0).
@@ -412,6 +503,7 @@ func startEvidence(events []event.Event, sm startModel) verdict.StartInfo {
 		OngoingGroups:   len(sm.Ongoing),
 		RisingGroups:    sm.Rising,
 		IgnoredSymptoms: sm.Ignored,
+		NoBurstGroups:   sm.NoBurst,
 	}
 	if !info.Moved {
 		return info

@@ -175,6 +175,13 @@ Two guards keep the wrong change from being blamed:
   service then needs at least 5 new errors. The start never moves earlier than
   it was without this rule, and a change that is a candidate only because the
   start moved later is blamed at medium at most (ADR-0016).
+- An error group starts at its first burst (5 of its errors within 5
+  minutes), not at its first error, so isolated errors (a background timeout
+  every 10 minutes, a one-off blip, a stray error before the fault) never
+  start the incident, however long the window. The start is computed both
+  ways and the burst start is used only when it is later, so neither the
+  start nor any service's target moves earlier than with first errors
+  (ADR-0018).
 
 A traffic spike on a service counts only if its baseline is at least 10 requests
 per 5-minute bucket, so a near-idle service going from 0 to 6 requests is not a

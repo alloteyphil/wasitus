@@ -290,7 +290,9 @@ func TestStartOngoingTestOff(t *testing.T) {
 
 // TestStartInvariants checks ADR-0016's invariants on generated incidents:
 // the start is never earlier than the start before the ADR nor than rule 0's
-// alone, and equals rule 0's when no group is ongoing.
+// alone, and equals rule 0's when no group is ongoing. And ADR-0018's: the
+// start and each service's target are never earlier than with each group
+// starting at its first error.
 func TestStartInvariants(t *testing.T) {
 	rs := startRules(t)
 	svcs := []string{"checkout", "payment", "load-generator", ""}
@@ -303,7 +305,8 @@ func TestStartInvariants(t *testing.T) {
 			svc := svcs[r.IntN(3)]
 			from := stFrom.Add(time.Duration(r.IntN(120)) * time.Minute / 2)
 			to := from.Add(time.Duration(5+r.IntN(80)) * time.Minute)
-			all = append(all, every(svc, msgs[r.IntN(len(msgs))], from, to, time.Duration(5+r.IntN(120))*time.Second)...)
+			// Steps up to 10 minutes, so some groups never burst (ADR-0018).
+			all = append(all, every(svc, msgs[r.IntN(len(msgs))], from, to, time.Duration(5+r.IntN(600))*time.Second)...)
 		}
 		var events []event.Event
 		for i := range r.IntN(4) {
@@ -328,6 +331,32 @@ func TestStartInvariants(t *testing.T) {
 		}
 		if !sm.AnyOngoing && !sm.Start.Equal(rule0.Start) {
 			t.Fatalf("%s: nothing ongoing, but the start is not rule 0's", ctx)
+		}
+		// ADR-0018 decision 4: never earlier than each group starting at its
+		// first error, for the start and for each service's target.
+		for name, pair := range map[string][2]startModel{
+			"with lookback": {sm, buildStartModel(false, events, rep, window, &baselineSamples{From: stFrom, Samples: lookback}, stWin)},
+			"rule 0":        {rule0, buildStartModel(false, events, rep, window, nil, stWin)},
+		} {
+			got, first := pair[0], pair[1]
+			if got.Start.Before(first.Start) {
+				t.Fatalf("%s, %s: start %v is earlier than the first-error start %v", ctx, name, got.Start, first.Start)
+			}
+			firstBy := make(map[string]time.Time)
+			for _, tg := range first.Targets {
+				firstBy[tg.Service] = tg.Start
+			}
+			for _, tg := range got.Targets {
+				if f, ok := firstBy[tg.Service]; ok && tg.Start.Before(f) {
+					t.Fatalf("%s, %s: target %+v is earlier than the first-error target %v", ctx, name, tg, f)
+				}
+			}
+			if got.Start.Equal(first.Start) && (got.Burst || got.NoBurst != 0) {
+				t.Fatalf("%s, %s: equal starts but the burst model was used", ctx, name)
+			}
+			if got.Burst != got.Start.After(first.Start) {
+				t.Fatalf("%s, %s: Burst = %v, but start %v vs first-error %v", ctx, name, got.Burst, got.Start, first.Start)
+			}
 		}
 		for _, m := range []startModel{sm, rule0} {
 			if len(m.Targets) == 0 {
