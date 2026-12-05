@@ -76,6 +76,10 @@ type scenarioTraffic struct {
 	// FreshMinutes, when > 0, plays a freshly started lab: history exists only
 	// in the FreshMinutes before the window, with no earlier days.
 	FreshMinutes int `json:"fresh_minutes"`
+	// ZeroFilled, with FreshMinutes, answers like SigNoz with fillGaps: the
+	// days before the lab started come back as 0-request buckets instead of
+	// being left out (ADR-0019).
+	ZeroFilled bool `json:"zero_filled"`
 }
 
 // TestScenario replays every staged incident scenario from docs/SCENARIOS.md
@@ -164,6 +168,63 @@ func TestScenarioS6OnAFreshLab(t *testing.T) {
 	})
 }
 
+// TestScenarioS6OnAZeroFilledFreshLab is S6-fresh answered the way SigNoz
+// answers with fillGaps: the 7 days before the lab started come back as
+// zeros. Those buckets are no data (ADR-0019 decision 1), so the surge is
+// judged against the 2 hours before the window, as on S6-fresh. Before
+// ADR-0019 the zeros made a 7-day baseline of 0 and the near-idle guard
+// cancelled the spike (bench pass 2, homepage-flood).
+func TestScenarioS6OnAZeroFilledFreshLab(t *testing.T) {
+	runScenarioCheck(t, scenarioFixture{
+		ID:                 "S6-zero-filled",
+		Name:               "Traffic surge on a fresh lab, gaps filled with zeros",
+		WindowFrom:         "2026-11-26T09:00:00Z",
+		WindowTo:           "2026-11-26T09:15:00Z",
+		ExpectedSide:       "EXTERNAL",
+		ExpectedCause:      "traffic",
+		ExpectedLabel:      "EXTERNAL / traffic",
+		ExpectedConfidence: "medium",
+		ExpectedEvidenceSubstrings: []string{
+			"10x the median of the 2h before the window (not enough daily history)",
+		},
+		Traffic: map[string]scenarioTraffic{
+			"storefront": {BaselineReq: 600, WindowReq: 6000, FreshMinutes: 90, ZeroFilled: true},
+		},
+	})
+}
+
+// TestNoTrafficDataInWindowWarns: a SigNoz that has no span from any service
+// in the window returns no traffic buckets (ADR-0019); the run says so
+// instead of treating traffic as quiet.
+func TestNoTrafficDataInWindowWarns(t *testing.T) {
+	sc := scenarioFixture{
+		ID:         "no-traffic",
+		WindowFrom: "2026-11-26T09:00:00Z",
+		WindowTo:   "2026-11-26T09:15:00Z",
+		ErrorSpans: []scenarioSpanBatch{{
+			Count:       5,
+			Start:       "2026-11-26T09:01:00Z",
+			StepSeconds: 30,
+			Service:     "wallet-service",
+			Kind:        "Server",
+			HTTPStatus:  "500",
+			Message:     "nil pointer dereference",
+		}},
+	}
+	winFrom, _ := time.Parse(time.RFC3339, sc.WindowFrom)
+	winTo, _ := time.Parse(time.RFC3339, sc.WindowTo)
+	srv := startScenarioSigNozServer(t, sc, winFrom, winTo)
+	cfgPath := filepath.Join(t.TempDir(), "wasitus.yaml")
+	write(t, cfgPath, fmt.Sprintf("timezone: UTC\nsources:\n  signoz:\n    url: %s\n", srv.URL))
+	code, _, errOut := runCLI("timeline", "--config", cfgPath, "--from", sc.WindowFrom, "--to", sc.WindowTo, "--format", "json")
+	if code != exitOK {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	if !strings.Contains(errOut, "signoz: no traffic data in the window, so a surge could not be checked") {
+		t.Errorf("stderr %q does not say there was no traffic data", errOut)
+	}
+}
+
 func TestScenarioS6WithSteadyBackgroundErrors(t *testing.T) {
 	sc := scenarioFixture{
 		ID:            "S6-bg",
@@ -175,7 +236,8 @@ func TestScenarioS6WithSteadyBackgroundErrors(t *testing.T) {
 		ExpectedLabel: "EXTERNAL / traffic",
 		ExpectedEvidenceSubstrings: []string{
 			"10x",
-			"error mix stayed within",
+			"no error class rose above its baseline rate",
+			"storefront carried 100.0% of the added requests",
 		},
 		LookbackErrorSpans: []scenarioSpanBatch{{
 			Count:         4,
@@ -707,7 +769,10 @@ func writeTrafficResponse(
 			// same-time-of-day slot required by traffic.Analyze.
 			if !inWindow && st.FreshMinutes > 0 {
 				if cur.Before(winFrom.Add(-time.Duration(st.FreshMinutes) * time.Minute)) {
-					continue
+					if !st.ZeroFilled {
+						continue
+					}
+					reqs, errs = 0, 0
 				}
 			} else if !inWindow {
 				tod := cur.Hour()*60 + cur.Minute()
@@ -810,6 +875,9 @@ func TestTimelineFormatsRedactionAndUserRules(t *testing.T) {
 			HTTPStatus:  "500",
 			Message:     "payment rejected: CUSTOM_BILLING_HOLD",
 		}},
+		// Steady traffic: a window with no traffic data at all now warns
+		// (ADR-0019), and this test wants no stderr.
+		Traffic: map[string]scenarioTraffic{"wallet-service": {BaselineReq: 600, WindowReq: 600}},
 	}
 	winFrom, _ := time.Parse(time.RFC3339, sc.WindowFrom)
 	winTo, _ := time.Parse(time.RFC3339, sc.WindowTo)
@@ -845,6 +913,9 @@ func TestExternalEventDoesNotPoisonInternalHosts(t *testing.T) {
 			HTTPStatus:    "503",
 			Message:       "mockpay rejected the charge: HTTP 503 ServiceUnavailable",
 		}},
+		// Steady traffic: a window with no traffic data at all now warns
+		// (ADR-0019), and this test wants no stderr.
+		Traffic: map[string]scenarioTraffic{"wallet-service": {BaselineReq: 600, WindowReq: 600}},
 	}
 	runScenarioCheck(t, sc)
 }

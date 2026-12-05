@@ -61,3 +61,46 @@ func share(n, total int) float64 {
 	}
 	return rate(n, total)
 }
+
+// ErrorMixStableGrowth is ErrorMixStable where a class changes the mix only
+// if it rose (ADR-0019): its share grew by more than tolerance **and** its
+// window count is above its baseline count times scale. scale is the
+// window's length over the baseline's, so baseline × scale is what the
+// window would hold at the baseline's rate.
+//
+// Per class it is as strict as ErrorMixStable for a class new in the
+// window: with errors in the baseline, a new class (baseline count 0) fails
+// only when its share is above tolerance, as there; with none, any window
+// error fails, as there. As a whole it is more lenient, never stricter: a
+// class whose share fell, or rose only because others fell while its count
+// stayed at or below its baseline rate, no longer fails it. So whenever
+// ErrorMixStable passes, this passes too, for any scale above 0.
+//
+// Empty inputs and an invalid tolerance give the same results as
+// ErrorMixStable. A scale that is not a positive finite number is invalid
+// and gives false.
+func ErrorMixStableGrowth(baseline, window map[string]int, tolerance, scale float64) bool {
+	if math.IsNaN(tolerance) || tolerance < 0 {
+		return false
+	}
+	if math.IsNaN(scale) || math.IsInf(scale, 0) || scale <= 0 {
+		return false
+	}
+	baseTotal, windowTotal := total(baseline), total(window)
+	if windowTotal == 0 {
+		return true
+	}
+	if baseTotal == 0 {
+		return false
+	}
+	for class, n := range window {
+		if n <= 0 {
+			continue
+		}
+		rise := share(n, windowTotal) - share(baseline[class], baseTotal)
+		if rise > tolerance+mixEpsilon && float64(n) > float64(max(baseline[class], 0))*scale {
+			return false
+		}
+	}
+	return true
+}

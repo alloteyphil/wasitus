@@ -50,6 +50,13 @@ type Config struct {
 	// unchanged error mix but a jump in error rate (a retry storm after a bad
 	// deploy) is not a pure surge, so it falls through to the class rules.
 	SurgeMaxErrorRateIncrease float64
+
+	// SurgeMinAddedShare is the least share of the window's added requests
+	// (over every service, the requests above its baseline) that the
+	// services that spiked must carry for a traffic surge, in [0, 1]
+	// (ADR-0019). A spike on one downstream service while every service
+	// grew a little is a low baseline, not a surge.
+	SurgeMinAddedShare float64
 }
 
 // DefaultConfig returns the documented starting thresholds from
@@ -65,6 +72,7 @@ func DefaultConfig() Config {
 		HighConfidenceChangeScore:   0.75,
 		HighConfidenceTrafficFactor: 5.0,
 		SurgeMaxErrorRateIncrease:   0.02,
+		SurgeMinAddedShare:          0.50,
 	}
 }
 
@@ -99,6 +107,9 @@ func (c Config) Validate() error {
 	}
 	if invalidFloat(c.SurgeMaxErrorRateIncrease) || c.SurgeMaxErrorRateIncrease < 0 || c.SurgeMaxErrorRateIncrease > 1 {
 		add("surge max error rate increase must be in [0, 1], got %g", c.SurgeMaxErrorRateIncrease)
+	}
+	if invalidFloat(c.SurgeMinAddedShare) || c.SurgeMinAddedShare < 0 || c.SurgeMinAddedShare > 1 {
+		add("surge min added share must be in [0, 1], got %g", c.SurgeMinAddedShare)
 	}
 	if len(errs) == 0 {
 		return nil

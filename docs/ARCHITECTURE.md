@@ -187,6 +187,14 @@ A traffic spike on a service counts only if its baseline is at least 10 requests
 per 5-minute bucket, so a near-idle service going from 0 to 6 requests is not a
 "6x surge".
 
+A traffic bucket with no data is no data, not zero requests. SigNoz fills
+gaps with zeros, so its collector leaves out each bucket in which no
+service had a request or an error; a service quiet while others had spans
+keeps its real 0. Prometheus fills no gaps, so its all-zero buckets are
+kept. Without the zeros, a freshly started system's empty days fall back to
+the 2 hours before the window instead of a baseline of 0. A window with no
+traffic data at all gives a warning, not a quiet result (ADR-0019).
+
 ## 6. Verdict
 
 The verdict combines two kinds of evidence:
@@ -205,7 +213,7 @@ The verdict combines two kinds of evidence:
 | any verdict, probes of two or more providers that started failing around the first symptom or rise, in the same 5 minutes | probes decide nothing; `EXTERNAL / dependency` from error samples is capped at low ("check our outbound network", ADR-0015) |
 | any verdict, a probe failure run from 5 minutes before the first symptom to the window's end | unchanged; the run is listed in the evidence, marked when it matches the failing dependency (ADR-0015) |
 | any verdict, a provider incident overlaps the first symptom | unchanged; the incident is listed in the evidence (ADR-0013) |
-| traffic far above baseline, error mix unchanged, error rate up by at most 2 points | `EXTERNAL / traffic` |
+| traffic far above baseline, no error class rose above its pre-window rate while gaining more than 15 points of the mix, error rate up by at most 2 points, and the services that spiked carry at least half of the window's added requests | `EXTERNAL / traffic` (ADR-0019) |
 | no class dominates, or evidence conflicts | `UNKNOWN` + the top candidates |
 | the window's error samples could not be read (query failed or timed out) | `UNKNOWN`, low confidence; partial counts are shown, not decided on |
 

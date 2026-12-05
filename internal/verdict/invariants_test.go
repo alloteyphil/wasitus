@@ -91,6 +91,9 @@ type genCase struct {
 	// pure-surge path), with one extra class when baselineShift is set.
 	baselineScale float64
 	baselineShift bool
+	// mixScale is Input.BaselineScale (window over lookback): above 0 the
+	// mix check is the growth rule (ADR-0019); 0 keeps shares only.
+	mixScale float64
 	// noErrorSource: only a traffic source is configured (ADR-0012); the
 	// counts are then not read at all.
 	noErrorSource bool
@@ -146,6 +149,8 @@ func genInput(r *rand.Rand) genCase {
 		BaselineErrors: r.IntN(8) == 0,
 		Changes:        r.IntN(8) == 0,
 	}
+	// Drawn last, so the cases above stay as they were before ADR-0019.
+	c.mixScale = []float64{0, 0.5, 1}[r.IntN(3)]
 	return c
 }
 
@@ -199,7 +204,7 @@ func (c genCase) build(t *testing.T, rs *fingerprint.RuleSet) Input {
 	if !c.noErrorSource {
 		errs = rs.Group(c.samples())
 	}
-	in := Input{Errors: errs, Missing: c.missing, NoErrorSource: c.noErrorSource}
+	in := Input{Errors: errs, Missing: c.missing, NoErrorSource: c.noErrorSource, BaselineScale: c.mixScale}
 	if len(c.changes) > 0 {
 		svc := ""
 		if len(errs.Groups) > 0 {
@@ -243,8 +248,8 @@ func (c genCase) build(t *testing.T, rs *fingerprint.RuleSet) Input {
 }
 
 func (c genCase) String() string {
-	return fmt.Sprintf("counts=%v changes=%d surge=%v rise=%v recent=%v svc=%v baseline=%v shift=%v noErrSrc=%v incident=%q expiry=%q now=%v/%v missing=%+v",
-		c.counts, len(c.changes), c.surge, c.errRise, c.recent, c.svcTraffic, c.baselineScale, c.baselineShift,
+	return fmt.Sprintf("counts=%v changes=%d surge=%v rise=%v recent=%v svc=%v baseline=%v shift=%v mixScale=%v noErrSrc=%v incident=%q expiry=%q now=%v/%v missing=%+v",
+		c.counts, len(c.changes), c.surge, c.errRise, c.recent, c.svcTraffic, c.baselineScale, c.baselineShift, c.mixScale,
 		c.noErrorSource, c.incident, c.expiryKind, c.expiredNow, c.reachesNow, c.missing)
 }
 
@@ -487,6 +492,46 @@ func TestInvariantStatusPagesAndExpiriesOnlyAddEvidence(t *testing.T) {
 		a, b := Decide(c.build(t, rs), cfg), Decide(bare.build(t, rs), cfg)
 		if describe(a) != describe(b) {
 			t.Fatalf("%v: with status page/expiry %s, without %s", c, describe(a), describe(b))
+		}
+	})
+}
+
+// TestInvariantSurgeShareOnlyRemovesSurges (ADR-0019 decision 3): the surge
+// share is one more condition on a surge, so with it a run is a surge only
+// if it is also one without it (SurgeMinAddedShare 0), and anything that is
+// not a surge either way is decided the same.
+func TestInvariantSurgeShareOnlyRemovesSurges(t *testing.T) {
+	rs := labRules(t)
+	cfg := DefaultConfig()
+	off := cfg
+	off.SurgeMinAddedShare = 0
+	forCases(t, func(t *testing.T, _ *rand.Rand, c genCase) {
+		in := c.build(t, rs)
+		with, without := Decide(in, cfg), Decide(in, off)
+		if with.Cause == CauseTraffic && describe(with) != describe(without) {
+			t.Fatalf("%v: surge with the share (%s) but %s without it", c, describe(with), describe(without))
+		}
+		if without.Cause != CauseTraffic && describe(with) != describe(without) {
+			t.Fatalf("%v: not a surge without the share (%s), but %s with it", c, describe(without), describe(with))
+		}
+	})
+}
+
+// TestInvariantGrowthOffSpikesNeverMakesASurge (ADR-0019 decision 3): more
+// added requests on a service that did not spike, with its error rate
+// steady, never turn a run that is not a surge into one.
+func TestInvariantGrowthOffSpikesNeverMakesASurge(t *testing.T) {
+	rs := labRules(t)
+	cfg := DefaultConfig()
+	forCases(t, func(t *testing.T, r *rand.Rand, c genCase) {
+		before := Decide(c.build(t, rs), cfg)
+		if before.Cause == CauseTraffic {
+			return
+		}
+		s := c.clone()
+		s.svcTraffic = append(s.svcTraffic, svcTraffic{"background-" + fmt.Sprint(r.IntN(3)), []float64{1.5, 2, 2.9}[r.IntN(3)], 0})
+		if after := Decide(s.build(t, rs), cfg); after.Cause == CauseTraffic {
+			t.Fatalf("%v: adding growth on a service that did not spike gave %s (was %s)", s, describe(after), describe(before))
 		}
 	})
 }

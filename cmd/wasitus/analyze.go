@@ -172,6 +172,12 @@ func analyzeIncident(
 		if err != nil {
 			out.Failures = append(out.Failures, fmt.Errorf("%s: window traffic: %w", src.Traffic.Name(), err))
 			missing.Traffic = true
+		} else if len(winBuckets) == 0 {
+			// Sources leave out buckets with no data (ADR-0019), so an empty
+			// window is lost telemetry or nothing received at all: wasitus
+			// cannot tell which, and must not call it quiet.
+			out.Warnings = append(out.Warnings, src.Traffic.Name()+
+				": no traffic data in the window, so a surge could not be checked (lost telemetry and no requests at all look the same)")
 		}
 	}
 
@@ -247,6 +253,7 @@ func analyzeIncident(
 		Traffic:           trafficRes,
 		ServiceTraffic:    serviceTraffic,
 		BaselineErrors:    baselineErrors,
+		BaselineScale:     baselineScale(win, cfg.Lookback, src.Now),
 		NoErrorSource:     src.Errors == nil && !st.ErrorsFailed,
 		NoChangeSource:    st.NoChangeSource,
 		LateChanges:       lateChanges(events, sm),
@@ -422,6 +429,22 @@ func alignTrafficWindow(w event.Window, step time.Duration) event.Window {
 // source returns all of it even when the incident window ends partway
 // through; scaling its expected count by the window's end then made flat
 // traffic look like a surge (found by a bug hunt, 1 Dec 2026).
+// baselineScale is the part of the window that has happened over the
+// lookback (ADR-0019): baseline error counts times it are what the window
+// would hold at the lookback's rate. A window that reaches past now counts
+// only up to now. 0 (no lookback, or nothing of the window yet) keeps the
+// shares-only mix check.
+func baselineScale(win event.Window, lookback time.Duration, now time.Time) float64 {
+	end := win.To
+	if !now.IsZero() && now.Before(end) {
+		end = now
+	}
+	if lookback <= 0 || !end.After(win.From) {
+		return 0
+	}
+	return float64(end.Sub(win.From)) / float64(lookback)
+}
+
 func runningUntil(tw event.Window, now time.Time) time.Time {
 	if now.IsZero() || !now.Before(tw.To) || !now.After(tw.From) {
 		return time.Time{}
