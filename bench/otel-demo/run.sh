@@ -56,7 +56,7 @@ set_flag() {
     | if (.flags[$f].targeting.if | type) == "array" and (.flags[$f].targeting.if | length) == 3
       then .flags[$f].targeting.if[1] = $v else . end' "$flags_file" >"$tmp" ||
     { rm -f "$tmp"; return 1; }
-  cat "$tmp" >"$flags_file"
+  cat "$tmp" >"$flags_file" || { rm -f "$tmp"; return 1; }
   rm -f "$tmp"
 }
 
