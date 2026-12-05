@@ -1,6 +1,13 @@
 # ADR-0019: Unobserved traffic is no data, and a surge must carry the growth
 
-Date: 5 Dec 2026 · Status: proposed
+Date: 5 Dec 2026 · Status: accepted (5 Dec 2026, #89, after one review
+round; implemented in the pull request that follows it)
+
+Implementation notes: decision 1 lives in the SigNoz collector, which
+already promises (`collector.TrafficSource`) to leave out buckets with no
+data; no source property was needed. Decision 3 also applies to the surge
+without an error source (traffic only), which reads the same per-service
+results. The "no traffic data" note is a run warning.
 
 ## Context
 

@@ -7,6 +7,14 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- Traffic surges are found on systems with short history, and a lone
+  downstream spike is no longer taken for one
+  ([ADR-0019](docs/adr/0019-traffic-baseline-and-surge-share.md)). SigNoz
+  traffic buckets in which no service had any data are left out instead of
+  read as zero requests, so a fresh system falls back to its recent
+  baseline; an error class blocks a surge only if it rose above its
+  pre-window rate; and the services that spiked must carry at least half of
+  the window's added requests. A window with no traffic data now warns.
 - An error group sets the incident start at its first burst (5 errors within
   5 minutes), not at its first error
   ([ADR-0018](docs/adr/0018-group-burst-start.md)). In bench pass 2 a
