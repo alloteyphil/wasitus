@@ -114,6 +114,10 @@ but some sources failed.
 
 Output formats: `--format table` (default), `--format markdown` (for
 post-incident reviews), and `--format json` (for scripts and other tools).
+Table and Markdown output show control characters from sources as visible
+escapes (`\x1b`), so text from an API or a shared bundle cannot drive your
+terminal. JSON keeps the text as it was, escaped only as JSON requires: read
+it with a tool such as `jq` rather than printing it raw.
 Personal data and secrets (emails, phone numbers, card numbers, tokens) are
 redacted by default; pass `--no-redact` to disable redaction locally.
 
