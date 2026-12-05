@@ -304,6 +304,56 @@ Notes on how the pass ran:
   scoring had no errors, and every verdict matched the earlier ones. The
   committed scorecard is that clean one.
 
+### Re-scored with ADR-0019 (5 Dec 2026)
+
+`homepage-flood` was `UNKNOWN` in every run. The SigNoz traffic query fills
+gaps with zeros, so the days before the lab existed made a 7-day baseline
+of 0, and the near-idle guard cancelled the flood's spike.
+[ADR-0019](../../docs/adr/0019-traffic-baseline-and-surge-share.md) (#90)
+makes three changes:
+- it leaves out buckets in which no service had data, so a fresh lab falls
+  back to the 2 hours before the window;
+- an error class blocks a surge only if it rose above its pre-window rate;
+- the services that spiked must carry at least half of the window's added
+  requests.
+
+The same runs, labels, windows and change logs, scored with `bce2269`
+([`results/pass2/rescore-adr0019/`](results/pass2/rescore-adr0019/),
+[`results/pass1/rescore-adr0019/`](results/pass1/rescore-adr0019/)):
+
+| pass, config | correct | wrong | abstained (UNKNOWN) | no signal |
+|---|---|---|---|---|
+| pass 2, with-changes | 8 (was 7) | 0 | 3 (was 4) | 1 |
+| pass 2, no-changes | 1 (was 0) | 0 | 10 (was 11) | 1 |
+| pass 1, with-changes | 2 | 0 | 3 | 1 |
+| pass 1, no-changes | 0 | 0 | 5 | 1 |
+
+- **New correct ones:** `homepage-flood.r1`, both configs, `EXTERNAL /
+  traffic` (medium: the baseline is the recent 2 hours, not 7 days).
+  `frontend` (5.21x) and `frontend-proxy` (5.03x, from ADR-0019's dry run;
+  the JSON gives only the strongest) spiked and carried 99.8% of the added
+  requests.
+- **Still UNKNOWN:**
+  - `homepage-flood.r2`: the 2 hours before its window fall in the Mac's
+    sleep (above), so `frontend` has no usable baseline.
+  - Pass 1's `homepage-flood`: its flood was weak (1372 server spans a
+    minute against 838 before), and 98% of its errors were the load
+    generator's `agent` lookups.
+- **Pass 1's verdicts are unchanged** since its ADR-0016 re-score
+  (`results/pass1/rescore-adr0016/scorecard-0785a81.md`).
+  `product-catalog-failure` now scores "no signal" instead of "abstained"
+  because of pass 2's `score.sh` signal check (the flag never took effect),
+  not because of ADR-0019. `payment-failure` is `UNKNOWN` because its start
+  is early: the first symptom is 17:19, from the ongoing `agent`-lookup
+  errors, and the flag went on at 17:33:38. The surge share only keeps it
+  from going wrong. Without the share it was `EXTERNAL / traffic`, the
+  wrong side. Every service had about doubled against a low baseline right
+  after the lab started, and only `flagd` crossed 3x. The spiking services
+  carried 19% of the added requests (from ADR-0019's dry run; an `UNKNOWN`
+  verdict writes no share line).
+- Both passes match the ADR's dry run (`results/pass2/dryrun-adr0019/`) row
+  for row. The scoring had no errors (Docker at 12 GB).
+
 ## How the demo is connected
 
 - `otelcol-config-extras.yml` is the demo collector's documented extension
