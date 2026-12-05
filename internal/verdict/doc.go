@@ -8,7 +8,13 @@
 //  1. Traffic surge (EXTERNAL / traffic): traffic is a confirmed spike against
 //     baseline, the error mix is unchanged (including zero errors), and the
 //     error rate rose by at most SurgeMaxErrorRateIncrease (2 points), so a
-//     retry storm after a bad deploy is not mistaken for a surge.
+//     retry storm after a bad deploy is not mistaken for a surge. With
+//     Input.BaselineScale set, a class changes the mix only if its share
+//     rose by more than MixTolerance and its count is above its baseline
+//     rate (ADR-0019; more lenient than shares alone, never stricter). The
+//     services that spiked must carry at least SurgeMinAddedShare (50%) of
+//     the window's added requests (ADR-0019), so a lone downstream spike
+//     while every service grew a little is not a surge.
 //  2. External error class (EXTERNAL / account | limit | expiry | dependency):
 //     one external class has at least MinErrorSamples errors and holds at
 //     least DominanceShare (60%) of all errors — even if a recent deploy

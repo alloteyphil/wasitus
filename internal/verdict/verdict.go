@@ -68,6 +68,13 @@ type Input struct {
 	// traffic surge (S6) from a spike that triggered new failure modes (S4).
 	BaselineErrors map[fingerprint.Class]int
 
+	// BaselineScale is the window's length over the baseline period's
+	// (window / lookback), so BaselineErrors × BaselineScale is what the
+	// window would hold at the baseline's rate. Above 0, the mix check is
+	// traffic.ErrorMixStableGrowth (ADR-0019): a class changes the mix only
+	// if it rose. 0 keeps the shares-only traffic.ErrorMixStable.
+	BaselineScale float64
+
 	// NoErrorSource means no configured source can return error samples (for
 	// example Prometheus only, which counts errors but has no messages). It
 	// differs from Missing.Errors, where a source exists but failed. Decide
@@ -347,8 +354,11 @@ func decide(in Input, candidates []correlate.Candidate, classes []ClassShare, cf
 	// fail ErrorMixStable and fall through to the external class rules below.
 	// The error rate must also stay near baseline: a retry storm after a bad
 	// deploy raises traffic and errors together while keeping the same mix.
+	// The spiking services must also carry most of the added requests
+	// (ADR-0019): a spike on one downstream service while every service grew
+	// a little is a low baseline, not a surge.
 	if in.Traffic != nil && in.Traffic.IsSpike && errorMixStable(in, cfg.MixTolerance) &&
-		errorRatesSteady(in, cfg.SurgeMaxErrorRateIncrease) {
+		errorRatesSteady(in, cfg.SurgeMaxErrorRateIncrease) && surgeCarriesGrowth(in, cfg.SurgeMinAddedShare) {
 		return decideTrafficSurge(in, candidates, classes, cfg)
 	}
 
@@ -381,11 +391,18 @@ func decideTrafficSurge(in Input, candidates []correlate.Candidate, classes []Cl
 		ev = append(ev, fmt.Sprintf("traffic %.1fx baseline (%d vs %d expected)",
 			in.Traffic.Factor, in.Traffic.WindowRequests, in.Traffic.ExpectedRequests))
 	}
-	if in.Errors.Total == 0 {
+	switch {
+	case in.Errors.Total == 0:
 		ev = append(ev, "no new error classes appeared during the surge")
-	} else {
+	case in.BaselineScale > 0:
+		ev = append(ev, fmt.Sprintf("no error class rose above its baseline rate while gaining more than %s of the mix, across %d error sample(s)",
+			pct(cfg.MixTolerance), in.Errors.Total))
+	default:
 		ev = append(ev, fmt.Sprintf("error mix stayed within %s of baseline across %d error sample(s)",
 			pct(cfg.MixTolerance), in.Errors.Total))
+	}
+	if line := surgeShareLine(in); line != "" {
+		ev = append(ev, line)
 	}
 	ev = append(ev, fmt.Sprintf("error rate %.1f%% vs %.1f%% at baseline",
 		in.Traffic.WindowErrorRate*100, in.Traffic.BaselineErrorRate*100))
@@ -592,11 +609,16 @@ func decideWithoutErrorSource(in Input, candidates []correlate.Candidate, cfg Co
 	const noSource = "no error source is configured: the traffic source counts errors but does not say what they were, " +
 		"so wasitus cannot tell our failures from a provider's (add sources.signoz to classify errors)"
 	t := in.Traffic
-	if t != nil && t.IsSpike && errorRatesSteady(in, cfg.SurgeMaxErrorRateIncrease) {
+	// The surge share applies here as in rule 1 (ADR-0019): it reads only
+	// traffic.
+	if t != nil && t.IsSpike && errorRatesSteady(in, cfg.SurgeMaxErrorRateIncrease) && surgeCarriesGrowth(in, cfg.SurgeMinAddedShare) {
 		ev := []string{
 			t.Reason,
 			fmt.Sprintf("error rate %.1f%% vs %.1f%% at baseline", t.WindowErrorRate*100, t.BaselineErrorRate*100),
 			"no error source is configured, so the mix of errors could not be checked",
+		}
+		if line := surgeShareLine(in); line != "" {
+			ev = append(ev, line)
 		}
 		if len(candidates) > 0 && candidates[0].Score+shareEpsilon >= cfg.MinChangeScore {
 			ev = append(ev, notBlamedChangeLine(candidates[0], "traffic surged with a steady error rate"))
@@ -730,7 +752,54 @@ func errorMixStable(in Input, tolerance float64) bool {
 			baseCounts[string(class)] = n
 		}
 	}
+	if in.BaselineScale > 0 {
+		return traffic.ErrorMixStableGrowth(baseCounts, winCounts, tolerance, in.BaselineScale)
+	}
 	return traffic.ErrorMixStable(baseCounts, winCounts, tolerance)
+}
+
+// surgeShare is the share of the window's added requests carried by the
+// services that spiked (ADR-0019): added is the sum over in.ServiceTraffic
+// of max(0, window - expected). ok is false when there is nothing to
+// measure (no per-service results, or no service above its baseline); the
+// surge check then passes, as before ADR-0019. Every service counts,
+// internal calls included, so a surge that fans out into many downstream
+// services each under the spike factor lowers the share.
+func surgeShare(in Input) (share float64, spiking []string, ok bool) {
+	var added, bySpikes int
+	for _, svc := range slices.Sorted(maps.Keys(in.ServiceTraffic)) {
+		r := in.ServiceTraffic[svc]
+		d := r.WindowRequests - r.ExpectedRequests
+		if d <= 0 {
+			continue
+		}
+		added += d
+		if r.IsSpike {
+			bySpikes += d
+			spiking = append(spiking, svc)
+		}
+	}
+	if added == 0 {
+		return 0, nil, false
+	}
+	return float64(bySpikes) / float64(added), spiking, true
+}
+
+// surgeShareLine is the evidence line for surgeShare, or "" when there is
+// nothing to measure or no service spiked.
+func surgeShareLine(in Input) string {
+	share, spiking, ok := surgeShare(in)
+	if !ok || len(spiking) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%s carried %.1f%% of the added requests", strings.Join(spiking, ", "), share*100)
+}
+
+// surgeCarriesGrowth reports whether the spiking services carry at least
+// minShare of the window's added requests (surgeShare).
+func surgeCarriesGrowth(in Input, minShare float64) bool {
+	share, _, ok := surgeShare(in)
+	return !ok || share+shareEpsilon >= minShare
 }
 
 // errorRateSteady reports whether the window's error rate rose by no more
