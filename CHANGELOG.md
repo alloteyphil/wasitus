@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- An error group sets the incident start at its first burst (5 errors within
+  5 minutes), not at its first error
+  ([ADR-0018](docs/adr/0018-group-burst-start.md)). In bench pass 2 a
+  background timeout every 10 minutes started incidents before their flag
+  flip, so the flip was dropped. A change that is a candidate only because
+  of this is capped at medium, and the evidence says how many groups had no
+  burst before the start used.
+
 ## [0.2.0] - 2026-12-04
 
 Prometheus as a source, status pages, expiry checks and dependency probes:
