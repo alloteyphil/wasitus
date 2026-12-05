@@ -396,10 +396,10 @@ func decideTrafficSurge(in Input, candidates []correlate.Candidate, classes []Cl
 		ev = append(ev, "no new error classes appeared during the surge")
 	case in.BaselineScale > 0:
 		ev = append(ev, fmt.Sprintf("no error class rose above its baseline rate while gaining more than %s of the mix, across %d error sample(s)",
-			pct(cfg.MixTolerance), in.Errors.Total))
+			sharePoints(cfg.MixTolerance), in.Errors.Total))
 	default:
 		ev = append(ev, fmt.Sprintf("error mix stayed within %s of baseline across %d error sample(s)",
-			pct(cfg.MixTolerance), in.Errors.Total))
+			sharePoints(cfg.MixTolerance), in.Errors.Total))
 	}
 	if line := surgeShareLine(in); line != "" {
 		ev = append(ev, line)
@@ -995,4 +995,10 @@ func topN(in []correlate.Candidate, n int) []correlate.Candidate {
 
 func pct(v float64) string {
 	return fmt.Sprintf("%.0f%%", math.Round(v*100))
+}
+
+// sharePoints formats a change in share as percentage points ("15 points"),
+// so it is not read as a relative change of 15%.
+func sharePoints(v float64) string {
+	return fmt.Sprintf("%.0f points", math.Round(v*100))
 }
