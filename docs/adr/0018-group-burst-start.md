@@ -1,6 +1,6 @@
 # ADR-0018: An error group starts where its errors come in a burst
 
-Date: 5 Dec 2026 · Status: proposed (third draft, after two reviews)
+Date: 5 Dec 2026 · Status: proposed (fourth draft, after three reviews)
 
 ## Context
 
@@ -105,9 +105,15 @@ have no lookback rate to rise over.
 3. **Fired alerts** still set a start, whatever the error groups.
 4. **Never earlier than today, by construction.** The start is computed
    twice: today's way (every group at its first error, ADR-0016 rules 0 to
-   5 unchanged) and with burst starts. The burst start is used only when it
-   is not earlier than today's; otherwise today's start and targets are
-   used. A rule-by-rule fallback is not enough (review of #85): with burst
+   5 unchanged) and with burst starts. The burst model (its start and its
+   targets) is used only when its start is **later** than today's; when
+   the two are equal or the burst start is earlier, today's start and
+   targets are used. On a tie the burst model may be on a floor path, whose
+   targets come from every symptom event, so its target set could differ
+   and change the ranking with the same start (review of #85, round 3).
+   When the burst model is used, its start comes from bursts, fired alerts
+   or rising groups, so no service's target is earlier than in today's
+   model. A rule-by-rule fallback is not enough (review of #85): with burst
    starts, rule 0 can lose all targets and fall back to the start before
    ADR-0016; rule 3 can lose its fresh group's target and fall back to a
    rule 0 start set by an ongoing group's burst; and a lone unattributed
@@ -119,7 +125,9 @@ have no lookback rate to rise over.
    candidate only because the start moved later is capped at **medium**.
 6. **Evidence.** When this rule moves the start, the verdict says so: "N
    error group(s) had no burst (5 errors in 5 minutes) before the start
-   used and did not set it (ADR-0018)", next to ADR-0016's line.
+   used and did not set it (ADR-0018)", next to ADR-0016's line. The line
+   and any burst counts come from the model that was used, so a run where
+   today's model is used does not mention bursts.
 
 Why 5 in 5 minutes: it is the 5 that ADR-0016 rule 3 already asks of a
 service, and 5 minutes is the bucket ADR-0016 rule 3 uses. A background
@@ -175,7 +183,9 @@ same start as today, so no worse.
     whose group has no burst. In each the start is today's;
   - fixture: one signature in two classes, neither with a burst alone,
     together 5 in 5 minutes: no burst;
-  - invariant: the start is never earlier than without this rule.
+  - fixture: equal starts in both models: today's targets are used;
+  - invariant: the start is never earlier than in today's model, and no
+    service's target is earlier than in today's model.
 - After merge, pass 2 is re-scored with the same labels, windows and
   per-run change logs, and reported next to its scorecard.
 
@@ -195,3 +205,9 @@ earlier), so it is now structural; the burst test pooled groups that share
 a signature across classes, so it now uses each group's own samples; the
 ramping onset, sampled traces and the firing-alert background are named.
 The dry run was redone with the structural decision 4 (same results).
+
+Third draft reviewed in #85: APPROVE WITH CHANGES. On equal starts use
+today's model (its targets), the invariant covers each service's target as
+well as the start, and the evidence comes from the model used. All three
+are in this version; the dry run was redone with the tie-break (same
+results).
