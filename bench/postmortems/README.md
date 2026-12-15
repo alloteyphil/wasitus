@@ -19,7 +19,7 @@ assert a gold verdict here (abstaining is a valid scorecard outcome).
 | `expected.yaml` | Sealed labels (`side`, `accept`, `source_url`) for every case |
 | `train/<id>/facts.md` | Observables only — sealed before the bundle |
 | `train/<id>/bundle.json` | Evidence bundle for `wasitus replay` |
-| `heldout/` | Same shape later; never used to tune rules |
+| `heldout/` | Same shape; never used to tune rules (seeded with pm05/pm06) |
 | `score.sh` | Replay every case; write `results/scorecard.md` |
 | `results/` | Committed scorecards |
 
@@ -55,12 +55,16 @@ Train cases list **cause-specific** `accept` values only (for example
 `EXTERNAL/dependency`), so a different external cause scores `wrong-cause`
 rather than `correct`.
 
-## First train cases
+## Train cases
 
 | id | accept | label source |
 |---|---|---|
 | `pm01-provider-outage` | `EXTERNAL/dependency` | [Fastly 8 Jun 2021](https://www.fastly.com/blog/summary-of-june-8-outage) |
 | `pm02-expired-cert` | `EXTERNAL/expiry` | [OpenTelemetry go.opentelemetry.io cert expiry](https://opentelemetry.io/blog/2025/go-opentelemetry-io-expired-certificate/) |
+| `pm03-rate-limit` | `EXTERNAL/limit` | [OpenAI elevated 429s (25 Mar 2025)](https://status.openai.com/incidents/01JQ78FH8SGRMX71XJ9Q1PZDWW/write-up) |
+| `pm04-account-suspended` | `EXTERNAL/account` | [Twilio billing incident (18 Jul 2013)](https://www.twilio.com/blog/2013/07/billing-incident-post-mortem-breakdown-analysis-and-root-cause.html) |
+
+Held-out cases are listed in [`heldout/README.md`](heldout/README.md).
 
 Bundles use invented sample/event ids and clocks that match `facts.md` (not
-renamed `synthetic-S2` / `synthetic-S5` fixtures).
+renamed lab `synthetic-S*` fixtures).

@@ -1,0 +1,144 @@
+{
+  "window": {
+    "from": "2026-06-21T06:27:00Z",
+    "to": "2026-06-21T07:42:00Z",
+    "lookback": "60m",
+    "timezone": "UTC"
+  },
+  "events": [
+    {
+      "id": "statuspage:swiftcdn:pm05-cdn-edge-unavailable",
+      "time": "2026-06-21T06:26:00Z",
+      "end": "2026-06-21T07:47:00Z",
+      "kind": "external",
+      "source": "statuspage",
+      "title": "swiftcdn status: CDN edge unavailable (major)",
+      "severity": "critical",
+      "attrs": {
+        "components": "CDN Edge",
+        "impact": "major",
+        "incident": "CDN edge unavailable",
+        "provider": "swiftcdn",
+        "provider_hosts": "cdn.swiftcdn.example",
+        "relevant": "true",
+        "status": "identified"
+      }
+    },
+    {
+      "id": "signoz:errors:edge-proxy:pm05",
+      "time": "2026-06-21T06:27:10Z",
+      "end": "2026-06-21T06:31:00Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "edge-proxy",
+      "title": "36 error spans (cdn.swiftcdn.example rejected the fetch: HTTP 503 ServiceUnavailable: CDN edge is temporarily unavailable...)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:assets:pm05",
+      "time": "2026-06-21T06:27:11Z",
+      "end": "2026-06-21T06:31:05Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "assets",
+      "title": "24 error spans (asset bundle fetch failed: HTTP 502 CDNProviderError: cdn.swiftcdn.example rejected...)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:shopfront:pm05",
+      "time": "2026-06-21T06:27:12Z",
+      "end": "2026-06-21T06:31:08Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "shopfront",
+      "title": "24 error spans (could not load storefront assets: HTTP 502 AssetsFailed: asset bundle fetch failed...)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:alert:edge-proxy-err:pm05:firing",
+      "time": "2026-06-21T06:29:00Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "edge-proxy",
+      "title": "Alert FIRED: Edge-proxy error rate",
+      "severity": "critical",
+      "attrs": {
+        "fingerprint": "pm05-err-1",
+        "rule_id": "edge-proxy-err",
+        "rule_name": "Edge-proxy error rate",
+        "state": "firing",
+        "value": "90"
+      }
+    }
+  ],
+  "error_groups": [
+    {
+      "class": "code",
+      "service": "shopfront",
+      "signature": "could not load storefront assets: HTTP <n> AssetsFailed: asset bundle fetch failed: HTTP <n> CDNProviderError",
+      "rule_id": "fallback-ours",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "code",
+      "service": "shopfront",
+      "signature": "request failed: could not load storefront assets: HTTP <n> AssetsFailed: asset bundle fetch failed: HTTP <n> CDNProviderError",
+      "rule_id": "fallback-ours",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "dependency",
+      "service": "assets",
+      "signature": "asset bundle fetch failed: HTTP <n> CDNProviderError: cdn.swiftcdn.example rejected the fetch: HTTP <n> ServiceUnavailable",
+      "rule_id": "dependency-unavailable-relayed",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "dependency",
+      "service": "assets",
+      "signature": "request failed: asset bundle fetch failed: HTTP <n> CDNProviderError: cdn.swiftcdn.example rejected the fetch: HTTP <n> ServiceUnavailable",
+      "rule_id": "dependency-unavailable-relayed",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "dependency",
+      "service": "edge-proxy",
+      "signature": "HTTP <n> ServiceUnavailable",
+      "rule_id": "dependency-unavailable",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "dependency",
+      "service": "edge-proxy",
+      "signature": "cdn.swiftcdn.example rejected the fetch: HTTP <n> ServiceUnavailable: CDN edge is temporarily unavailable. Try again later.",
+      "rule_id": "dependency-unavailable",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "dependency",
+      "service": "edge-proxy",
+      "signature": "request failed: cdn.swiftcdn.example rejected the fetch: HTTP <n> ServiceUnavailable: CDN edge is temporarily unavailable. Try again later.",
+      "rule_id": "dependency-unavailable",
+      "count": 12,
+      "share": 0.14285714285714285
+    }
+  ],
+  "verdict": {
+    "label": "EXTERNAL / dependency",
+    "side": "EXTERNAL",
+    "cause": "dependency",
+    "confidence": "medium",
+    "evidence": [
+      "71% of errors (60/84) classified as dependency",
+      "top error group in assets: asset bundle fetch failed: HTTP <n> CDNProviderError: cdn.swiftcdn.example rejected the fetch: HTTP <n> ServiceUnavailable (12 occurrences, rule dependency-unavailable-relayed)",
+      "no changes recorded in the lookback window",
+      "swiftcdn's status page reported \"CDN edge unavailable\" (major) from 2026-06-21 06:26 UTC, matching the failing dependency"
+    ]
+  }
+}

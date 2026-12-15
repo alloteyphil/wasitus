@@ -73,28 +73,32 @@ for bundle in "$here"/train/*/bundle.json "$here"/heldout/*/bundle.json; do
   echo "| $id | $set_name | $(jq -r 'join(", ")' <<<"$accept") | $side${cause:+/$cause}${conf:+ ($conf)} | $result |" >>"$out/scorecard.md"
 done
 
-# Summary counts (train only, scored rows).
+# Summary counts (train and heldout, scored rows).
 python3 - "$out/scorecard.md" <<'PY'
-import re, sys
+import sys
 from collections import Counter
 path = sys.argv[1]
 text = open(path).read()
-c = Counter()
-n = 0
+by_set = {"train": Counter(), "heldout": Counter()}
+n_set = {"train": 0, "heldout": 0}
 for line in text.splitlines():
     if not line.startswith("|") or line.startswith("|---") or line.startswith("| id"):
         continue
     parts = [p.strip() for p in line.strip("|").split("|")]
-    if len(parts) < 5 or parts[1] != "train":
+    if len(parts) < 5 or parts[1] not in by_set:
         continue
     score = parts[4].split(",")[0].strip()
     if score in ("correct", "abstained", "wrong-cause", "wrong-side", "error"):
-        c[score] += 1
-        n += 1
+        by_set[parts[1]][score] += 1
+        n_set[parts[1]] += 1
 with open(path, "a") as f:
     f.write("\n")
-    f.write(f"Train: {n} scored — {c.get('correct', 0)} correct, {c.get('abstained', 0)} abstained, "
-            f"{c.get('wrong-cause', 0)} wrong-cause, {c.get('wrong-side', 0)} wrong-side, {c.get('error', 0)} error.\n")
+    for name in ("train", "heldout"):
+        c, n = by_set[name], n_set[name]
+        if n == 0 and name == "heldout":
+            continue
+        f.write(f"{name.capitalize()}: {n} scored — {c.get('correct', 0)} correct, {c.get('abstained', 0)} abstained, "
+                f"{c.get('wrong-cause', 0)} wrong-cause, {c.get('wrong-side', 0)} wrong-side, {c.get('error', 0)} error.\n")
 PY
 
 cat "$out/scorecard.md"
