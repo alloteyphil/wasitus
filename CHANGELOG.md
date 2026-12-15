@@ -13,6 +13,9 @@ All notable changes to this project are documented here. The format follows
   train cases cover EXTERNAL dependency (status page) and EXTERNAL expiry.
 
 ### Changed
+- Go toolchain 1.27.5 (stdlib fixes for GO-2026-7052, GO-2026-7051,
+  GO-2026-7049, GO-2026-7038 reported by `govulncheck`). Demo lab:
+  `golang.org/x/net` v0.64.0 (GO-2026-7051).
 - Traffic surges are found on systems with short history, and a lone
   downstream spike is no longer taken for one
   ([ADR-0019](docs/adr/0019-traffic-baseline-and-surge-share.md)). SigNoz
