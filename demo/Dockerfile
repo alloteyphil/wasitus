@@ -4,7 +4,7 @@
 
 # Stage 1: compile a static binary. Copying go.mod and go.sum first lets
 # Docker reuse the downloaded modules when only the code changes.
-FROM golang:1.27.4-alpine AS build
+FROM golang:1.27.5-alpine AS build
 ARG APP
 WORKDIR /src
 COPY go.mod go.sum ./
