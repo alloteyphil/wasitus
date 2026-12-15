@@ -1,6 +1,6 @@
 # Public postmortem bench: scorecard
 
-wasitus 0.0.0-dev (built from commit 30c2b04+dirty), scored 2026-12-15T17:29Z.
+wasitus 0.0.0-dev (built from commit 2bfeec6+dirty), scored 2026-12-15T17:29Z.
 Each case: `wasitus replay` on `train|heldout/<id>/bundle.json` vs `expected.yaml` (ADR-0020).
 
 | id | set | expected | verdict | score |
