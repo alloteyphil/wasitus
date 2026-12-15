@@ -250,7 +250,10 @@ tunes them.
   `analyzeIncident` to record whether the verdict survived redaction.
   `wasitus replay FILE` decodes a bundle and runs the same `replayBundle`
   path, then renders it; `cmd/wasitus/testdata/bundles` holds bundles that
-  `TestBundleFixtures` replays against a `want` verdict each.
+  `TestBundleFixtures` replays against a `want` verdict each. Public
+  postmortem reconstructions for the v0.3 scorecard live under
+  `bench/postmortems/` and are scored with `score.sh` (ADR-0020); they are
+  not CI gold fixtures.
 
 ## 8. Configuration
 

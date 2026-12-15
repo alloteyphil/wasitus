@@ -1,0 +1,126 @@
+{
+  "window": {
+    "from": "2026-03-16T14:00:00Z",
+    "to": "2026-03-16T14:30:00Z",
+    "lookback": "60m",
+    "timezone": "UTC"
+  },
+  "events": [
+    {
+      "id": "signoz:errors:pay-gateway:pm02",
+      "time": "2026-03-16T14:00:10Z",
+      "end": "2026-03-16T14:03:50Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "pay-gateway",
+      "title": "36 error spans (could not reach api.payco.example: tls: failed to verify certificate: x509: certificate has expired...)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:checkout:pm02",
+      "time": "2026-03-16T14:00:11Z",
+      "end": "2026-03-16T14:04:00Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "checkout",
+      "title": "24 error spans (payment for ord_nw_99102 failed: HTTP 502 PaymentProviderUnreachable: could not reach api.payco.example...)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:shopfront:pm02",
+      "time": "2026-03-16T14:00:12Z",
+      "end": "2026-03-16T14:04:05Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "shopfront",
+      "title": "24 error spans (could not place the order: HTTP 502 PaymentFailed: payment for ord_nw_99102 failed...)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:alert:pay-gateway-err:pm02:firing",
+      "time": "2026-03-16T14:02:00Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "pay-gateway",
+      "title": "Alert FIRED: Pay-gateway error rate",
+      "severity": "critical",
+      "attrs": {
+        "fingerprint": "pm02-err-1",
+        "rule_id": "pay-gateway-err",
+        "rule_name": "Pay-gateway error rate",
+        "state": "firing",
+        "value": "88"
+      }
+    }
+  ],
+  "error_groups": [
+    {
+      "class": "code",
+      "service": "shopfront",
+      "signature": "could not place the order: HTTP <n> PaymentFailed: payment for <id> failed: HTTP <n> PaymentProviderUnreachable",
+      "rule_id": "fallback-ours",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "code",
+      "service": "shopfront",
+      "signature": "request failed: could not place the order: HTTP <n> PaymentFailed: payment for <id> failed: HTTP <n> PaymentProviderUnreachable",
+      "rule_id": "fallback-ours",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "expiry",
+      "service": "checkout",
+      "signature": "payment for <id> failed: HTTP <n> PaymentProviderUnreachable: could not reach api.payco.example: Post \"https://api.payco.example:<n>/v1/charges\": tls: failed to verify certificate: x509: certificate has expired or is not yet valid: current time <time> is after <time>",
+      "rule_id": "expiry-certificate",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "expiry",
+      "service": "checkout",
+      "signature": "request failed: payment for <id> failed: HTTP <n> PaymentProviderUnreachable: could not reach api.payco.example: Post \"https://api.payco.example:<n>/v1/charges\": tls: failed to verify certificate: x509: certificate has expired or is not yet valid: current time <time> is after <time>",
+      "rule_id": "expiry-certificate",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "expiry",
+      "service": "pay-gateway",
+      "signature": "could not reach api.payco.example: Post \"https://api.payco.example:<n>/v1/charges\": tls: failed to verify certificate: x509: certificate has expired or is not yet valid: current time <time> is after <time>",
+      "rule_id": "expiry-certificate",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "expiry",
+      "service": "pay-gateway",
+      "signature": "request failed: could not reach api.payco.example: Post \"https://api.payco.example:<n>/v1/charges\": tls: failed to verify certificate: x509: certificate has expired or is not yet valid: current time <time> is after <time>",
+      "rule_id": "expiry-certificate",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "expiry",
+      "service": "pay-gateway",
+      "signature": "tls: failed to verify certificate: x509: certificate has expired or is not yet valid: current time <time> is after <time>",
+      "rule_id": "expiry-certificate",
+      "count": 12,
+      "share": 0.14285714285714285
+    }
+  ],
+  "verdict": {
+    "label": "EXTERNAL / expiry",
+    "side": "EXTERNAL",
+    "cause": "expiry",
+    "confidence": "medium",
+    "evidence": [
+      "71% of errors (60/84) classified as expiry",
+      "top error group in checkout: payment for <id> failed: HTTP <n> PaymentProviderUnreachable: could not reach api.payco.example: Post \"https://api.payco.example:<n>/v1/charges\": tls: failed to verify certificate: x509: certificate has expired or is not yet valid: current time <time> is after <time> (12 occurrences, rule expiry-certificate)",
+      "no changes recorded in the lookback window",
+      "certificate api.payco.example:8443 expired at 2026-03-15 00:00 UTC and was still expired when checked, matching the expiry errors"
+    ]
+  }
+}

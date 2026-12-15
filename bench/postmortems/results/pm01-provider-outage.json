@@ -1,0 +1,144 @@
+{
+  "window": {
+    "from": "2026-06-08T15:45:00Z",
+    "to": "2026-06-08T16:15:00Z",
+    "lookback": "60m",
+    "timezone": "UTC"
+  },
+  "events": [
+    {
+      "id": "statuspage:payco:pm01-payments-unavailable",
+      "time": "2026-06-08T15:44:00Z",
+      "end": "2026-06-08T16:20:00Z",
+      "kind": "external",
+      "source": "statuspage",
+      "title": "payco status: Payments API unavailable (major)",
+      "severity": "critical",
+      "attrs": {
+        "components": "Payments API",
+        "impact": "major",
+        "incident": "Payments API unavailable",
+        "provider": "payco",
+        "provider_hosts": "api.payco.example",
+        "relevant": "true",
+        "status": "identified"
+      }
+    },
+    {
+      "id": "signoz:errors:pay-gateway:pm01",
+      "time": "2026-06-08T15:45:10Z",
+      "end": "2026-06-08T15:49:00Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "pay-gateway",
+      "title": "36 error spans (api.payco.example rejected the charge: HTTP 503 ServiceUnavailable: Payments are temporarily unavailable...)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:checkout:pm01",
+      "time": "2026-06-08T15:45:11Z",
+      "end": "2026-06-08T15:49:05Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "checkout",
+      "title": "24 error spans (payment for ord_nw_88421 failed: HTTP 502 PaymentProviderError: api.payco.example rejected...)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:shopfront:pm01",
+      "time": "2026-06-08T15:45:12Z",
+      "end": "2026-06-08T15:49:08Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "shopfront",
+      "title": "24 error spans (could not place the order: HTTP 502 PaymentFailed: payment for ord_nw_88421 failed...)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:alert:pay-gateway-err:pm01:firing",
+      "time": "2026-06-08T15:47:00Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "pay-gateway",
+      "title": "Alert FIRED: Pay-gateway error rate",
+      "severity": "critical",
+      "attrs": {
+        "fingerprint": "pm01-err-1",
+        "rule_id": "pay-gateway-err",
+        "rule_name": "Pay-gateway error rate",
+        "state": "firing",
+        "value": "92"
+      }
+    }
+  ],
+  "error_groups": [
+    {
+      "class": "code",
+      "service": "shopfront",
+      "signature": "could not place the order: HTTP <n> PaymentFailed: payment for <id> failed: HTTP <n> PaymentProviderError",
+      "rule_id": "fallback-ours",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "code",
+      "service": "shopfront",
+      "signature": "request failed: could not place the order: HTTP <n> PaymentFailed: payment for <id> failed: HTTP <n> PaymentProviderError",
+      "rule_id": "fallback-ours",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "dependency",
+      "service": "checkout",
+      "signature": "payment for <id> failed: HTTP <n> PaymentProviderError: api.payco.example rejected the charge: HTTP <n> ServiceUnavailable",
+      "rule_id": "dependency-unavailable-relayed",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "dependency",
+      "service": "checkout",
+      "signature": "request failed: payment for <id> failed: HTTP <n> PaymentProviderError: api.payco.example rejected the charge: HTTP <n> ServiceUnavailable",
+      "rule_id": "dependency-unavailable-relayed",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "dependency",
+      "service": "pay-gateway",
+      "signature": "HTTP <n> ServiceUnavailable",
+      "rule_id": "dependency-unavailable",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "dependency",
+      "service": "pay-gateway",
+      "signature": "api.payco.example rejected the charge: HTTP <n> ServiceUnavailable: Payments are temporarily unavailable. Try again later.",
+      "rule_id": "dependency-unavailable",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "dependency",
+      "service": "pay-gateway",
+      "signature": "request failed: api.payco.example rejected the charge: HTTP <n> ServiceUnavailable: Payments are temporarily unavailable. Try again later.",
+      "rule_id": "dependency-unavailable",
+      "count": 12,
+      "share": 0.14285714285714285
+    }
+  ],
+  "verdict": {
+    "label": "EXTERNAL / dependency",
+    "side": "EXTERNAL",
+    "cause": "dependency",
+    "confidence": "medium",
+    "evidence": [
+      "71% of errors (60/84) classified as dependency",
+      "top error group in checkout: payment for <id> failed: HTTP <n> PaymentProviderError: api.payco.example rejected the charge: HTTP <n> ServiceUnavailable (12 occurrences, rule dependency-unavailable-relayed)",
+      "no changes recorded in the lookback window",
+      "payco's status page reported \"Payments API unavailable\" (major) from 2026-06-08 15:44 UTC, matching the failing dependency"
+    ]
+  }
+}

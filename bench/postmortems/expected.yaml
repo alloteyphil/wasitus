@@ -1,0 +1,32 @@
+# Sealed labels for the public postmortem scorecard (ADR-0020).
+# Written BEFORE each bundle. Never edit a label after seeing a score.
+#
+# side: who caused it from the published postmortem (customer view of a
+#   provider failure is EXTERNAL).
+# accept: verdicts that count as correct. UNKNOWN is never listed; it scores
+#   as "abstained". Prefer cause-specific entries (EXTERNAL/dependency) so a
+#   different external cause scores wrong-cause, not correct.
+# source_url: the public write-up whose published cause is the label.
+# set: train | heldout
+
+cases:
+  - id: pm01-provider-outage
+    set: train
+    side: EXTERNAL
+    # Cause-specific only: bare EXTERNAL would hide wrong-cause (ADR-0020 scorecard).
+    accept: [EXTERNAL/dependency]
+    source_url: https://www.fastly.com/blog/summary-of-june-8-outage
+    why: >-
+      Published cause was a provider-side failure. A shop that depended on
+      that provider would correctly see EXTERNAL / dependency (status page
+      + dependency-class errors), not their own last deploy.
+
+  - id: pm02-expired-cert
+    set: train
+    side: EXTERNAL
+    accept: [EXTERNAL/expiry]
+    source_url: https://opentelemetry.io/blog/2025/go-opentelemetry-io-expired-certificate/
+    why: >-
+      Published cause was an expired TLS certificate on a public HTTPS
+      endpoint. A client of that host would see EXTERNAL / expiry from
+      certificate-expired errors (and an expiry check when configured).
