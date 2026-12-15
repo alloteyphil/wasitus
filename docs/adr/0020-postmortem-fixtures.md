@@ -30,7 +30,11 @@ Risks if we skip process:
    `bundle.json`. Labels for every case live in one sealed
    `expected.yaml`. Scoring uses `wasitus replay` and the same vocabulary
    as the OpenTelemetry Demo bench (`correct`, `abstained`, `wrong-cause`,
-   `wrong-side`).
+   `wrong-side`). Bundles must use their own sample/event ids and clocks
+   that match `facts.md`; they must not be a rename of a lab scenario
+   fixture (`synthetic-S*`). `accept` lists cause-specific entries
+   (`EXTERNAL/dependency`) so a different external cause scores
+   `wrong-cause`, not `correct`.
 
 2. **Solo-maintainer bias control** (PLAN §5c’s “writer not told the
    cause”, adapted for one maintainer and an agent):

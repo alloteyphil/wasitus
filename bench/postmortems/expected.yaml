@@ -4,8 +4,8 @@
 # side: who caused it from the published postmortem (customer view of a
 #   provider failure is EXTERNAL).
 # accept: verdicts that count as correct. UNKNOWN is never listed; it scores
-#   as "abstained". Prefer a cause in accept when the postmortem is specific
-#   (EXTERNAL/dependency, EXTERNAL/expiry); side-only EXTERNAL still counts.
+#   as "abstained". Prefer cause-specific entries (EXTERNAL/dependency) so a
+#   different external cause scores wrong-cause, not correct.
 # source_url: the public write-up whose published cause is the label.
 # set: train | heldout
 
@@ -13,7 +13,8 @@ cases:
   - id: pm01-provider-outage
     set: train
     side: EXTERNAL
-    accept: [EXTERNAL, EXTERNAL/dependency]
+    # Cause-specific only: bare EXTERNAL would hide wrong-cause (ADR-0020 scorecard).
+    accept: [EXTERNAL/dependency]
     source_url: https://www.fastly.com/blog/summary-of-june-8-outage
     why: >-
       Published cause was a provider-side failure. A shop that depended on
@@ -23,7 +24,7 @@ cases:
   - id: pm02-expired-cert
     set: train
     side: EXTERNAL
-    accept: [EXTERNAL, EXTERNAL/expiry]
+    accept: [EXTERNAL/expiry]
     source_url: https://opentelemetry.io/blog/2025/go-opentelemetry-io-expired-certificate/
     why: >-
       Published cause was an expired TLS certificate on a public HTTPS

@@ -23,12 +23,15 @@ Sealed before the bundle (ADR-0020). No root-cause narrative here.
   or is not yet valid` (current time after the cert’s not-after).
 - `checkout` and `shopfront` show cascaded HTTP 502 “provider unreachable”
   errors wrapping that TLS failure.
-- Error-rate alert on `pay-gateway` fires around `14:02Z` (`state: firing`).
+- Alert `Pay-gateway error rate` on `pay-gateway` fires around `14:02Z`
+  (`state: firing`).
 - Expiry finding: certificate subject `api.payco.example:8443`, expired
-  before the window, checked at analysis `now`.
+  `2026-03-15T00:00:00Z`, checked at analysis `now` (`14:25Z`).
 - Lookback: no error samples.
 - Traffic: normal volume, high error share on the three services; baseline
   healthy. No surge.
+- TLS error text uses the window’s clock (`2026-03-16T14:00:10Z` after the
+  cert’s not-after), not a leftover lab timestamp.
 
 ## Not in this facts card
 

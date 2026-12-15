@@ -46,14 +46,21 @@ Needs `jq`. No network, no lab, no config file.
 
 | score | meaning |
 |---|---|
-| correct | replay side (and cause, when `accept` lists `SIDE/cause`) matches |
+| correct | replay matches an `accept` entry (`SIDE/cause` preferred; bare `SIDE` only if listed) |
 | abstained | `UNKNOWN` or empty |
-| wrong-cause | right side, cause not in `accept` |
+| wrong-cause | right side, but cause not in `accept` |
 | wrong-side | opposite side |
+
+Train cases list **cause-specific** `accept` values only (for example
+`EXTERNAL/dependency`), so a different external cause scores `wrong-cause`
+rather than `correct`.
 
 ## First train cases
 
-| id | expected | label source |
+| id | accept | label source |
 |---|---|---|
-| `pm01-provider-outage` | EXTERNAL / dependency | [Fastly 8 Jun 2021](https://www.fastly.com/blog/summary-of-june-8-outage) |
-| `pm02-expired-cert` | EXTERNAL / expiry | [OpenTelemetry go.opentelemetry.io cert expiry](https://opentelemetry.io/blog/2025/go-opentelemetry-io-expired-certificate/) |
+| `pm01-provider-outage` | `EXTERNAL/dependency` | [Fastly 8 Jun 2021](https://www.fastly.com/blog/summary-of-june-8-outage) |
+| `pm02-expired-cert` | `EXTERNAL/expiry` | [OpenTelemetry go.opentelemetry.io cert expiry](https://opentelemetry.io/blog/2025/go-opentelemetry-io-expired-certificate/) |
+
+Bundles use invented sample/event ids and clocks that match `facts.md` (not
+renamed `synthetic-S2` / `synthetic-S5` fixtures).

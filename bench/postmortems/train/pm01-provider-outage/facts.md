@@ -21,7 +21,8 @@ Sealed before the bundle (ADR-0020). No root-cause narrative here.
   temporarily unavailable).
 - `checkout` and `shopfront` show cascaded HTTP 502 payment failures that
   wrap the pay-gateway error.
-- Error-rate alert on `pay-gateway` fires around `15:47Z` (`state: firing`).
+- Alert `Pay-gateway error rate` on `pay-gateway` fires around `15:47Z`
+  (`state: firing`).
 - Payco’s status page shows a **major** incident overlapping the window
   (title like “Payments API unavailable”), marked relevant, hosts
   `api.payco.example`.

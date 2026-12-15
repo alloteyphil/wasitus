@@ -57,8 +57,13 @@ for bundle in "$here"/train/*/bundle.json "$here"/heldout/*/bundle.json; do
     continue
   fi
   report="$out/$id.json"
-  if ! "$wasitus" replay --format json "$bundle" >"$report" 2>"$out/$id.stderr" </dev/null; then
-    echo "| $id | $set_name | $(jq -r 'join(", ")' <<<"$accept") | wasitus failed (see $id.stderr) | error |" >>"$out/scorecard.md"
+  set +e
+  "$wasitus" replay --format json "$bundle" >"$report" 2>"$out/$id.stderr" </dev/null
+  rc=$?
+  set -e
+  # 0 = ok; 3 = partial (warnings). Both may still produce a verdict.
+  if [[ $rc -ne 0 && $rc -ne 3 ]] || ! jq -e '.verdict.side' "$report" >/dev/null 2>&1; then
+    echo "| $id | $set_name | $(jq -r 'join(", ")' <<<"$accept") | wasitus failed (exit $rc; see $id.stderr) | error |" >>"$out/scorecard.md"
     continue
   fi
   side=$(jq -r '.verdict.side // ""' "$report")
@@ -77,7 +82,7 @@ text = open(path).read()
 c = Counter()
 n = 0
 for line in text.splitlines():
-    if not line.startswith("| pm"):
+    if not line.startswith("|") or line.startswith("|---") or line.startswith("| id"):
         continue
     parts = [p.strip() for p in line.strip("|").split("|")]
     if len(parts) < 5 or parts[1] != "train":
