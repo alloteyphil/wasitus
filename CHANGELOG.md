@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Public postmortem scorecard bench (`bench/postmortems/`): hand-built
+  evidence bundles from sealed observables, scored offline with
+  `wasitus replay` ([ADR-0020](docs/adr/0020-postmortem-fixtures.md)). First
+  train cases cover EXTERNAL dependency (status page) and EXTERNAL expiry.
+
 ### Changed
 - Traffic surges are found on systems with short history, and a lone
   downstream spike is no longer taken for one
