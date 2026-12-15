@@ -30,3 +30,43 @@ cases:
       Published cause was an expired TLS certificate on a public HTTPS
       endpoint. A client of that host would see EXTERNAL / expiry from
       certificate-expired errors (and an expiry check when configured).
+
+  - id: pm03-rate-limit
+    set: train
+    side: EXTERNAL
+    accept: [EXTERNAL/limit]
+    source_url: https://status.openai.com/incidents/01JQ78FH8SGRMX71XJ9Q1PZDWW/write-up
+    why: >-
+      Published write-up: elevated HTTP 429 responses from the provider's
+      rate-limiting protections. A customer of that API would correctly see
+      EXTERNAL / limit from 429 / RateLimited-class errors.
+
+  - id: pm04-account-suspended
+    set: train
+    side: EXTERNAL
+    accept: [EXTERNAL/account]
+    source_url: https://www.twilio.com/blog/2013/07/billing-incident-post-mortem-breakdown-analysis-and-root-cause.html
+    why: >-
+      Published cause included provider-side account suspensions during a
+      billing incident. A shop whose provider account was suspended would
+      correctly see EXTERNAL / account (402 / AccountSuspended-class errors).
+
+  - id: pm05-cdn-outage
+    set: heldout
+    side: EXTERNAL
+    accept: [EXTERNAL/dependency]
+    source_url: https://blog.cloudflare.com/cloudflare-outage-on-june-21-2022/
+    why: >-
+      Published cause was a CDN/provider-side outage. Held-out: never used to
+      tune thresholds. A shop behind that CDN would see EXTERNAL / dependency
+      (status page + dependency-class errors).
+
+  - id: pm06-root-ca-expiry
+    set: heldout
+    side: EXTERNAL
+    accept: [EXTERNAL/expiry]
+    source_url: https://letsencrypt.org/docs/dst-root-ca-x3-expiration-september-2021/
+    why: >-
+      Published write-up: clients failed TLS after a trusted root CA expired.
+      Held-out. A shop calling a host that still depended on that trust path
+      would see EXTERNAL / expiry from certificate-expired errors.
