@@ -4,8 +4,10 @@ Second source for the v0.3 real-incident scorecard ([PLAN §5c](../../docs/PLAN.
 [ADR-0020](../../docs/adr/0020-postmortem-fixtures.md)).
 
 Each case is a hand-built [evidence bundle](../../docs/adr/0017-evidence-bundles.md)
-shaped from observables in a public incident report. Telemetry uses invented
-names; `expected.yaml` cites the real write-up only as the **label source**.
+shaped from observables consistent with a published cause class (not a
+line-by-line reconstruction of that postmortem’s timeline). Telemetry uses
+invented names; `expected.yaml` cites the real write-up only as the
+**label source**.
 
 These bundles are **not** under `cmd/wasitus/testdata/bundles/`: CI must not
 assert a gold verdict here (abstaining is a valid scorecard outcome).

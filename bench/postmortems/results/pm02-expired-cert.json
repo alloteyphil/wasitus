@@ -42,12 +42,12 @@
       "kind": "symptom",
       "source": "signoz",
       "service": "pay-gateway",
-      "title": "Alert FIRED: Lab error rate",
+      "title": "Alert FIRED: Checkout error rate",
       "severity": "critical",
       "attrs": {
         "fingerprint": "1",
         "rule_id": "r-err",
-        "rule_name": "Lab error rate",
+        "rule_name": "Checkout error rate",
         "state": "firing",
         "value": "100"
       }
