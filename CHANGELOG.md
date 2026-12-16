@@ -9,8 +9,11 @@ All notable changes to this project are documented here. The format follows
 ### Added
 - Public postmortem scorecard bench (`bench/postmortems/`): hand-built
   evidence bundles from sealed observables, scored offline with
-  `wasitus replay` ([ADR-0020](docs/adr/0020-postmortem-fixtures.md)). First
-  train cases cover EXTERNAL dependency (status page) and EXTERNAL expiry.
+  `wasitus replay` ([ADR-0020](docs/adr/0020-postmortem-fixtures.md)).
+  Twelve cases (seven train, five held-out) cover EXTERNAL dependency
+  (status page, DNS), expiry, limit (429 and quota), account and traffic;
+  all twelve are correct, and the two traffic cases reach high confidence
+  through the 7-day baseline.
 
 ### Changed
 - Go toolchain 1.27.5 (stdlib fixes for GO-2026-7052, GO-2026-7051,

@@ -350,6 +350,13 @@ In this order. Each item is its own pull request.
    `bench/otel-demo/results/pass2/`.
 4. **golangci-lint installed locally**, so `make check` runs lint as CI
    does. Done 4 Dec 2026 (v2.15.0, the CI pin).
+5. **Postmortem scorecard, third pass.** Twelve cases now score 7/7 train
+   and 5/5 held-out (PRs #93–#95), and the OpenTelemetry Demo bench covers
+   the `OUR_SIDE` side, so two of the §5c sources are in. Remaining for the
+   v0.3 exit: eight more cases toward ≥20, including `OUR_SIDE` and
+   ambiguous shapes, with samples spread across each window (the ten class
+   cases all sit at exactly 60/84 errors and medium), then a combined
+   scorecard in `docs/`.
 
 Early in v0.3: **evidence bundles** (below), the safe way to run shadow mode
 and to turn postmortems into fixtures.
