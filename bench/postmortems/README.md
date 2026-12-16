@@ -42,7 +42,13 @@ bench/postmortems/score.sh
 # writes results/scorecard.md and results/<id>.json
 ```
 
-Needs `jq`. No network, no lab, no config file.
+Needs `jq`, `ruby` (to read `expected.yaml`) and `python3` (to total the
+scorecard). No network, no lab, no config file.
+
+The first line of `results/scorecard.md` records the commit the binary was
+built from and the minute it ran, so re-running changes that line even when
+every verdict is identical. The rows are the record; the header is not
+meant to be byte-stable.
 
 | score | meaning |
 |---|---|

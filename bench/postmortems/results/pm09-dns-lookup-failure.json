@@ -78,7 +78,7 @@
       "signature": "payment for <id> failed: HTTP <n> PaymentProviderError: provider unreachable: lookup api.paymesh.example on resolver.skylookup.example:<n>: no such host",
       "rule_id": "fallback-ours",
       "count": 12,
-      "share": 0.14285714285714285
+      "share": 0.125
     },
     {
       "class": "code",
@@ -86,7 +86,7 @@
       "signature": "could not place the order: HTTP <n> PaymentFailed: payment for <id> failed: HTTP <n> PaymentProviderError",
       "rule_id": "fallback-ours",
       "count": 12,
-      "share": 0.14285714285714285
+      "share": 0.125
     },
     {
       "class": "dependency",
@@ -94,7 +94,7 @@
       "signature": "Post \"https://api.paymesh.example/v1/charge\": dial tcp: lookup api.paymesh.example on resolver.skylookup.example:<n>: no such host",
       "rule_id": "dependency-unreachable",
       "count": 12,
-      "share": 0.14285714285714285
+      "share": 0.125
     },
     {
       "class": "dependency",
@@ -102,7 +102,7 @@
       "signature": "could not reach api.paymesh.example: Post \"https://api.paymesh.example/v1/charge\": dial tcp: lookup api.paymesh.example on resolver.skylookup.example:<n>: no such host",
       "rule_id": "dependency-unreachable",
       "count": 12,
-      "share": 0.14285714285714285
+      "share": 0.125
     },
     {
       "class": "dependency",
@@ -110,7 +110,7 @@
       "signature": "dial tcp: lookup api.paymesh.example on resolver.skylookup.example:<n>: no such host",
       "rule_id": "dependency-unreachable",
       "count": 12,
-      "share": 0.14285714285714285
+      "share": 0.125
     },
     {
       "class": "dependency",
@@ -118,7 +118,7 @@
       "signature": "outbound to api.paymesh.example: lookup api.paymesh.example on resolver.skylookup.example:<n>: no such host",
       "rule_id": "dependency-unreachable",
       "count": 12,
-      "share": 0.14285714285714285
+      "share": 0.125
     },
     {
       "class": "dependency",
@@ -126,7 +126,15 @@
       "signature": "request failed: could not reach api.paymesh.example: Post \"https://api.paymesh.example/v1/charge\": dial tcp: lookup api.paymesh.example on resolver.skylookup.example:<n>: no such host",
       "rule_id": "dependency-unreachable",
       "count": 12,
-      "share": 0.14285714285714285
+      "share": 0.125
+    },
+    {
+      "class": "dependency",
+      "service": "pay-gateway",
+      "signature": "request failed: could not reach api.paymesh.example: dial tcp: lookup api.paymesh.example on resolver.skylookup.example:<n>: i/o timeout",
+      "rule_id": "dependency-timeout",
+      "count": 12,
+      "share": 0.125
     }
   ],
   "verdict": {
@@ -135,7 +143,7 @@
     "cause": "dependency",
     "confidence": "medium",
     "evidence": [
-      "71% of errors (60/84) classified as dependency",
+      "75% of errors (72/96) classified as dependency",
       "top error group in pay-gateway: Post \"https://api.paymesh.example/v1/charge\": dial tcp: lookup api.paymesh.example on resolver.skylookup.example:<n>: no such host (12 occurrences, rule dependency-unreachable)",
       "no changes recorded in the lookback window",
       "skylookup's status page reported \"Public DNS lookups failing\" (major) from 2026-10-04 10:00 UTC, matching the failing dependency"

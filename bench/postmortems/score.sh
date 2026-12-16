@@ -5,7 +5,8 @@
 # Labels are sealed before bundles (ADR-0020). Do not edit expected.yaml or a
 # bundle to improve a score after seeing this output.
 #
-# Needs a built wasitus (go build -o wasitus ./cmd/wasitus) or WASITUS=path, and jq.
+# Needs a built wasitus (go build -o wasitus ./cmd/wasitus) or WASITUS=path,
+# jq, ruby (to read expected.yaml) and python3 (to total the scorecard).
 # Offline: no network, no config, no lab.
 set -euo pipefail
 

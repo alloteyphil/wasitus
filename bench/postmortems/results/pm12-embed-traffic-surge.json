@@ -27,9 +27,9 @@
     "label": "EXTERNAL / traffic",
     "side": "EXTERNAL",
     "cause": "traffic",
-    "confidence": "medium",
+    "confidence": "high",
     "evidence": [
-      "embed-api: requests 9x the median of the 2h before the window (not enough daily history) (216000 vs 24000 expected)",
+      "embed-api: requests 9x the 7-day median for this time of day (216000 vs 24000 expected)",
       "no new error classes appeared during the surge",
       "embed-api, scheduler, web carried 100.0% of the added requests",
       "error rate 0.0% vs 0.0% at baseline"

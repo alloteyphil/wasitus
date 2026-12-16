@@ -5,7 +5,7 @@ Sealed before the bundle (ADR-0020). No root-cause narrative here.
 ## Shop (invented names)
 
 - Services: `control-plane`, `filer-agent`, `ops-console` (all internal)
-- External storage API host: `api.filestore.cloud.example` (provider `nimbusfs`)
+- External storage API host: `api.objstore.cloud.example` (provider `nimbusfs`)
 - No change source configured
 
 ## Window
@@ -17,15 +17,15 @@ Sealed before the bundle (ADR-0020). No root-cause narrative here.
 ## Timeline observables
 
 - From about `14:38:10Z`, `filer-agent` fails outbound List/Get calls to
-  `api.filestore.cloud.example` with HTTP 429 and messages containing
+  `api.objstore.cloud.example` with HTTP 429 and messages containing
   `QuotaExceeded` / `Too many requests` / `rate limit`.
 - `control-plane` and `ops-console` show cascaded HTTP 502 failures wrapping
   those 429 responses.
 - Alert `Filer-agent error rate` on `filer-agent` fires around `14:41Z`
   (`state: firing`).
 - Nimbusfs status page shows a **major** incident overlapping the window
-  (title like “Filestore list API throttled”), marked relevant, hosts
-  `api.filestore.cloud.example`.
+  (title like “Object store list API throttled”), marked relevant, hosts
+  `api.objstore.cloud.example`.
 - Lookback: no error samples.
 - Traffic: normal volume, high error share on the three services; baseline
   healthy. No surge.

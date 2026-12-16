@@ -12,14 +12,14 @@
       "end": "2026-09-13T17:50:00Z",
       "kind": "external",
       "source": "statuspage",
-      "title": "nimbusfs status: Filestore list API throttled (major)",
+      "title": "nimbusfs status: Object store list API throttled (major)",
       "severity": "critical",
       "attrs": {
-        "components": "Filestore API",
+        "components": "Object store API",
         "impact": "major",
-        "incident": "Filestore list API throttled",
+        "incident": "Object store list API throttled",
         "provider": "nimbusfs",
-        "provider_hosts": "api.filestore.cloud.example",
+        "provider_hosts": "api.objstore.cloud.example",
         "relevant": "true",
         "status": "identified"
       }
@@ -31,7 +31,7 @@
       "kind": "symptom",
       "source": "signoz",
       "service": "filer-agent",
-      "title": "36 error spans (api.filestore.cloud.example rejected the list: HTTP 429 QuotaExceeded: Too many requests...)",
+      "title": "36 error spans (api.objstore.cloud.example rejected the list: HTTP 429 QuotaExceeded: Too many requests...)",
       "severity": "critical"
     },
     {
@@ -41,7 +41,7 @@
       "kind": "symptom",
       "source": "signoz",
       "service": "control-plane",
-      "title": "24 error spans (list instances failed: HTTP 502 StorageProviderError: api.filestore.cloud.example rejected...)",
+      "title": "24 error spans (list instances failed: HTTP 502 StorageProviderError: api.objstore.cloud.example rejected...)",
       "severity": "critical"
     },
     {
@@ -91,7 +91,7 @@
     {
       "class": "limit",
       "service": "control-plane",
-      "signature": "list instances failed: HTTP <n> StorageProviderError: api.filestore.cloud.example rejected the list: HTTP <n> QuotaExceeded",
+      "signature": "list instances failed: HTTP <n> StorageProviderError: api.objstore.cloud.example rejected the list: HTTP <n> QuotaExceeded",
       "rule_id": "limit-quota-exceeded",
       "count": 12,
       "share": 0.14285714285714285
@@ -99,7 +99,7 @@
     {
       "class": "limit",
       "service": "control-plane",
-      "signature": "request failed: list instances failed: HTTP <n> StorageProviderError: api.filestore.cloud.example rejected the list: HTTP <n> QuotaExceeded",
+      "signature": "request failed: list instances failed: HTTP <n> StorageProviderError: api.objstore.cloud.example rejected the list: HTTP <n> QuotaExceeded",
       "rule_id": "limit-quota-exceeded",
       "count": 12,
       "share": 0.14285714285714285
@@ -115,7 +115,7 @@
     {
       "class": "limit",
       "service": "filer-agent",
-      "signature": "api.filestore.cloud.example rejected the list: HTTP <n> QuotaExceeded: Too many requests. Quota exceeded for ListInstances.",
+      "signature": "api.objstore.cloud.example rejected the list: HTTP <n> QuotaExceeded: Too many requests. Quota exceeded for ListInstances.",
       "rule_id": "limit-rate-limited",
       "count": 12,
       "share": 0.14285714285714285
@@ -123,7 +123,7 @@
     {
       "class": "limit",
       "service": "filer-agent",
-      "signature": "request failed: api.filestore.cloud.example rejected the list: HTTP <n> QuotaExceeded: Too many requests. Quota exceeded for ListInstances.",
+      "signature": "request failed: api.objstore.cloud.example rejected the list: HTTP <n> QuotaExceeded: Too many requests. Quota exceeded for ListInstances.",
       "rule_id": "limit-rate-limited",
       "count": 12,
       "share": 0.14285714285714285
@@ -136,9 +136,9 @@
     "confidence": "medium",
     "evidence": [
       "71% of errors (60/84) classified as limit",
-      "top error group in control-plane: list instances failed: HTTP <n> StorageProviderError: api.filestore.cloud.example rejected the list: HTTP <n> QuotaExceeded (12 occurrences, rule limit-quota-exceeded)",
+      "top error group in control-plane: list instances failed: HTTP <n> StorageProviderError: api.objstore.cloud.example rejected the list: HTTP <n> QuotaExceeded (12 occurrences, rule limit-quota-exceeded)",
       "no changes recorded in the lookback window",
-      "nimbusfs's status page reported \"Filestore list API throttled\" (major) from 2026-09-13 14:35 UTC"
+      "nimbusfs's status page reported \"Object store list API throttled\" (major) from 2026-09-13 14:35 UTC"
     ]
   }
 }

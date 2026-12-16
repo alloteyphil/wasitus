@@ -27,9 +27,9 @@
     "label": "EXTERNAL / traffic",
     "side": "EXTERNAL",
     "cause": "traffic",
-    "confidence": "medium",
+    "confidence": "high",
     "evidence": [
-      "dashboard: requests 10x the median of the 2h before the window (not enough daily history) (252000 vs 25200 expected)",
+      "dashboard: requests 10x the 7-day median for this time of day (252000 vs 25200 expected)",
       "no new error classes appeared during the surge",
       "dashboard, ingest-api, queue-worker carried 100.0% of the added requests",
       "error rate 0.0% vs 0.0% at baseline"
