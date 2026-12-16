@@ -1,0 +1,126 @@
+{
+  "window": {
+    "from": "2026-09-30T00:00:00Z",
+    "to": "2026-09-30T00:45:00Z",
+    "lookback": "60m",
+    "timezone": "UTC"
+  },
+  "events": [
+    {
+      "id": "signoz:errors:pay-gateway:pm06",
+      "time": "2026-09-30T00:00:12Z",
+      "end": "2026-09-30T00:04:00Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "pay-gateway",
+      "title": "36 error spans (tls: failed to verify certificate: x509: certificate has expired or is not yet valid...)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:checkout:pm06",
+      "time": "2026-09-30T00:00:13Z",
+      "end": "2026-09-30T00:04:05Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "checkout",
+      "title": "24 error spans (payment for ord_vp_55001 failed: HTTP 502 PaymentProviderError: provider unreachable...)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:shopfront:pm06",
+      "time": "2026-09-30T00:00:14Z",
+      "end": "2026-09-30T00:04:08Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "shopfront",
+      "title": "24 error spans (could not place the order: HTTP 502 PaymentFailed: payment for ord_vp_55001 failed...)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:alert:pay-gateway-err:pm06:firing",
+      "time": "2026-09-30T00:03:00Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "pay-gateway",
+      "title": "Alert FIRED: Pay-gateway error rate",
+      "severity": "critical",
+      "attrs": {
+        "fingerprint": "pm06-err-1",
+        "rule_id": "pay-gateway-err",
+        "rule_name": "Pay-gateway error rate",
+        "state": "firing",
+        "value": "93"
+      }
+    }
+  ],
+  "error_groups": [
+    {
+      "class": "code",
+      "service": "shopfront",
+      "signature": "could not place the order: HTTP <n> PaymentFailed: payment for <id> failed: HTTP <n> PaymentProviderError",
+      "rule_id": "fallback-ours",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "code",
+      "service": "shopfront",
+      "signature": "request failed: could not place the order: HTTP <n> PaymentFailed: payment for <id> failed: HTTP <n> PaymentProviderError",
+      "rule_id": "fallback-ours",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "expiry",
+      "service": "checkout",
+      "signature": "payment for <id> failed: HTTP <n> PaymentProviderError: provider unreachable: tls: failed to verify certificate: x509: certificate has expired or is not yet valid: current time <time> is after <time>",
+      "rule_id": "expiry-certificate",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "expiry",
+      "service": "checkout",
+      "signature": "request failed: payment for <id> failed: HTTP <n> PaymentProviderError: provider unreachable: tls: failed to verify certificate: x509: certificate has expired or is not yet valid: current time <time> is after <time>",
+      "rule_id": "expiry-certificate",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "expiry",
+      "service": "pay-gateway",
+      "signature": "dial https://api.vaultpay.example:<n>/v1/charge: tls: failed to verify certificate: x509: certificate has expired or is not yet valid: current time <time> is after <time>",
+      "rule_id": "expiry-certificate",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "expiry",
+      "service": "pay-gateway",
+      "signature": "request failed: dial https://api.vaultpay.example:<n>/v1/charge: tls: failed to verify certificate: x509: certificate has expired or is not yet valid: current time <time> is after <time>",
+      "rule_id": "expiry-certificate",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "expiry",
+      "service": "pay-gateway",
+      "signature": "tls: failed to verify certificate: x509: certificate has expired or is not yet valid: current time <time> is after <time>",
+      "rule_id": "expiry-certificate",
+      "count": 12,
+      "share": 0.14285714285714285
+    }
+  ],
+  "verdict": {
+    "label": "EXTERNAL / expiry",
+    "side": "EXTERNAL",
+    "cause": "expiry",
+    "confidence": "medium",
+    "evidence": [
+      "71% of errors (60/84) classified as expiry",
+      "top error group in checkout: payment for <id> failed: HTTP <n> PaymentProviderError: provider unreachable: tls: failed to verify certificate: x509: certificate has expired or is not yet valid: current time <time> is after <time> (12 occurrences, rule expiry-certificate)",
+      "no changes recorded in the lookback window",
+      "certificate api.vaultpay.example:443 expired at 2026-09-30 00:00 UTC and was still expired when checked, matching the expiry errors"
+    ]
+  }
+}

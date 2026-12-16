@@ -1,0 +1,125 @@
+{
+  "window": {
+    "from": "2026-03-25T14:15:00Z",
+    "to": "2026-03-25T17:00:00Z",
+    "lookback": "60m",
+    "timezone": "UTC"
+  },
+  "events": [
+    {
+      "id": "signoz:errors:llm-gateway:pm03",
+      "time": "2026-03-25T14:15:20Z",
+      "end": "2026-03-25T14:19:00Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "llm-gateway",
+      "title": "36 error spans (api.orionai.example rejected the request: HTTP 429 RateLimited: Too many requests. Slow down...)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:assistant:pm03",
+      "time": "2026-03-25T14:15:21Z",
+      "end": "2026-03-25T14:19:05Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "assistant",
+      "title": "24 error spans (completion for sess_or_44102 failed: HTTP 502 ProviderError: api.orionai.example rejected...)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:shopfront:pm03",
+      "time": "2026-03-25T14:15:22Z",
+      "end": "2026-03-25T14:19:08Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "shopfront",
+      "title": "24 error spans (could not answer: HTTP 502 AssistantFailed: completion for sess_or_44102 failed...)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:alert:llm-gateway-err:pm03:firing",
+      "time": "2026-03-25T14:18:00Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "llm-gateway",
+      "title": "Alert FIRED: LLM-gateway error rate",
+      "severity": "critical",
+      "attrs": {
+        "fingerprint": "pm03-err-1",
+        "rule_id": "llm-gateway-err",
+        "rule_name": "LLM-gateway error rate",
+        "state": "firing",
+        "value": "88"
+      }
+    }
+  ],
+  "error_groups": [
+    {
+      "class": "code",
+      "service": "shopfront",
+      "signature": "could not answer: HTTP <n> AssistantFailed: completion for <id> failed: HTTP <n> ProviderError",
+      "rule_id": "fallback-ours",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "code",
+      "service": "shopfront",
+      "signature": "request failed: could not answer: HTTP <n> AssistantFailed: completion for <id> failed: HTTP <n> ProviderError",
+      "rule_id": "fallback-ours",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "limit",
+      "service": "assistant",
+      "signature": "completion for <id> failed: HTTP <n> ProviderError: api.orionai.example rejected the request: HTTP <n> RateLimited",
+      "rule_id": "limit-rate-limited",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "limit",
+      "service": "assistant",
+      "signature": "request failed: completion for <id> failed: HTTP <n> ProviderError: api.orionai.example rejected the request: HTTP <n> RateLimited",
+      "rule_id": "limit-rate-limited",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "limit",
+      "service": "llm-gateway",
+      "signature": "HTTP <n> RateLimited",
+      "rule_id": "limit-rate-limited",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "limit",
+      "service": "llm-gateway",
+      "signature": "api.orionai.example rejected the request: HTTP <n> RateLimited: Too many requests. Slow down.",
+      "rule_id": "limit-rate-limited",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "limit",
+      "service": "llm-gateway",
+      "signature": "request failed: api.orionai.example rejected the request: HTTP <n> RateLimited: Too many requests. Slow down.",
+      "rule_id": "limit-rate-limited",
+      "count": 12,
+      "share": 0.14285714285714285
+    }
+  ],
+  "verdict": {
+    "label": "EXTERNAL / limit",
+    "side": "EXTERNAL",
+    "cause": "limit",
+    "confidence": "medium",
+    "evidence": [
+      "71% of errors (60/84) classified as limit",
+      "top error group in assistant: completion for <id> failed: HTTP <n> ProviderError: api.orionai.example rejected the request: HTTP <n> RateLimited (12 occurrences, rule limit-rate-limited)",
+      "no changes recorded in the lookback window"
+    ]
+  }
+}
