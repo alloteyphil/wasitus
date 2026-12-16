@@ -1,0 +1,125 @@
+{
+  "window": {
+    "from": "2026-10-24T18:00:00Z",
+    "to": "2026-10-24T19:15:00Z",
+    "lookback": "60m",
+    "timezone": "UTC"
+  },
+  "events": [
+    {
+      "id": "signoz:errors:flags-client:pm10",
+      "time": "2026-10-24T18:01:05Z",
+      "end": "2026-10-24T18:04:00Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "flags-client",
+      "title": "36 error spans (flags.featurekit.example rejected the evaluate: HTTP 429 RateLimited: Too many requests...)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:experiment:pm10",
+      "time": "2026-10-24T18:01:06Z",
+      "end": "2026-10-24T18:04:05Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "experiment",
+      "title": "24 error spans (flag eval for exp_fk_9182 failed: HTTP 502 FlagsProviderError: flags.featurekit.example rejected...)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:shopfront:pm10",
+      "time": "2026-10-24T18:01:07Z",
+      "end": "2026-10-24T18:04:08Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "shopfront",
+      "title": "24 error spans (could not resolve experiment: HTTP 502 ExperimentFailed: flag eval for exp_fk_9182 failed...)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:alert:flags-client-err:pm10:firing",
+      "time": "2026-10-24T18:04:00Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "flags-client",
+      "title": "Alert FIRED: Flags-client error rate",
+      "severity": "critical",
+      "attrs": {
+        "fingerprint": "pm10-err-1",
+        "rule_id": "flags-client-err",
+        "rule_name": "Flags-client error rate",
+        "state": "firing",
+        "value": "94"
+      }
+    }
+  ],
+  "error_groups": [
+    {
+      "class": "code",
+      "service": "shopfront",
+      "signature": "could not resolve experiment: HTTP <n> ExperimentFailed: flag eval for <id> failed: HTTP <n> FlagsProviderError",
+      "rule_id": "fallback-ours",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "code",
+      "service": "shopfront",
+      "signature": "request failed: could not resolve experiment: HTTP <n> ExperimentFailed: flag eval for <id> failed: HTTP <n> FlagsProviderError",
+      "rule_id": "fallback-ours",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "limit",
+      "service": "experiment",
+      "signature": "flag eval for <id> failed: HTTP <n> FlagsProviderError: flags.featurekit.example rejected the evaluate: HTTP <n> RateLimited",
+      "rule_id": "limit-rate-limited",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "limit",
+      "service": "experiment",
+      "signature": "request failed: flag eval for <id> failed: HTTP <n> FlagsProviderError: flags.featurekit.example rejected the evaluate: HTTP <n> RateLimited",
+      "rule_id": "limit-rate-limited",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "limit",
+      "service": "flags-client",
+      "signature": "HTTP <n> RateLimited",
+      "rule_id": "limit-rate-limited",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "limit",
+      "service": "flags-client",
+      "signature": "flags.featurekit.example rejected the evaluate: HTTP <n> RateLimited: Too many requests. Slow down.",
+      "rule_id": "limit-rate-limited",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "limit",
+      "service": "flags-client",
+      "signature": "request failed: flags.featurekit.example rejected the evaluate: HTTP <n> RateLimited: Too many requests. Slow down.",
+      "rule_id": "limit-rate-limited",
+      "count": 12,
+      "share": 0.14285714285714285
+    }
+  ],
+  "verdict": {
+    "label": "EXTERNAL / limit",
+    "side": "EXTERNAL",
+    "cause": "limit",
+    "confidence": "medium",
+    "evidence": [
+      "71% of errors (60/84) classified as limit",
+      "top error group in experiment: flag eval for <id> failed: HTTP <n> FlagsProviderError: flags.featurekit.example rejected the evaluate: HTTP <n> RateLimited (12 occurrences, rule limit-rate-limited)",
+      "no changes recorded in the lookback window"
+    ]
+  }
+}

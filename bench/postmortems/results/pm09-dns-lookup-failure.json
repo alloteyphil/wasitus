@@ -1,0 +1,144 @@
+{
+  "window": {
+    "from": "2026-10-04T10:00:00Z",
+    "to": "2026-10-04T12:00:00Z",
+    "lookback": "60m",
+    "timezone": "UTC"
+  },
+  "events": [
+    {
+      "id": "statuspage:skylookup:pm09-dns-failing",
+      "time": "2026-10-04T10:00:00Z",
+      "end": "2026-10-04T12:10:00Z",
+      "kind": "external",
+      "source": "statuspage",
+      "title": "skylookup status: Public DNS lookups failing (major)",
+      "severity": "critical",
+      "attrs": {
+        "components": "Public DNS",
+        "impact": "major",
+        "incident": "Public DNS lookups failing",
+        "provider": "skylookup",
+        "provider_hosts": "resolver.skylookup.example",
+        "relevant": "true",
+        "status": "identified"
+      }
+    },
+    {
+      "id": "signoz:errors:pay-gateway:pm09",
+      "time": "2026-10-04T10:02:15Z",
+      "end": "2026-10-04T10:06:00Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "pay-gateway",
+      "title": "60 error spans (dial tcp: lookup api.paymesh.example on resolver.skylookup.example:53: no such host...)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:checkout:pm09",
+      "time": "2026-10-04T10:02:16Z",
+      "end": "2026-10-04T10:06:05Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "checkout",
+      "title": "12 error spans (payment for ord_pm_33011 failed: HTTP 502 PaymentProviderError: provider unreachable...)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:shopfront:pm09",
+      "time": "2026-10-04T10:02:17Z",
+      "end": "2026-10-04T10:06:08Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "shopfront",
+      "title": "12 error spans (could not place the order: HTTP 502 PaymentFailed: payment for ord_pm_33011 failed...)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:alert:pay-gateway-err:pm09:firing",
+      "time": "2026-10-04T10:05:00Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "pay-gateway",
+      "title": "Alert FIRED: Pay-gateway error rate",
+      "severity": "critical",
+      "attrs": {
+        "fingerprint": "pm09-err-1",
+        "rule_id": "pay-gateway-err",
+        "rule_name": "Pay-gateway error rate",
+        "state": "firing",
+        "value": "89"
+      }
+    }
+  ],
+  "error_groups": [
+    {
+      "class": "code",
+      "service": "checkout",
+      "signature": "payment for <id> failed: HTTP <n> PaymentProviderError: provider unreachable: lookup api.paymesh.example on resolver.skylookup.example:<n>: no such host",
+      "rule_id": "fallback-ours",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "code",
+      "service": "shopfront",
+      "signature": "could not place the order: HTTP <n> PaymentFailed: payment for <id> failed: HTTP <n> PaymentProviderError",
+      "rule_id": "fallback-ours",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "dependency",
+      "service": "pay-gateway",
+      "signature": "Post \"https://api.paymesh.example/v1/charge\": dial tcp: lookup api.paymesh.example on resolver.skylookup.example:<n>: no such host",
+      "rule_id": "dependency-unreachable",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "dependency",
+      "service": "pay-gateway",
+      "signature": "could not reach api.paymesh.example: Post \"https://api.paymesh.example/v1/charge\": dial tcp: lookup api.paymesh.example on resolver.skylookup.example:<n>: no such host",
+      "rule_id": "dependency-unreachable",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "dependency",
+      "service": "pay-gateway",
+      "signature": "dial tcp: lookup api.paymesh.example on resolver.skylookup.example:<n>: no such host",
+      "rule_id": "dependency-unreachable",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "dependency",
+      "service": "pay-gateway",
+      "signature": "outbound to api.paymesh.example: lookup api.paymesh.example on resolver.skylookup.example:<n>: no such host",
+      "rule_id": "dependency-unreachable",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "dependency",
+      "service": "pay-gateway",
+      "signature": "request failed: could not reach api.paymesh.example: Post \"https://api.paymesh.example/v1/charge\": dial tcp: lookup api.paymesh.example on resolver.skylookup.example:<n>: no such host",
+      "rule_id": "dependency-unreachable",
+      "count": 12,
+      "share": 0.14285714285714285
+    }
+  ],
+  "verdict": {
+    "label": "EXTERNAL / dependency",
+    "side": "EXTERNAL",
+    "cause": "dependency",
+    "confidence": "medium",
+    "evidence": [
+      "71% of errors (60/84) classified as dependency",
+      "top error group in pay-gateway: Post \"https://api.paymesh.example/v1/charge\": dial tcp: lookup api.paymesh.example on resolver.skylookup.example:<n>: no such host (12 occurrences, rule dependency-unreachable)",
+      "no changes recorded in the lookback window",
+      "skylookup's status page reported \"Public DNS lookups failing\" (major) from 2026-10-04 10:00 UTC, matching the failing dependency"
+    ]
+  }
+}
