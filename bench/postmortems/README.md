@@ -19,7 +19,7 @@ assert a gold verdict here (abstaining is a valid scorecard outcome).
 | `expected.yaml` | Sealed labels (`side`, `accept`, `source_url`) for every case |
 | `train/<id>/facts.md` | Observables only — sealed before the bundle |
 | `train/<id>/bundle.json` | Evidence bundle for `wasitus replay` |
-| `heldout/` | Same shape; never used to tune rules (seeded with pm05/pm06) |
+| `heldout/` | Same shape; never used to tune rules |
 | `score.sh` | Replay every case; write `results/scorecard.md` |
 | `results/` | Committed scorecards |
 
@@ -42,7 +42,13 @@ bench/postmortems/score.sh
 # writes results/scorecard.md and results/<id>.json
 ```
 
-Needs `jq`. No network, no lab, no config file.
+Needs `jq`, `ruby` (to read `expected.yaml`) and `python3` (to total the
+scorecard). No network, no lab, no config file.
+
+The first line of `results/scorecard.md` records the commit the binary was
+built from and the minute it ran, so re-running changes that line even when
+every verdict is identical. The rows are the record; the header is not
+meant to be byte-stable.
 
 | score | meaning |
 |---|---|
@@ -63,6 +69,9 @@ rather than `correct`.
 | `pm02-expired-cert` | `EXTERNAL/expiry` | [OpenTelemetry go.opentelemetry.io cert expiry](https://opentelemetry.io/blog/2025/go-opentelemetry-io-expired-certificate/) |
 | `pm03-rate-limit` | `EXTERNAL/limit` | [OpenAI elevated 429s (25 Mar 2025)](https://status.openai.com/incidents/01JQ78FH8SGRMX71XJ9Q1PZDWW/write-up) |
 | `pm04-account-suspended` | `EXTERNAL/account` | [Twilio billing incident (18 Jul 2013)](https://www.twilio.com/blog/2013/07/billing-incident-post-mortem-breakdown-analysis-and-root-cause.html) |
+| `pm07-traffic-surge` | `EXTERNAL/traffic` | [TelemetryDeck Dec 2024 traffic spike](https://telemetrydeck.com/blog/incident-2024-12-10/) |
+| `pm08-quota-throttle` | `EXTERNAL/limit` | [Google Cloud Filestore 429 (13 Sep 2022)](https://status.cloud.google.com/incidents/X8SNkK2BPyCrc1sveeiu) |
+| `pm09-dns-lookup-failure` | `EXTERNAL/dependency` | [Cloudflare 1.1.1.1 lookup failures (4 Oct 2023)](https://blog.cloudflare.com/1-1-1-1-lookup-failures-on-october-4th-2023/) |
 
 Held-out cases are listed in [`heldout/README.md`](heldout/README.md).
 

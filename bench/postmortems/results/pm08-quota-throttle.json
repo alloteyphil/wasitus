@@ -1,0 +1,144 @@
+{
+  "window": {
+    "from": "2026-09-13T14:30:00Z",
+    "to": "2026-09-13T17:45:00Z",
+    "lookback": "60m",
+    "timezone": "UTC"
+  },
+  "events": [
+    {
+      "id": "statuspage:nimbusfs:pm08-list-throttled",
+      "time": "2026-09-13T14:35:00Z",
+      "end": "2026-09-13T17:50:00Z",
+      "kind": "external",
+      "source": "statuspage",
+      "title": "nimbusfs status: Object store list API throttled (major)",
+      "severity": "critical",
+      "attrs": {
+        "components": "Object store API",
+        "impact": "major",
+        "incident": "Object store list API throttled",
+        "provider": "nimbusfs",
+        "provider_hosts": "api.objstore.cloud.example",
+        "relevant": "true",
+        "status": "identified"
+      }
+    },
+    {
+      "id": "signoz:errors:filer-agent:pm08",
+      "time": "2026-09-13T14:38:10Z",
+      "end": "2026-09-13T14:42:00Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "filer-agent",
+      "title": "36 error spans (api.objstore.cloud.example rejected the list: HTTP 429 QuotaExceeded: Too many requests...)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:control-plane:pm08",
+      "time": "2026-09-13T14:38:11Z",
+      "end": "2026-09-13T14:42:05Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "control-plane",
+      "title": "24 error spans (list instances failed: HTTP 502 StorageProviderError: api.objstore.cloud.example rejected...)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:ops-console:pm08",
+      "time": "2026-09-13T14:38:12Z",
+      "end": "2026-09-13T14:42:08Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "ops-console",
+      "title": "24 error spans (console list failed: HTTP 502 ControlPlaneError: list instances failed...)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:alert:filer-agent-err:pm08:firing",
+      "time": "2026-09-13T14:41:00Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "filer-agent",
+      "title": "Alert FIRED: Filer-agent error rate",
+      "severity": "critical",
+      "attrs": {
+        "fingerprint": "pm08-err-1",
+        "rule_id": "filer-agent-err",
+        "rule_name": "Filer-agent error rate",
+        "state": "firing",
+        "value": "87"
+      }
+    }
+  ],
+  "error_groups": [
+    {
+      "class": "code",
+      "service": "ops-console",
+      "signature": "console list failed: HTTP <n> ControlPlaneError: list instances failed: HTTP <n> StorageProviderError",
+      "rule_id": "fallback-ours",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "code",
+      "service": "ops-console",
+      "signature": "request failed: console list failed: HTTP <n> ControlPlaneError: list instances failed: HTTP <n> StorageProviderError",
+      "rule_id": "fallback-ours",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "limit",
+      "service": "control-plane",
+      "signature": "list instances failed: HTTP <n> StorageProviderError: api.objstore.cloud.example rejected the list: HTTP <n> QuotaExceeded",
+      "rule_id": "limit-quota-exceeded",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "limit",
+      "service": "control-plane",
+      "signature": "request failed: list instances failed: HTTP <n> StorageProviderError: api.objstore.cloud.example rejected the list: HTTP <n> QuotaExceeded",
+      "rule_id": "limit-quota-exceeded",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "limit",
+      "service": "filer-agent",
+      "signature": "HTTP <n> QuotaExceeded",
+      "rule_id": "limit-rate-limited",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "limit",
+      "service": "filer-agent",
+      "signature": "api.objstore.cloud.example rejected the list: HTTP <n> QuotaExceeded: Too many requests. Quota exceeded for ListInstances.",
+      "rule_id": "limit-rate-limited",
+      "count": 12,
+      "share": 0.14285714285714285
+    },
+    {
+      "class": "limit",
+      "service": "filer-agent",
+      "signature": "request failed: api.objstore.cloud.example rejected the list: HTTP <n> QuotaExceeded: Too many requests. Quota exceeded for ListInstances.",
+      "rule_id": "limit-rate-limited",
+      "count": 12,
+      "share": 0.14285714285714285
+    }
+  ],
+  "verdict": {
+    "label": "EXTERNAL / limit",
+    "side": "EXTERNAL",
+    "cause": "limit",
+    "confidence": "medium",
+    "evidence": [
+      "71% of errors (60/84) classified as limit",
+      "top error group in control-plane: list instances failed: HTTP <n> StorageProviderError: api.objstore.cloud.example rejected the list: HTTP <n> QuotaExceeded (12 occurrences, rule limit-quota-exceeded)",
+      "no changes recorded in the lookback window",
+      "nimbusfs's status page reported \"Object store list API throttled\" (major) from 2026-09-13 14:35 UTC"
+    ]
+  }
+}

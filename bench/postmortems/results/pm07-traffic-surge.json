@@ -1,0 +1,38 @@
+{
+  "window": {
+    "from": "2026-12-10T10:00:00Z",
+    "to": "2026-12-10T13:00:00Z",
+    "lookback": "60m",
+    "timezone": "UTC"
+  },
+  "events": [
+    {
+      "id": "signoz:alert:ingest-latency:pm07:firing",
+      "time": "2026-12-10T10:12:00Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "ingest-api",
+      "title": "Alert FIRED: Ingest-api latency",
+      "severity": "warning",
+      "attrs": {
+        "fingerprint": "pm07-lat-1",
+        "rule_id": "ingest-latency",
+        "rule_name": "Ingest-api latency",
+        "state": "firing",
+        "value": "2.4"
+      }
+    }
+  ],
+  "verdict": {
+    "label": "EXTERNAL / traffic",
+    "side": "EXTERNAL",
+    "cause": "traffic",
+    "confidence": "high",
+    "evidence": [
+      "dashboard: requests 10x the 7-day median for this time of day (252000 vs 25200 expected)",
+      "no new error classes appeared during the surge",
+      "dashboard, ingest-api, queue-worker carried 100.0% of the added requests",
+      "error rate 0.0% vs 0.0% at baseline"
+    ]
+  }
+}

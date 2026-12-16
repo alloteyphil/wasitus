@@ -1,0 +1,38 @@
+{
+  "window": {
+    "from": "2026-06-20T14:00:00Z",
+    "to": "2026-06-20T16:00:00Z",
+    "lookback": "60m",
+    "timezone": "UTC"
+  },
+  "events": [
+    {
+      "id": "signoz:alert:embed-latency:pm12:firing",
+      "time": "2026-06-20T14:10:00Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "embed-api",
+      "title": "Alert FIRED: Embed-api latency",
+      "severity": "warning",
+      "attrs": {
+        "fingerprint": "pm12-lat-1",
+        "rule_id": "embed-latency",
+        "rule_name": "Embed-api latency",
+        "state": "firing",
+        "value": "1.9"
+      }
+    }
+  ],
+  "verdict": {
+    "label": "EXTERNAL / traffic",
+    "side": "EXTERNAL",
+    "cause": "traffic",
+    "confidence": "high",
+    "evidence": [
+      "embed-api: requests 9x the 7-day median for this time of day (216000 vs 24000 expected)",
+      "no new error classes appeared during the surge",
+      "embed-api, scheduler, web carried 100.0% of the added requests",
+      "error rate 0.0% vs 0.0% at baseline"
+    ]
+  }
+}
