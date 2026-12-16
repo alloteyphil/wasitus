@@ -70,3 +70,64 @@ cases:
       Published write-up: clients failed TLS after a trusted root CA expired.
       Held-out. A shop calling a host that still depended on that trust path
       would see EXTERNAL / expiry from certificate-expired errors.
+
+  - id: pm07-traffic-surge
+    set: train
+    side: EXTERNAL
+    accept: [EXTERNAL/traffic]
+    source_url: https://telemetrydeck.com/blog/incident-2024-12-10/
+    why: >-
+      Published cause was a sudden ~10x legitimate traffic spike with
+      infrastructure strain. A shop under that load shape would correctly
+      see EXTERNAL / traffic (surge with steady near-zero error rate).
+
+  - id: pm08-quota-throttle
+    set: train
+    side: EXTERNAL
+    accept: [EXTERNAL/limit]
+    source_url: https://status.cloud.google.com/incidents/X8SNkK2BPyCrc1sveeiu
+    why: >-
+      Published cause was global API throttling with HTTP 429 when a quota
+      was exceeded. A customer of that API would correctly see EXTERNAL /
+      limit (429 / QuotaExceeded-class errors).
+
+  - id: pm09-dns-lookup-failure
+    set: train
+    side: EXTERNAL
+    accept: [EXTERNAL/dependency]
+    source_url: https://blog.cloudflare.com/1-1-1-1-lookup-failures-on-october-4th-2023/
+    why: >-
+      Published cause was resolver/DNS lookup failures at a public DNS
+      provider. A shop whose outbound calls depended on that resolver would
+      correctly see EXTERNAL / dependency (unreachable / lookup-class errors
+      + status page).
+
+  - id: pm10-flags-rate-limit
+    set: heldout
+    side: EXTERNAL
+    accept: [EXTERNAL/limit]
+    source_url: https://posthog.com/handbook/company/post-mortems/2025-10-21-feature-flags-recurring-outages
+    why: >-
+      Published Oct 24 segment: misconfigured rate limiting returned 429 for
+      most flag evaluations. Held-out. A customer of that flags API would
+      see EXTERNAL / limit.
+
+  - id: pm11-account-shutdown
+    set: heldout
+    side: EXTERNAL
+    accept: [EXTERNAL/account]
+    source_url: https://www.digitalocean.com/blog/an-update-on-last-weeks-customer-shutdown-incident
+    why: >-
+      Published cause was erroneous customer account shutdowns. Held-out. A
+      shop whose provider account was shut down would see EXTERNAL / account
+      (402 / AccountSuspended-class errors).
+
+  - id: pm12-embed-traffic-surge
+    set: heldout
+    side: EXTERNAL
+    accept: [EXTERNAL/traffic]
+    source_url: https://cal.com/blog/today-s-(june-20)-downtime-explained-root-cause-and-next-steps
+    why: >-
+      Published cause was an unexpected traffic surge (~1.4M rapid requests)
+      overwhelming the service. Held-out. A shop under that load shape would
+      see EXTERNAL / traffic (surge with steady near-zero error rate).
