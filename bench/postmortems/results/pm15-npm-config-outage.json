@@ -1,0 +1,105 @@
+{
+  "window": {
+    "from": "2026-01-28T08:10:00Z",
+    "to": "2026-01-28T09:00:00Z",
+    "lookback": "60m",
+    "timezone": "UTC"
+  },
+  "events": [
+    {
+      "id": "changes-file:pm15-vcl-config-1",
+      "time": "2026-01-28T08:12:00Z",
+      "kind": "change",
+      "source": "changes-file",
+      "service": "edge-router",
+      "title": "Updated VCL routing table on edge-router (tarball route to legacy pool)",
+      "severity": "info",
+      "attrs": {
+        "change_type": "config"
+      }
+    },
+    {
+      "id": "signoz:errors:edge-router:pm15",
+      "time": "2026-01-28T08:15:10Z",
+      "end": "2026-01-28T08:52:50Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "edge-router",
+      "title": "28 error spans (request blocked: HTTP 403 Forbidden: route table mismatch)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:package-api:pm15",
+      "time": "2026-01-28T08:15:15Z",
+      "end": "2026-01-28T08:52:40Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "package-api",
+      "title": "16 error spans (could not serve package: HTTP 502 RouteRejected: edge-router route table mismatch)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:storage-mirror:pm15",
+      "time": "2026-01-28T08:15:20Z",
+      "end": "2026-01-28T08:52:30Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "storage-mirror",
+      "title": "12 error spans (request blocked: HTTP 403 Forbidden: legacy route mismatch)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:alert:edge-router-error-rate:pm15:firing",
+      "time": "2026-01-28T08:17:00Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "edge-router",
+      "title": "Alert FIRED: Edge-router error rate",
+      "severity": "critical",
+      "attrs": {
+        "fingerprint": "pm15-edge-router-error-rate-1",
+        "rule_id": "edge-router-error-rate",
+        "rule_name": "Edge-router error rate",
+        "state": "firing",
+        "value": "90"
+      }
+    }
+  ],
+  "error_groups": [
+    {
+      "class": "code",
+      "service": "edge-router",
+      "signature": "request blocked: HTTP <n> Forbidden: route table mismatch",
+      "rule_id": "fallback-ours",
+      "count": 28,
+      "share": 0.5
+    },
+    {
+      "class": "code",
+      "service": "package-api",
+      "signature": "could not serve package: HTTP <n> RouteRejected: edge-router route table mismatch",
+      "rule_id": "fallback-ours",
+      "count": 16,
+      "share": 0.2857142857142857
+    },
+    {
+      "class": "code",
+      "service": "storage-mirror",
+      "signature": "request blocked: HTTP <n> Forbidden: legacy route mismatch",
+      "rule_id": "fallback-ours",
+      "count": 12,
+      "share": 0.21428571428571427
+    }
+  ],
+  "verdict": {
+    "label": "OUR_SIDE / change",
+    "side": "OUR_SIDE",
+    "cause": "change",
+    "confidence": "high",
+    "evidence": [
+      "100% of errors (56/56) classified as code",
+      "top error group in edge-router: request blocked: HTTP <n> Forbidden: route table mismatch (28 occurrences, rule fallback-ours)",
+      "correlated change: Updated VCL routing table on edge-router (tarball route to legacy pool) (score 0.86: 3m10s before the first symptom; same service: edge-router; type config (weight 0.8))"
+    ]
+  }
+}

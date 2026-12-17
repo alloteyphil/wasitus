@@ -1,0 +1,105 @@
+{
+  "window": {
+    "from": "2026-07-02T13:40:00Z",
+    "to": "2026-07-02T14:30:00Z",
+    "lookback": "60m",
+    "timezone": "UTC"
+  },
+  "events": [
+    {
+      "id": "changes-file:pm18-firewall-regex-1",
+      "time": "2026-07-02T13:41:00Z",
+      "kind": "change",
+      "source": "changes-file",
+      "service": "edge-proxy",
+      "title": "Deployed firewall rule with regex pattern to edge-proxy",
+      "severity": "info",
+      "attrs": {
+        "change_type": "config"
+      }
+    },
+    {
+      "id": "signoz:errors:edge-proxy:pm18",
+      "time": "2026-07-02T13:44:10Z",
+      "end": "2026-07-02T14:21:40Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "edge-proxy",
+      "title": "32 error spans (request failed: HTTP 500 InternalError: regex engine exhausted CPU budget)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:dns-router:pm18",
+      "time": "2026-07-02T13:44:15Z",
+      "end": "2026-07-02T14:21:30Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "dns-router",
+      "title": "18 error spans (request failed: HTTP 500 InternalError: dns route lookup failed)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:control-api:pm18",
+      "time": "2026-07-02T13:44:20Z",
+      "end": "2026-07-02T14:21:20Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "control-api",
+      "title": "14 error spans (edge config API unavailable: HTTP 502)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:alert:edge-proxy-error-rate:pm18:firing",
+      "time": "2026-07-02T13:47:00Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "edge-proxy",
+      "title": "Alert FIRED: Edge-proxy error rate",
+      "severity": "critical",
+      "attrs": {
+        "fingerprint": "pm18-edge-proxy-error-rate-1",
+        "rule_id": "edge-proxy-error-rate",
+        "rule_name": "Edge-proxy error rate",
+        "state": "firing",
+        "value": "90"
+      }
+    }
+  ],
+  "error_groups": [
+    {
+      "class": "code",
+      "service": "edge-proxy",
+      "signature": "request failed: HTTP <n> InternalError: regex engine exhausted CPU budget",
+      "rule_id": "fallback-ours",
+      "count": 32,
+      "share": 0.5
+    },
+    {
+      "class": "code",
+      "service": "dns-router",
+      "signature": "request failed: HTTP <n> InternalError: dns route lookup failed",
+      "rule_id": "fallback-ours",
+      "count": 18,
+      "share": 0.28125
+    },
+    {
+      "class": "code",
+      "service": "control-api",
+      "signature": "edge config API unavailable: HTTP <n>",
+      "rule_id": "fallback-ours",
+      "count": 14,
+      "share": 0.21875
+    }
+  ],
+  "verdict": {
+    "label": "OUR_SIDE / change",
+    "side": "OUR_SIDE",
+    "cause": "change",
+    "confidence": "high",
+    "evidence": [
+      "100% of errors (64/64) classified as code",
+      "top error group in edge-proxy: request failed: HTTP <n> InternalError: regex engine exhausted CPU budget (32 occurrences, rule fallback-ours)",
+      "correlated change: Deployed firewall rule with regex pattern to edge-proxy (score 0.86: 3m10s before the first symptom; same service: edge-proxy; type config (weight 0.8))"
+    ]
+  }
+}

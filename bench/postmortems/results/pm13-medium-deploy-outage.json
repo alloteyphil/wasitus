@@ -1,0 +1,105 @@
+{
+  "window": {
+    "from": "2026-07-11T16:05:00Z",
+    "to": "2026-07-11T16:25:00Z",
+    "lookback": "60m",
+    "timezone": "UTC"
+  },
+  "events": [
+    {
+      "id": "github:storywire/publisher:deployment:842",
+      "time": "2026-07-11T16:07:00Z",
+      "kind": "change",
+      "source": "github",
+      "service": "publisher",
+      "title": "Deployed publisher v8.42.0 to production",
+      "severity": "info",
+      "attrs": {
+        "change_type": "deploy"
+      }
+    },
+    {
+      "id": "signoz:errors:publisher:pm13",
+      "time": "2026-07-11T16:10:05Z",
+      "end": "2026-07-11T16:14:50Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "publisher",
+      "title": "24 error spans (request failed: template render failed: HTTP 500 InternalError: template \"story\" not de...)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:story-api:pm13",
+      "time": "2026-07-11T16:10:10Z",
+      "end": "2026-07-11T16:14:40Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "story-api",
+      "title": "14 error spans (could not load story: HTTP 500 InternalError: upstream publisher failed)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:image-proxy:pm13",
+      "time": "2026-07-11T16:10:15Z",
+      "end": "2026-07-11T16:14:30Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "image-proxy",
+      "title": "10 error spans (could not render image: HTTP 502 RenderFailed: publisher render failed)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:alert:publisher-error-rate:pm13:firing",
+      "time": "2026-07-11T16:11:00Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "publisher",
+      "title": "Alert FIRED: Publisher error rate",
+      "severity": "critical",
+      "attrs": {
+        "fingerprint": "pm13-publisher-error-rate-1",
+        "rule_id": "publisher-error-rate",
+        "rule_name": "Publisher error rate",
+        "state": "firing",
+        "value": "90"
+      }
+    }
+  ],
+  "error_groups": [
+    {
+      "class": "code",
+      "service": "publisher",
+      "signature": "request failed: template render failed: HTTP <n> InternalError: template \"story\" not defined",
+      "rule_id": "fallback-ours",
+      "count": 24,
+      "share": 0.5
+    },
+    {
+      "class": "code",
+      "service": "story-api",
+      "signature": "could not load story: HTTP <n> InternalError: upstream publisher failed",
+      "rule_id": "fallback-ours",
+      "count": 14,
+      "share": 0.2916666666666667
+    },
+    {
+      "class": "code",
+      "service": "image-proxy",
+      "signature": "could not render image: HTTP <n> RenderFailed: publisher render failed",
+      "rule_id": "fallback-ours",
+      "count": 10,
+      "share": 0.20833333333333334
+    }
+  ],
+  "verdict": {
+    "label": "OUR_SIDE / change",
+    "side": "OUR_SIDE",
+    "cause": "change",
+    "confidence": "high",
+    "evidence": [
+      "100% of errors (48/48) classified as code",
+      "top error group in publisher: request failed: template render failed: HTTP <n> InternalError: template \"story\" not defined (24 occurrences, rule fallback-ours)",
+      "correlated change: Deployed publisher v8.42.0 to production (score 0.91: 3m5s before the first symptom; same service: publisher; type deploy (weight 1.0))"
+    ]
+  }
+}
