@@ -1,0 +1,123 @@
+# v0.3 scorecard: verdicts on incidents we did not write
+
+17 Dec 2026. This is the [PLAN §5c](PLAN.md#5c-v03-testing-verdicts-on-real-incidents)
+scorecard. It combines two sources:
+
+- **Public postmortems, reconstructed:** 20 cases (10 train, 10 held-out),
+  built from observables and sealed labels under
+  [ADR-0020](adr/0020-postmortem-fixtures.md); ambiguous cases follow
+  [ADR-0021](adr/0021-ambiguous-postmortem-cases.md). Scored with wasitus
+  built from commit `2913f6e`
+  ([scorecard](../bench/postmortems/results/scorecard.md)).
+- **OpenTelemetry Demo 3.1.0, pass 2:** 12 flag attempts, each re-scored with
+  and without its flag flips in the change log after
+  [ADR-0019](adr/0019-traffic-baseline-and-surge-share.md), built from commit
+  `bce2269`
+  ([scorecard](../bench/otel-demo/results/pass2/rescore-adr0019/scorecard.md)).
+  One attempt had no flag symptom and is not scored.
+
+The local scenario lab (S1–S8) is not part of this scorecard: its incidents
+and the rules were written together.
+
+## Summary
+
+| source | group / config | scored | correct | abstained | wrong | UNKNOWN rate | wrong-side rate |
+|---|---|---:|---:|---:|---:|---:|---:|
+| postmortems | train, standard | 10 | 10 | 0 | 0 | 0% | 0% |
+| postmortems | held-out, standard | 7 | 7 | 0 | 0 | 0% | 0% |
+| postmortems | **standard total** | **17** | **17** | **0** | **0** | **0%** | **0%** |
+| postmortems | ambiguous (train + held-out) | 3 | 3 accepted | 0 | 0 outside-accept | 0% | — |
+| OpenTelemetry Demo, pass 2 | with-changes | 11 | 8 | 3 | 0 | 27.3% | 0% |
+| OpenTelemetry Demo, pass 2 | no-changes | 11 | 1 | 10 | 0 | 90.9% | 0% |
+| **combined** | **standard postmortems + demo with-changes** | **28** | **25** | **3** | **0** | **10.7%** | **0%** |
+
+`no-changes` is the counterfactual run without the change log: code errors
+cannot be tied to a change, so abstaining is expected. The combined row uses
+the with-changes demo runs, where the shop recorded its flag flips.
+
+Across the two sources, 20 postmortem cases and 11 scored demo runs are
+reported (plus the 11 counterfactual no-changes runs). Ambiguous cases are
+kept separate and are not in the combined totals.
+
+## PLAN §5c measures
+
+- **Wrong-side rate: 0 of 28 (0%)** in the combined standard scorecard, and
+  0 of 3 ambiguous cases outside their acceptable set. No wrong-side verdict
+  occurred, so there is no wrong-side write-up or regression fixture from
+  this scorecard.
+- **UNKNOWN rate: 3 of 28 (10.7%)** combined; 0 of 17 on standard
+  postmortems and 3 of 11 on the demo with changes. The three demo
+  abstentions are both `catalog-lock-contention` runs (no error class reached
+  60%; code 52%, dependency 48%) and `homepage-flood.r2` (the Mac slept
+  before its window, leaving no usable traffic baseline). Without a change
+  log, the demo UNKNOWN rate is 10 of 11 (90.9%).
+- **Cause accuracy: 25 of 25 (100%)** among correct-side verdicts: all 17
+  standard postmortems and all 8 correct demo runs named the expected
+  side-specific cause (`dependency`, `expiry`, `limit`, `account`, `traffic`
+  or `change`).
+- **Confidence calibration:**
+
+  | confidence | decided | right | wrong | UNKNOWN |
+  |---|---:|---:|---:|---:|
+  | high | 5 | 5 (100%) | 0 | 0 |
+  | medium | 20 | 20 (100%) | 0 | 0 |
+  | low | 0 | — | — | 13 |
+
+  High and medium are both 100% right on decided verdicts, so the ordering
+  required by §5c is **not yet demonstrated**: there are no wrong high or
+  medium verdicts to compare. High appears only on postmortem cases (5) and
+  medium on the rest. Low appears only on UNKNOWN verdicts in the demo runs.
+  This needs more decided cases before confidence levels can be judged; the
+  levels are kept as they are for now.
+- **Ambiguous cases (separate group):**
+
+  | case | expected acceptable outcomes | verdict | score |
+  |---|---|---|---|
+  | `pm16-certant-retry-storm` | `EXTERNAL/limit`, `OUR_SIDE/change` | `EXTERNAL/limit` (high) | accepted |
+  | `pm19-darshan-self-ddos` | `OUR_SIDE/change`, `EXTERNAL/traffic` | `OUR_SIDE/change` (high) | accepted |
+  | `pm20-kameleo-unlimited-load` | `OUR_SIDE/change`, `EXTERNAL/traffic` | `OUR_SIDE/change` (high) | accepted |
+
+  All three are accepted and none abstained. They are reported here rather
+  than counted in train/held-out or combined totals.
+
+## Sources at a glance
+
+- **Postmortems:** train 10/10 correct, held-out 7/7 correct, 3/3 ambiguous
+  accepted. The 17 standard cases are 12 `EXTERNAL` outcomes
+  (`dependency`, `expiry`, `limit`, `account`, `traffic`) and 5
+  `OUR_SIDE/change` outcomes; the 3 ambiguous cases are reported separately.
+  Held-out cases were never used to tune thresholds or rules.
+- **OpenTelemetry Demo pass 2, with changes:** 8 correct, 0 wrong, 3
+  abstained, 1 no signal (`ad-failure.r2`). Correct by flag:
+  `ad-failure` r1, `payment-failure` r1/r2, `payment-unreachable` r1/r2,
+  `product-catalog-failure` r1/r2 (`OUR_SIDE/change`) and `homepage-flood`
+  r1 (`EXTERNAL/traffic`) — the last one newly correct through ADR-0019.
+  No demo run blamed the wrong change or blamed a provider.
+- **OpenTelemetry Demo pass 2, no changes:** 1 correct (`homepage-flood.r1`),
+  0 wrong, 10 abstained, 1 no signal.
+
+## Limits
+
+- The postmortem bundles are hand-built from observables to match the
+  published cause class, not line-by-line replays of real telemetry. They
+  test the rules on more independent shapes and external causes, but they are
+  still reconstructions.
+- The sample is small: 17 standard postmortem cases plus 11 demo runs, with
+  duplicate flag attempts in the demo. Shadow mode on a real team's
+  incidents (the strongest §5c source) is not represented here.
+- In the demo, every flag failure is `OUR_SIDE` except the homepage flood;
+  the postmortems supply most external causes and the `OUR_SIDE/change`
+  cases.
+- Confidence ordering is untested because no decided verdict was wrong.
+
+## Reproduce
+
+```sh
+go build -o wasitus ./cmd/wasitus
+bench/postmortems/score.sh
+```
+
+The postmortem run is offline and writes
+`bench/postmortems/results/scorecard.md`. The OpenTelemetry Demo scorecard
+and its rescore after ADR-0019 are in
+`bench/otel-demo/results/pass2/rescore-adr0019/`.
