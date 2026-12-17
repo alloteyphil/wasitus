@@ -1,0 +1,87 @@
+{
+  "window": {
+    "from": "2026-04-04T00:10:00Z",
+    "to": "2026-04-04T02:00:00Z",
+    "lookback": "60m",
+    "timezone": "UTC"
+  },
+  "events": [
+    {
+      "id": "changes-file:pm17-waf-rule-1",
+      "time": "2026-04-04T00:15:00Z",
+      "kind": "change",
+      "source": "changes-file",
+      "service": "edge-gateway",
+      "title": "Applied WAF rule waf-4107 to edge-gateway",
+      "severity": "info",
+      "attrs": {
+        "change_type": "config"
+      }
+    },
+    {
+      "id": "signoz:errors:build-console:pm17",
+      "time": "2026-04-04T00:16:10Z",
+      "end": "2026-04-04T01:48:50Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "build-console",
+      "title": "24 error spans (request blocked by WAF rule waf-4107: HTTP 403 Forbidden)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:runner-api:pm17",
+      "time": "2026-04-04T00:16:20Z",
+      "end": "2026-04-04T01:48:40Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "runner-api",
+      "title": "18 error spans (request blocked by WAF rule waf-4107: HTTP 403 Forbidden)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:alert:build-console-error-rate:pm17:firing",
+      "time": "2026-04-04T00:20:00Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "build-console",
+      "title": "Alert FIRED: Build-console error rate",
+      "severity": "critical",
+      "attrs": {
+        "fingerprint": "pm17-build-console-error-rate-1",
+        "rule_id": "build-console-error-rate",
+        "rule_name": "Build-console error rate",
+        "state": "firing",
+        "value": "90"
+      }
+    }
+  ],
+  "error_groups": [
+    {
+      "class": "code",
+      "service": "build-console",
+      "signature": "request blocked by WAF rule waf-<n>: HTTP <n> Forbidden",
+      "rule_id": "fallback-ours",
+      "count": 24,
+      "share": 0.5714285714285714
+    },
+    {
+      "class": "code",
+      "service": "runner-api",
+      "signature": "request blocked by WAF rule waf-<n>: HTTP <n> Forbidden",
+      "rule_id": "fallback-ours",
+      "count": 18,
+      "share": 0.42857142857142855
+    }
+  ],
+  "verdict": {
+    "label": "OUR_SIDE / change",
+    "side": "OUR_SIDE",
+    "cause": "change",
+    "confidence": "medium",
+    "evidence": [
+      "100% of errors (42/42) classified as code",
+      "top error group in build-console: request blocked by WAF rule waf-<n>: HTTP <n> Forbidden (24 occurrences, rule fallback-ours)",
+      "correlated change: Applied WAF rule waf-4107 to edge-gateway (score 0.62: 1m10s before the first symptom; different service: edge-gateway (symptom in build-console); type config (weight 0.8))"
+    ]
+  }
+}

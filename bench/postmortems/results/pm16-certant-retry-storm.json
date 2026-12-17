@@ -1,0 +1,87 @@
+{
+  "window": {
+    "from": "2026-06-19T21:45:00Z",
+    "to": "2026-06-19T23:00:00Z",
+    "lookback": "60m",
+    "timezone": "UTC"
+  },
+  "events": [
+    {
+      "id": "changes-file:pm16-retry-config-1",
+      "time": "2026-06-19T21:46:00Z",
+      "kind": "change",
+      "source": "changes-file",
+      "service": "prompt-gateway",
+      "title": "Set num_retries to 3 with zero backoff on prompt-gateway",
+      "severity": "info",
+      "attrs": {
+        "change_type": "config"
+      }
+    },
+    {
+      "id": "signoz:errors:prompt-gateway:pm16",
+      "time": "2026-06-19T21:48:10Z",
+      "end": "2026-06-19T22:50:50Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "prompt-gateway",
+      "title": "30 error spans (request failed: api.modelbroker.example returned HTTP 429 TooManyRequests: rate limit e...)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:chat-ui:pm16",
+      "time": "2026-06-19T21:48:15Z",
+      "end": "2026-06-19T22:50:40Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "chat-ui",
+      "title": "18 error spans (prompt failed: HTTP 502 PromptError: upstream api.modelbroker.example returned HTTP 429...)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:alert:prompt-gateway-429-rate:pm16:firing",
+      "time": "2026-06-19T21:52:00Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "prompt-gateway",
+      "title": "Alert FIRED: Prompt-gateway 429 rate",
+      "severity": "critical",
+      "attrs": {
+        "fingerprint": "pm16-prompt-gateway-429-rate-1",
+        "rule_id": "prompt-gateway-429-rate",
+        "rule_name": "Prompt-gateway 429 rate",
+        "state": "firing",
+        "value": "90"
+      }
+    }
+  ],
+  "error_groups": [
+    {
+      "class": "limit",
+      "service": "prompt-gateway",
+      "signature": "request failed: api.modelbroker.example returned HTTP <n> TooManyRequests: rate limit exceeded",
+      "rule_id": "limit-rate-limited",
+      "count": 30,
+      "share": 0.625
+    },
+    {
+      "class": "limit",
+      "service": "chat-ui",
+      "signature": "prompt failed: HTTP <n> PromptError: upstream api.modelbroker.example returned HTTP <n> TooManyRequests: rate limit exceeded",
+      "rule_id": "limit-rate-limited",
+      "count": 18,
+      "share": 0.375
+    }
+  ],
+  "verdict": {
+    "label": "EXTERNAL / limit",
+    "side": "EXTERNAL",
+    "cause": "limit",
+    "confidence": "high",
+    "evidence": [
+      "100% of errors (48/48) classified as limit",
+      "top error group in prompt-gateway: request failed: api.modelbroker.example returned HTTP <n> TooManyRequests: rate limit exceeded (30 occurrences, rule limit-rate-limited)",
+      "recent change \"Set num_retries to 3 with zero backoff on prompt-gateway\" (score 0.89) was not blamed because 100% of errors are limit failures"
+    ]
+  }
+}
