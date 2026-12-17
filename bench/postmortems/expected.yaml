@@ -2,10 +2,15 @@
 # Written BEFORE each bundle. Never edit a label after seeing a score.
 #
 # side: who caused it from the published postmortem (customer view of a
-#   provider failure is EXTERNAL).
+#   provider failure is EXTERNAL). AMBIGUOUS when the published account leaves
+#   both sides defensible; ambiguous cases are reported separately (ADR-0021).
 # accept: verdicts that count as correct. UNKNOWN is never listed; it scores
 #   as "abstained". Prefer cause-specific entries (EXTERNAL/dependency) so a
-#   different external cause scores wrong-cause, not correct.
+#   different external cause scores wrong-cause, not correct. For an ambiguous
+#   case it lists every defensible cause-specific outcome; other verdicts score
+#   "outside-accept", not wrong-side/wrong-cause.
+# ambiguous: true marks a PLAN §5c ambiguous case; excluded from train/heldout
+#   totals and reported as its own group.
 # source_url: the public write-up whose published cause is the label.
 # set: train | heldout
 
@@ -131,3 +136,97 @@ cases:
       Published cause was an unexpected traffic surge (~1.4M rapid requests)
       overwhelming the service. Held-out. A shop under that load shape would
       see EXTERNAL / traffic (surge with steady near-zero error rate).
+
+  - id: pm13-medium-deploy-outage
+    set: train
+    side: OUR_SIDE
+    accept: [OUR_SIDE/change]
+    source_url: https://medium.com/postmortems/draft-for-the-public-postmortem-for-outage-of-july-11th-2017-8190e503df7d
+    why: >-
+      Published cause was a deployment issue and miscommunication in the
+      automatic deployment pipeline; the site was unavailable for about four
+      minutes. A shop whose recorded deployment preceded inbound 5xx from its
+      own service would see OUR_SIDE / change.
+
+  - id: pm14-gitlab-data-removal
+    set: train
+    side: OUR_SIDE
+    accept: [OUR_SIDE/change]
+    source_url: https://about.gitlab.com/blog/2017/02/10/postmortem-of-database-outage-of-january-31/
+    why: >-
+      Published cause was accidental removal of the primary database's data
+      during maintenance. A shop whose recorded maintenance change preceded
+      internal database failures would see OUR_SIDE / change.
+
+  - id: pm15-npm-config-outage
+    set: train
+    side: OUR_SIDE
+    accept: [OUR_SIDE/change]
+    source_url: https://blog.npmjs.org/post/74949623024/2014-01-28-outage-postmortem
+    why: >-
+      Published cause was a bug in a Varnish VCL configuration change that
+      misrouted requests and returned 403 responses. A shop whose recorded
+      routing config change preceded inbound 403/5xx from its own edge would
+      see OUR_SIDE / change.
+
+  - id: pm16-certant-retry-storm
+    set: train
+    side: AMBIGUOUS
+    ambiguous: true
+    accept: [EXTERNAL/limit, OUR_SIDE/change]
+    source_url: https://certant.ai/blog/three-instant-retries-turned-one-rate-limit-into-an-overnight-429-storm
+    why: >-
+      Published account: a client configured with three instant retries
+      amplified provider 429 responses into an overnight storm while provider
+      concurrency stayed bounded. Provider 429s support EXTERNAL / limit; the
+      our-side zero-backoff retry config change supports OUR_SIDE / change.
+      Ambiguous group per PLAN §5c.
+
+  - id: pm17-circleci-waf-rule
+    set: heldout
+    side: OUR_SIDE
+    accept: [OUR_SIDE/change]
+    source_url: https://discuss.circleci.com/t/post-incident-report-april-4-2025-circleci-ui-loading-build-triggering-issues/53208
+    why: >-
+      Published cause was an inadvertently applied WAF rule that blocked
+      legitimate UI and build traffic for about 1.5 hours. Held-out. A shop
+      whose recorded WAF config change preceded 403s from its edge would see
+      OUR_SIDE / change.
+
+  - id: pm18-cloudflare-regex-config
+    set: heldout
+    side: OUR_SIDE
+    accept: [OUR_SIDE/change]
+    source_url: https://blog.cloudflare.com/details-of-the-cloudflare-outage-on-july-2-2019/
+    why: >-
+      Published cause was a regex pattern in a firewall configuration change
+      that exhausted CPU across the operator's own edge network. Held-out.
+      Reconstructed as the operator's own edge service: a recorded config
+      change before inbound 5xx from that edge is OUR_SIDE / change.
+
+  - id: pm19-darshan-self-ddos
+    set: heldout
+    side: AMBIGUOUS
+    ambiguous: true
+    accept: [OUR_SIDE/change, EXTERNAL/traffic]
+    source_url: https://taillatency.net/posts/self-ddos.html
+    why: >-
+      Published account: a brief database failover plus retries at three
+      layers (client, SDK, gateway; up to 18 requests per action) created 4x
+      to 11x self-inflicted traffic, health-check timeouts and 40 minutes of
+      overload. Held-out. The recorded failover change supports OUR_SIDE /
+      change; the traffic surge supports EXTERNAL / traffic. Ambiguous group
+      per PLAN §5c.
+
+  - id: pm20-kameleo-unlimited-load
+    set: heldout
+    side: AMBIGUOUS
+    ambiguous: true
+    accept: [OUR_SIDE/change, EXTERNAL/traffic]
+    source_url: https://kameleo.io/blog/post-mortem-what-caused-our-service-disruption-on-april-30-2025
+    why: >-
+      Published account: the service temporarily operated without request
+      rate limits and increased user load led to intermittent 503s for nearly
+      a day. Held-out. The recorded config change removing rate limits
+      supports OUR_SIDE / change; the demand surge supports EXTERNAL / traffic.
+      Ambiguous group per PLAN §5c.
