@@ -102,17 +102,30 @@ kept separate and are not in the combined totals.
 
 ## Limits
 
-- **The demo runs were not re-scored for v0.3.0.** Their verdicts come from
-  commit `bce2269` (5 Dec), before ADR-0022 changed which evidence may decide
-  a verdict. Re-scoring needs the bench's stored SigNoz data, not only the
-  files in this repository. The combined row therefore mixes two builds.
+- **10 of the 11 scored demo runs were not re-scored for v0.3.0.** Their
+  verdicts come from commit `bce2269` (5 Dec), before ADR-0022 changed which
+  evidence may decide a verdict. Re-scoring them needs the bench's stored
+  SigNoz data, not only the files in this repository. The exception is
+  `homepage-flood.r1`, kept as an evidence bundle: replayed with `80d557d` it
+  still gives `EXTERNAL/traffic` (medium). The combined row therefore mixes
+  two builds.
+- **Six postmortem bundles were edited after they were first scored**, when
+  review found that they did not match their sealed facts or reused lab data:
+  `pm01`, `pm02`, `pm07`, `pm08`, `pm09` and the held-out `pm12` (commits
+  `8c44970`, `5f0a2cd`, `a18248f`). No side or cause changed, but `pm07` and
+  `pm12` went from medium to high once they held the traffic history their
+  facts describe. They are 2 of the 5 high verdicts above. The same commits
+  edited the facts of three cases (alert names in `pm01` and `pm02`, exact
+  times in `pm02`, the host and status title in `pm08`), and made the accepted
+  verdicts of `pm01` and `pm02` stricter: a bare `EXTERNAL` no longer counts.
 - The postmortem bundles are hand-built from observables to match the
   published cause class, not line-by-line replays of real telemetry. They
   test the rules on more independent shapes and external causes, but they are
   still reconstructions.
 - **Two verdicts depend on fixture details that differ from the published
   account.** Both were found in review, after scoring. The sealed facts,
-  labels and bundles are unchanged (ADR-0020), and so are the totals above.
+  labels and bundles of these two cases are unchanged (ADR-0020), and so are
+  the totals above.
   - `pm14-gitlab-data-removal` (standard) records the maintenance change on
     `repo-api`, the service that ran the job. In GitLab's account the removal
     ran on the primary database host. With the change recorded on `repo-db`,

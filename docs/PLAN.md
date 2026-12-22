@@ -211,10 +211,11 @@ The scenario suite proves the rules do what we designed; it cannot prove the
 design is right, because we wrote the incidents and the rules together. v0.3
 measures wasitus on incidents whose cause was settled by someone else.
 
-**Result (Dec 2026):** 28 scored incidents from sources 2 and 3, 0 wrong-side,
-3 `UNKNOWN` ([SCORECARD.md](SCORECARD.md), with its limits). Still open:
-source 1 (shadow mode on a real team's incidents), and whether high verdicts
-are right more often than medium ones.
+**Result (Dec 2026):** 28 scored incidents from sources 2 and 3 (23 distinct:
+five demo faults were scored twice), 0 wrong-side, 3 `UNKNOWN`
+([SCORECARD.md](SCORECARD.md), with its limits). Still open: source 1 (shadow
+mode on a real team's incidents), and whether high verdicts are right more
+often than medium ones.
 
 ### Sources, strongest first
 
