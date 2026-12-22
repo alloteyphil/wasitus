@@ -118,21 +118,30 @@ Table and Markdown output show control characters from sources as visible
 escapes (`\x1b`), so text from an API or a shared bundle cannot drive your
 terminal. JSON keeps the text as it was, escaped only as JSON requires: read
 it with a tool such as `jq` rather than printing it raw.
-Personal data and secrets (emails, phone numbers, card numbers, tokens) are
-redacted by default; pass `--no-redact` to disable redaction locally.
+Email addresses, phone numbers, card numbers, and tokens and other secrets with
+a known shape are redacted by default; pass `--no-redact` to disable redaction
+locally. People's names and other personal details in free text are **not**
+recognised, so they stay.
 
 `--bundle FILE` also writes an **evidence bundle**: what the run's analysis
 read and the verdict it gave, as one JSON file, so the verdict can be checked
 later without the original sources ([ADR-0017](docs/adr/0017-evidence-bundles.md)).
-Personal data and secrets in what was collected are redacted, whatever
-`--no-redact` says, and a bundle keeps only what the verdict needs. **Your
-`rules_file` is not redacted:** it is stored as written, so keep personal data
-and secrets out of it. The rest of each error message and the traffic volumes
-stay too. The bundle's `header` lists the names it still holds (services, hosts,
-IP addresses, repositories, providers): read it, and your rules, before you
-share the file. Writing a bundle replays it at once; if redaction changed the verdict,
-wasitus warns and the bundle records `replay_matches: false`. If the file
-cannot be written, wasitus exits `1` after printing the timeline.
+A bundle keeps only what the verdict needs, and the same patterns are redacted
+in it, whatever `--no-redact` says. It is not anonymous. These stay:
+
+- people's names and other details in change titles, alert names and error
+  messages;
+- the names of services, hosts, IP addresses, repositories, providers, probe
+  targets, and the certificates, domains and credentials under `expiry`, which
+  the bundle's `header` lists;
+- traffic volumes;
+- your `rules_file`, stored as written with **nothing** redacted.
+
+Read the whole bundle before you share it, not only its `header`.
+
+Writing a bundle replays it at once; if redaction changed the verdict, wasitus
+warns and the bundle records `replay_matches: false`. If the file cannot be
+written, wasitus exits `1` after printing the timeline.
 
 `wasitus replay [--format table|markdown|json] FILE` renders the timeline and
 verdict from a bundle, offline and with no config file. Times are shown in
