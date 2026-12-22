@@ -10,16 +10,20 @@ All notable changes to this project are documented here. The format follows
 - Evidence bundles ([ADR-0017](docs/adr/0017-evidence-bundles.md)):
   `wasitus timeline --bundle FILE` also writes what the analysis read and the
   verdict it gave to one JSON file, so the verdict can be checked later without
-  the original sources. A bundle is always redacted, also with `--no-redact`,
-  but still names services, hosts, IP addresses, repositories and providers:
-  its `header` lists them, so read it before you share the file.
+  the original sources. Email addresses, phone and card numbers, tokens and other
+  secrets with a known shape are redacted, also with `--no-redact`, but a bundle
+  is not anonymous: people's names in titles and error messages, the names of
+  services, hosts, credentials and the like, and traffic volumes stay, and your
+  `rules_file` is stored as written with nothing redacted. Read a bundle before
+  you share it.
 - `wasitus replay FILE` renders the timeline and verdict from a bundle,
   offline and with no config file. It says so when this build's verdict differs
   from the recorded one, and exits `3` when the original run had collection
   failures.
 - Public postmortem scorecard bench (`bench/postmortems/`): evidence bundles
-  built by hand from 20 public postmortems, with sealed labels, scored offline
-  with `wasitus replay` ([ADR-0020](docs/adr/0020-postmortem-fixtures.md)).
+  built by hand and modelled on the causes of 20 public postmortems (invented
+  data, not their real telemetry), with sealed labels, scored offline with
+  `wasitus replay` ([ADR-0020](docs/adr/0020-postmortem-fixtures.md)).
   Three of the cases are ambiguous
   ([ADR-0021](docs/adr/0021-ambiguous-postmortem-cases.md)). The
   [v0.3 scorecard](docs/SCORECARD.md) combines them with the OpenTelemetry
@@ -85,6 +89,14 @@ All notable changes to this project are documented here. The format follows
   run.
 - GitHub deployments already read were lost when a later request failed.
 - Punctuation after a URL in an error message was read as part of the host.
+- Security: table and Markdown output could print some control characters from
+  sources: characters that change text direction, which can make an error message
+  read differently than it is, and escape sequences in the rule ID of a SigNoz
+  alert with no name. All printed text, stderr included, now shows them as
+  visible escapes such as `\x1b`.
+- When the credentials of every traffic source were rejected, the verdict did
+  not say that traffic was unread, and with only Prometheus configured there was
+  no verdict at all. Now it is `UNKNOWN` and says why.
 
 ## [0.2.0] - 2026-12-04
 
