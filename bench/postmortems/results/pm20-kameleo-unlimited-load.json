@@ -1,0 +1,87 @@
+{
+  "window": {
+    "from": "2026-04-30T10:00:00Z",
+    "to": "2026-04-30T11:15:00Z",
+    "lookback": "60m",
+    "timezone": "UTC"
+  },
+  "events": [
+    {
+      "id": "changes-file:pm20-rate-limit-config-1",
+      "time": "2026-04-30T09:58:00Z",
+      "kind": "change",
+      "source": "changes-file",
+      "service": "browser-api",
+      "title": "Disabled request rate limits on browser-api for launch window",
+      "severity": "info",
+      "attrs": {
+        "change_type": "config"
+      }
+    },
+    {
+      "id": "signoz:errors:browser-api:pm20",
+      "time": "2026-04-30T10:02:10Z",
+      "end": "2026-04-30T10:56:50Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "browser-api",
+      "title": "22 error spans (request failed: HTTP 503 ServiceUnavailable: session pool exhausted)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:session-pool:pm20",
+      "time": "2026-04-30T10:02:15Z",
+      "end": "2026-04-30T10:56:40Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "session-pool",
+      "title": "14 error spans (request failed: HTTP 503 ServiceUnavailable: worker queue full)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:alert:browser-api-503-rate:pm20:firing",
+      "time": "2026-04-30T10:06:00Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "browser-api",
+      "title": "Alert FIRED: Browser-api 503 rate",
+      "severity": "critical",
+      "attrs": {
+        "fingerprint": "pm20-browser-api-503-rate-1",
+        "rule_id": "browser-api-503-rate",
+        "rule_name": "Browser-api 503 rate",
+        "state": "firing",
+        "value": "90"
+      }
+    }
+  ],
+  "error_groups": [
+    {
+      "class": "code",
+      "service": "browser-api",
+      "signature": "request failed: HTTP <n> ServiceUnavailable: session pool exhausted",
+      "rule_id": "fallback-uncorroborated",
+      "count": 22,
+      "share": 0.6111111111111112
+    },
+    {
+      "class": "code",
+      "service": "session-pool",
+      "signature": "request failed: HTTP <n> ServiceUnavailable: worker queue full",
+      "rule_id": "fallback-uncorroborated",
+      "count": 14,
+      "share": 0.3888888888888889
+    }
+  ],
+  "verdict": {
+    "label": "OUR_SIDE / change",
+    "side": "OUR_SIDE",
+    "cause": "change",
+    "confidence": "high",
+    "evidence": [
+      "100% of errors (36/36) classified as code",
+      "top error group in browser-api: request failed: HTTP <n> ServiceUnavailable: session pool exhausted (22 occurrences, rule fallback-uncorroborated)",
+      "correlated change: Disabled request rate limits on browser-api for launch window (score 0.84: 4m10s before the first symptom; same service: browser-api; type config (weight 0.8))"
+    ]
+  }
+}

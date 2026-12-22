@@ -56,22 +56,33 @@ meant to be byte-stable.
 | abstained | `UNKNOWN` or empty |
 | wrong-cause | right side, but cause not in `accept` |
 | wrong-side | opposite side |
+| accepted | ambiguous case: replay matches one of its defensible `accept` verdicts |
+| outside-accept | ambiguous case: verdict is not in its defensible `accept` list |
 
-Train cases list **cause-specific** `accept` values only (for example
-`EXTERNAL/dependency`), so a different external cause scores `wrong-cause`
-rather than `correct`.
+Train and held-out cases list **cause-specific** `accept` values only (for
+example `EXTERNAL/dependency`), so a different external cause scores
+`wrong-cause` rather than `correct`.
+
+Cases marked `ambiguous: true` in `expected.yaml` are a separate group
+([ADR-0021](../../docs/adr/0021-ambiguous-postmortem-cases.md)). They use
+`accepted`, `abstained` or `outside-accept` and are excluded from the
+train/held-out totals.
 
 ## Train cases
 
-| id | accept | label source |
-|---|---|---|
-| `pm01-provider-outage` | `EXTERNAL/dependency` | [Fastly 8 Jun 2021](https://www.fastly.com/blog/summary-of-june-8-outage) |
-| `pm02-expired-cert` | `EXTERNAL/expiry` | [OpenTelemetry go.opentelemetry.io cert expiry](https://opentelemetry.io/blog/2025/go-opentelemetry-io-expired-certificate/) |
-| `pm03-rate-limit` | `EXTERNAL/limit` | [OpenAI elevated 429s (25 Mar 2025)](https://status.openai.com/incidents/01JQ78FH8SGRMX71XJ9Q1PZDWW/write-up) |
-| `pm04-account-suspended` | `EXTERNAL/account` | [Twilio billing incident (18 Jul 2013)](https://www.twilio.com/blog/2013/07/billing-incident-post-mortem-breakdown-analysis-and-root-cause.html) |
-| `pm07-traffic-surge` | `EXTERNAL/traffic` | [TelemetryDeck Dec 2024 traffic spike](https://telemetrydeck.com/blog/incident-2024-12-10/) |
-| `pm08-quota-throttle` | `EXTERNAL/limit` | [Google Cloud Filestore 429 (13 Sep 2022)](https://status.cloud.google.com/incidents/X8SNkK2BPyCrc1sveeiu) |
-| `pm09-dns-lookup-failure` | `EXTERNAL/dependency` | [Cloudflare 1.1.1.1 lookup failures (4 Oct 2023)](https://blog.cloudflare.com/1-1-1-1-lookup-failures-on-october-4th-2023/) |
+| id | group | accept | label source |
+|---|---|---|---|
+| `pm01-provider-outage` | standard | `EXTERNAL/dependency` | [Fastly 8 Jun 2021](https://www.fastly.com/blog/summary-of-june-8-outage) |
+| `pm02-expired-cert` | standard | `EXTERNAL/expiry` | [OpenTelemetry go.opentelemetry.io cert expiry](https://opentelemetry.io/blog/2025/go-opentelemetry-io-expired-certificate/) |
+| `pm03-rate-limit` | standard | `EXTERNAL/limit` | [OpenAI elevated 429s (25 Mar 2025)](https://status.openai.com/incidents/01JQ78FH8SGRMX71XJ9Q1PZDWW/write-up) |
+| `pm04-account-suspended` | standard | `EXTERNAL/account` | [Twilio billing incident (18 Jul 2013)](https://www.twilio.com/blog/2013/07/billing-incident-post-mortem-breakdown-analysis-and-root-cause.html) |
+| `pm07-traffic-surge` | standard | `EXTERNAL/traffic` | [TelemetryDeck Dec 2024 traffic spike](https://telemetrydeck.com/blog/incident-2024-12-10/) |
+| `pm08-quota-throttle` | standard | `EXTERNAL/limit` | [Google Cloud Filestore 429 (13 Sep 2022)](https://status.cloud.google.com/incidents/X8SNkK2BPyCrc1sveeiu) |
+| `pm09-dns-lookup-failure` | standard | `EXTERNAL/dependency` | [Cloudflare 1.1.1.1 lookup failures (4 Oct 2023)](https://blog.cloudflare.com/1-1-1-1-lookup-failures-on-october-4th-2023/) |
+| `pm13-medium-deploy-outage` | standard | `OUR_SIDE/change` | [Medium outage of 11 Jul 2017](https://medium.com/postmortems/draft-for-the-public-postmortem-for-outage-of-july-11th-2017-8190e503df7d) |
+| `pm14-gitlab-data-removal` | standard | `OUR_SIDE/change` | [GitLab database outage of 31 Jan 2017](https://about.gitlab.com/blog/2017/02/10/postmortem-of-database-outage-of-january-31/) |
+| `pm15-npm-config-outage` | standard | `OUR_SIDE/change` | [npm outage of 28 Jan 2014](https://blog.npmjs.org/post/74949623024/2014-01-28-outage-postmortem) |
+| `pm16-certant-retry-storm` | ambiguous | `EXTERNAL/limit`, `OUR_SIDE/change` | [Certant instant-retry 429 storm](https://certant.ai/blog/three-instant-retries-turned-one-rate-limit-into-an-overnight-429-storm) |
 
 Held-out cases are listed in [`heldout/README.md`](heldout/README.md).
 

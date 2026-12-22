@@ -1,0 +1,113 @@
+{
+  "window": {
+    "from": "2026-09-03T14:00:00Z",
+    "to": "2026-09-03T14:45:00Z",
+    "lookback": "60m",
+    "timezone": "UTC"
+  },
+  "events": [
+    {
+      "id": "changes-file:pm19-ledger-failover-1",
+      "time": "2026-09-03T14:01:00Z",
+      "kind": "change",
+      "source": "changes-file",
+      "service": "ledger-db",
+      "title": "Planned failover of ledger-db primary to replica",
+      "severity": "info",
+      "attrs": {
+        "change_type": "infra"
+      }
+    },
+    {
+      "id": "signoz:errors:mobile-api:pm19",
+      "time": "2026-09-03T14:02:10Z",
+      "end": "2026-09-03T14:40:45Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "mobile-api",
+      "title": "26 error spans (write ledger entry failed: dial tcp ledger-db:5432: i/o timeout)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:ledger-db:pm19",
+      "time": "2026-09-03T14:02:15Z",
+      "end": "2026-09-03T14:40:55Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "ledger-db",
+      "title": "16 error spans (write-ahead log flush failed: deadline exceeded)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:gateway-edge:pm19",
+      "time": "2026-09-03T14:03:00Z",
+      "end": "2026-09-03T14:40:50Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "gateway-edge",
+      "title": "18 error spans (request failed: HTTP 503 ServiceUnavailable: upstream mobile-api timed out)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:alert:mobile-api-health-latency:pm19:firing",
+      "time": "2026-09-03T14:07:00Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "mobile-api",
+      "title": "Alert FIRED: Mobile-api health check latency",
+      "severity": "warning",
+      "attrs": {
+        "fingerprint": "pm19-mobile-api-health-latency-1",
+        "rule_id": "mobile-api-health-latency",
+        "rule_name": "Mobile-api health check latency",
+        "state": "firing",
+        "value": "90"
+      }
+    }
+  ],
+  "error_groups": [
+    {
+      "class": "code",
+      "service": "gateway-edge",
+      "signature": "request failed: HTTP <n> ServiceUnavailable: upstream mobile-api timed out",
+      "rule_id": "fallback-uncorroborated",
+      "count": 18,
+      "share": 0.3
+    },
+    {
+      "class": "code",
+      "service": "ledger-db",
+      "signature": "write-ahead log flush failed: deadline exceeded",
+      "rule_id": "fallback-ours",
+      "count": 16,
+      "share": 0.26666666666666666
+    },
+    {
+      "class": "code",
+      "service": "mobile-api",
+      "signature": "write ledger entry failed: dial tcp ledger-db:<n>: i/o timeout",
+      "rule_id": "fallback-ours",
+      "count": 14,
+      "share": 0.23333333333333334
+    },
+    {
+      "class": "code",
+      "service": "mobile-api",
+      "signature": "request failed: HTTP <n> ServiceUnavailable: request queue full",
+      "rule_id": "fallback-uncorroborated",
+      "count": 12,
+      "share": 0.2
+    }
+  ],
+  "verdict": {
+    "label": "OUR_SIDE / change",
+    "side": "OUR_SIDE",
+    "cause": "change",
+    "confidence": "high",
+    "evidence": [
+      "100% of errors (60/60) classified as code",
+      "top error group in gateway-edge: request failed: HTTP <n> ServiceUnavailable: upstream mobile-api timed out (18 occurrences, rule fallback-uncorroborated)",
+      "correlated change: Planned failover of ledger-db primary to replica (score 0.92: 1m15s before the first symptom; same service: ledger-db; type infra (weight 0.8))"
+    ]
+  }
+}
