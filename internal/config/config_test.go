@@ -305,3 +305,40 @@ func TestSecret(t *testing.T) {
 		}
 	}
 }
+
+func TestServicesIgnoreLetterCase(t *testing.T) {
+	c, err := Parse([]byte(`
+sources:
+  github:
+    token_env: T
+    repos: [Acme/Orders]
+    environments: [" live "]
+    branches: [release]
+services: {acme/orders: orders-service, acme/wallett: wallet-service}
+`), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.ServiceFor("Acme/Orders"); got != "orders-service" {
+		t.Errorf("ServiceFor() = %q, want orders-service", got)
+	}
+	if got := strings.Join(c.UnlistedServices(), ","); got != "acme/wallett" {
+		t.Errorf("UnlistedServices() = %q, want acme/wallett", got)
+	}
+	if got := c.Sources.GitHub.Environments[0]; got != "live" {
+		t.Errorf("environment = %q, want it trimmed", got)
+	}
+	c.Sources.GitHub = nil // the mapping is then only a list of our services
+	if got := c.UnlistedServices(); got != nil {
+		t.Errorf("UnlistedServices() without GitHub = %v, want none", got)
+	}
+
+	for want, file := range map[string]string{
+		"different letter case": "sources: {changes_file: c.yaml}\nservices: {acme/orders: a, Acme/Orders: b}",
+		"is not a name":         "sources: {github: {token_env: T, repos: [a/b], branches: ['']}}",
+	} {
+		if _, err := Parse([]byte(file), ""); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("Parse(%s) = %v, want an error with %q", file, err, want)
+		}
+	}
+}

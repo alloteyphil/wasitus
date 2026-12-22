@@ -32,6 +32,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alloteyphil/wasitus/internal/collector"
 	"github.com/alloteyphil/wasitus/internal/event"
 	"github.com/alloteyphil/wasitus/internal/redact"
 )
@@ -77,7 +78,25 @@ type Collector struct {
 	base       *url.URL
 	client     *http.Client
 	serviceFor func(repo string) string
+	live       Live
 }
+
+// Live says which changes reached production (ADR-0022). A change that did
+// not is still returned, marked with correlate.AttrNotLive.
+type Live struct {
+	// Environments are the deployment environments that count, ignoring
+	// case. Empty means every environment except those GitHub marks as
+	// transient and those with a well-known non-production name, such as
+	// staging or preview.
+	Environments []string
+	// Branches are branches whose merges count, besides each repository's
+	// default branch.
+	Branches []string
+}
+
+// SetLive sets which changes count as reaching production. Call it before
+// Collect.
+func (c *Collector) SetLive(l Live) { c.live = l }
 
 // New returns a collector for repos, each in owner/name form.
 //
@@ -171,13 +190,15 @@ func (c *Collector) pulls(ctx context.Context, repo, service string, w event.Win
 	}, "pulls")
 	var events []event.Event
 	err := c.list(ctx, u, func(body []byte) (bool, error) {
-		evs, done, err := pullEvents(repo, service, body, w)
+		evs, done, err := pullEvents(repo, service, body, w, c.live)
 		events = append(events, evs...)
 		return done, err
 	})
 	return events, endpointError(u, err)
 }
 
+// deployments returns the deployments created in w. One whose status cannot
+// be read is still returned, with state unknown, along with the error.
 func (c *Collector) deployments(ctx context.Context, repo, service string, w event.Window) ([]event.Event, error) {
 	u := c.endpoint(repo, url.Values{"per_page": {perPage}}, "deployments")
 	var found []deployment
@@ -186,25 +207,38 @@ func (c *Collector) deployments(ctx context.Context, repo, service string, w eve
 		found = append(found, in...)
 		return done, err
 	})
-	if err != nil {
-		return nil, endpointError(u, err)
-	}
+	// A failed page does not lose the deployments on the pages before it.
+	err = endpointError(u, err)
+	stopped := err != nil && stopsEverything(err)
 
 	events := make([]event.Event, 0, len(found))
+	var statusErr error // the first status that could not be read
+	failed := 0
 	for _, d := range found {
+		if stopped {
+			events = append(events, d.event(repo, service, deploymentStatus{}, c.live))
+			continue
+		}
 		su := c.endpoint(repo, url.Values{"per_page": {"1"}},
 			"deployments", strconv.FormatInt(d.ID, 10), "statuses")
-		body, _, err := c.get(ctx, su)
+		body, _, getErr := c.get(ctx, su)
 		var s deploymentStatus
-		if err == nil {
-			s, err = latestStatus(body)
+		if getErr == nil {
+			s, getErr = latestStatus(body)
 		}
-		if err != nil {
-			return events, endpointError(su, err)
+		if getErr != nil {
+			failed++
+			if statusErr == nil {
+				statusErr = endpointError(su, getErr)
+			}
+			stopped = stopsEverything(getErr)
 		}
-		events = append(events, d.event(repo, service, s))
+		events = append(events, d.event(repo, service, s, c.live)) // state unknown when unread
 	}
-	return events, nil
+	if failed > 1 {
+		statusErr = fmt.Errorf("%w (and %d more deployment statuses)", statusErr, failed-1)
+	}
+	return events, errors.Join(err, statusErr)
 }
 
 func (c *Collector) releases(ctx context.Context, repo, service string, w event.Window) ([]event.Event, error) {
@@ -272,12 +306,12 @@ func (c *Collector) get(ctx context.Context, u *url.URL) (body []byte, next *url
 
 	resp, err := c.client.Do(req) // a *url.Error names the URL, which never holds the token
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, collector.RequestError(ctx, err)
 	}
 	defer resp.Body.Close()
 	body, err = io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
 	if err != nil {
-		return nil, nil, fmt.Errorf("read response: %w", err)
+		return nil, nil, fmt.Errorf("read response: %w", collector.RequestError(ctx, err))
 	}
 	if len(body) > maxBody {
 		return nil, nil, fmt.Errorf("response is larger than %d bytes", maxBody)

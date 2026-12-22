@@ -9,6 +9,7 @@ import (
 
 	"github.com/alloteyphil/wasitus/internal/bundle"
 	"github.com/alloteyphil/wasitus/internal/collector"
+	"github.com/alloteyphil/wasitus/internal/correlate"
 	"github.com/alloteyphil/wasitus/internal/event"
 	"github.com/alloteyphil/wasitus/internal/verdict"
 )
@@ -59,5 +60,28 @@ func TestTruncatedErrorsCapConfidence(t *testing.T) {
 	b := bundle.Bundle{State: bundle.State{ErrorsSource: bundle.SourceOK, ErrorsSourceName: "signoz"}, ErrorQueries: rec.errors}
 	if again := run(b.ErrorSource()); summarize(*again) != summarize(*live) {
 		t.Errorf("replay gives %s %s, the run gave %s %s", again.Label(), again.Confidence, live.Label(), live.Confidence)
+	}
+}
+
+// TestChangesThatNeverReachedProduction are not blamed, and the evidence
+// says they were left out.
+func TestChangesThatNeverReachedProduction(t *testing.T) {
+	win := event.Window{From: blameT0, To: blameT0.Add(30 * time.Minute)}
+	staging := blameChange("staging", "orders-service", "deploy", blameT0.Add(4*time.Minute))
+	staging.Attrs[correlate.AttrNotLive] = "environment staging"
+	branch := blameChange("branch", "orders-service", "merge", blameT0.Add(3*time.Minute))
+	branch.Attrs[correlate.AttrNotLive] = "merged into feature/x, not main"
+	for _, tt := range []struct {
+		events []event.Event
+		want   string
+	}{
+		{[]event.Event{staging}, "1 change that did not reach production is not considered"},
+		{[]event.Event{staging, branch}, "2 changes that did not reach production are not considered"},
+	} {
+		res := analyzeIncident(context.Background(), analysisSources{Errors: truncatedErrors{}, Now: win.To}, runState{},
+			analysisConfig{Lookback: time.Hour}, nil, win, tt.events)
+		if got := res.Decision; got.Side != verdict.SideUnknown || !strings.Contains(strings.Join(got.Evidence, "\n"), tt.want) {
+			t.Errorf("%s, want UNKNOWN with %q in:\n%s", got.Label(), tt.want, strings.Join(got.Evidence, "\n"))
+		}
 	}
 }

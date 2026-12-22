@@ -57,6 +57,9 @@ var EventAttrs = map[string]AttrKind{
 
 	// Changes: the change type weighs a candidate.
 	correlate.AttrChangeType: Structural,
+	// A change that never reached production; the reason names a branch or an
+	// environment.
+	correlate.AttrNotLive: FreeText,
 
 	// Status-page incidents (ADR-0013).
 	statuspage.AttrRelevant: Structural,

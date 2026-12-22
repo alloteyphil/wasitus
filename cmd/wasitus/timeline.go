@@ -109,6 +109,9 @@ func runTimeline(args []string, stdout, stderr io.Writer, now time.Time) int {
 	}
 
 	var warnings []string
+	for _, r := range cfg.UnlistedServices() {
+		warnings = append(warnings, fmt.Sprintf("config: services lists %s, but sources.github.repos does not, so its mapping is not used", r))
+	}
 	for _, c := range collectors {
 		if wr, ok := c.(warningReporter); ok {
 			appendPrefixed(&warnings, c.Name()+": ", wr.Warnings())
@@ -387,5 +390,10 @@ func newGitHubCollector(gh *config.GitHub, serviceFor func(string) string, looku
 		}
 		token = t
 	}
-	return github.New(gh.Repos, token, githubAPI, &http.Client{Timeout: httpRequestTimeout}, serviceFor)
+	c, err := github.New(gh.Repos, token, githubAPI, &http.Client{Timeout: httpRequestTimeout}, serviceFor)
+	if err != nil {
+		return nil, err
+	}
+	c.SetLive(github.Live{Environments: gh.Environments, Branches: gh.Branches})
+	return c, nil
 }

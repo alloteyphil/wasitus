@@ -3,11 +3,13 @@ package github
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
 
+	"github.com/alloteyphil/wasitus/internal/correlate"
 	"github.com/alloteyphil/wasitus/internal/event"
 )
 
@@ -46,6 +48,12 @@ type pullRequest struct {
 	MergedAt       *time.Time `json:"merged_at"`
 	MergeCommitSHA string     `json:"merge_commit_sha"`
 	User           *user      `json:"user"`
+	Base           struct {
+		Ref  string `json:"ref"`
+		Repo *struct {
+			DefaultBranch string `json:"default_branch"`
+		} `json:"repo"`
+	} `json:"base"`
 }
 
 type deployment struct {
@@ -54,6 +62,7 @@ type deployment struct {
 	Ref         string    `json:"ref"`
 	Environment string    `json:"environment"`
 	CreatedAt   time.Time `json:"created_at"`
+	Transient   bool      `json:"transient_environment"`
 }
 
 type deploymentStatus struct {
@@ -77,7 +86,7 @@ type release struct {
 // updated before w starts: the list is sorted by update time, newest first, and
 // a merge always updates its pull request, so no later page can hold a merge
 // inside w.
-func pullEvents(repo, service string, body []byte, w event.Window) (events []event.Event, done bool, err error) {
+func pullEvents(repo, service string, body []byte, w event.Window, live Live) (events []event.Event, done bool, err error) {
 	var prs []pullRequest
 	if err := json.Unmarshal(body, &prs); err != nil {
 		return nil, false, fmt.Errorf("decode pull requests: %w", err)
@@ -89,20 +98,24 @@ func pullEvents(repo, service string, body []byte, w event.Window) (events []eve
 		if pr.MergedAt == nil || !w.Contains(*pr.MergedAt) {
 			continue // closed without merging, or merged outside the window
 		}
-		events = append(events, pr.event(repo, service))
+		events = append(events, pr.event(repo, service, live))
 	}
 	return events, done, nil
 }
 
-func (pr pullRequest) event(repo, service string) event.Event {
+func (pr pullRequest) event(repo, service string, live Live) event.Event {
 	n := strconv.Itoa(pr.Number)
+	head, notLive := "Merged PR #"+n, pr.notLive(live)
+	if notLive != "" {
+		head += " into " + clean(pr.Base.Ref)
+	}
 	return event.Event{
 		ID:       "github:" + repo + ":pr:" + n,
 		Time:     pr.MergedAt.UTC(),
 		Kind:     event.KindChange,
 		Source:   Source,
 		Service:  service,
-		Title:    joinTitle("Merged PR #"+n, clean(pr.Title)),
+		Title:    joinTitle(head, clean(pr.Title)),
 		Severity: event.SeverityInfo,
 		Link:     webLink(pr.HTMLURL),
 		Attrs: attrs(
@@ -111,8 +124,20 @@ func (pr pullRequest) event(repo, service string) event.Event {
 			"author", pr.User.login(),
 			"sha", clean(pr.MergeCommitSHA),
 			"change_type", changeType(pr.Title),
+			correlate.AttrNotLive, notLive,
 		),
 	}
+}
+
+// notLive says why the merge did not reach the main line, or "" when it did
+// or when the response does not say which branch that is.
+func (pr pullRequest) notLive(live Live) string {
+	ref := clean(pr.Base.Ref)
+	if ref == "" || pr.Base.Repo == nil || pr.Base.Repo.DefaultBranch == "" ||
+		pr.Base.Ref == pr.Base.Repo.DefaultBranch || slices.Contains(live.Branches, pr.Base.Ref) {
+		return ""
+	}
+	return "merged into " + ref + ", not " + clean(pr.Base.Repo.DefaultBranch)
 }
 
 // deploymentsIn returns the deployments on one page that were created inside w.
@@ -147,7 +172,33 @@ func latestStatus(body []byte) (deploymentStatus, error) {
 	return statuses[0], nil
 }
 
-func (d deployment) event(repo, service string, s deploymentStatus) event.Event {
+// nonProduction are the words in an environment's name that mark it as not
+// production when the config does not list the environments that count.
+var nonProduction = map[string]bool{
+	"staging": true, "stage": true, "stg": true, "dev": true, "development": true,
+	"test": true, "testing": true, "qa": true, "uat": true, "sandbox": true,
+	"preview": true, "review": true, "preprod": true,
+}
+
+// notLive says why a deployment did not reach production, or "" when it did
+// or may have. A deployment in progress, or with an unknown state, may have.
+func (d deployment) notLive(state string, live Live) string {
+	env := clean(d.Environment)
+	is := func(name string) bool { return strings.EqualFold(strings.TrimSpace(name), env) }
+	words := strings.FieldsFunc(strings.ToLower(env), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	switch {
+	case len(live.Environments) > 0 && !slices.ContainsFunc(live.Environments, is),
+		len(live.Environments) == 0 && (d.Transient || slices.ContainsFunc(words, func(w string) bool { return nonProduction[w] })):
+		return "environment " + orUnknown(env)
+	}
+	switch strings.ToLower(state) {
+	case "failure", "error", "pending", "queued":
+		return "deployment state " + state
+	}
+	return ""
+}
+
+func (d deployment) event(repo, service string, s deploymentStatus, live Live) event.Event {
 	id := strconv.FormatInt(d.ID, 10)
 	ref, sha, env := clean(d.Ref), clean(d.SHA), clean(d.Environment)
 	state := clean(s.State)
@@ -178,6 +229,7 @@ func (d deployment) event(repo, service string, s deploymentStatus) event.Event 
 			"ref", ref,
 			"sha", sha,
 			"state", state,
+			correlate.AttrNotLive, d.notLive(state, live),
 		),
 	}
 }

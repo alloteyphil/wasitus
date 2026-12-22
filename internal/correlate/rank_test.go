@@ -412,3 +412,18 @@ func TestFormatWeight(t *testing.T) {
 		t.Errorf("formatWeight(NaN) = %q, want NaN", got)
 	}
 }
+
+// TestRankSkipsChangesThatAreNotLive: a deploy that never reached production
+// is no candidate, however close to the symptom it is.
+func TestRankSkipsChangesThatAreNotLive(t *testing.T) {
+	start := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
+	change := func(id, notLive string) event.Event {
+		return event.Event{ID: id, Kind: event.KindChange, Service: "orders-service", Time: start.Add(-time.Minute),
+			Attrs: map[string]string{AttrChangeType: "deploy", AttrNotLive: notLive}}
+	}
+	got := Rank(Symptom{Start: start, Service: "orders-service"},
+		[]event.Event{change("staging", "environment staging"), change("production", "")}, DefaultWeights())
+	if len(got) != 1 || got[0].Change.ID != "production" {
+		t.Errorf("Rank() = %+v, want only the production deploy", got)
+	}
+}

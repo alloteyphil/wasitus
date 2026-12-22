@@ -261,6 +261,7 @@ func analyzeIncident(
 		NoErrorSource:     src.Errors == nil && !st.ErrorsFailed,
 		NoChangeSource:    st.NoChangeSource,
 		LateChanges:       lateChanges(events, sm),
+		NotLiveChanges:    notLiveChanges(events, sm, cfg.Lookback),
 		ProviderIncidents: providerIncidents(events, sm.Start, win),
 		Probes:            probeHistories(src.Probes),
 		FirstSymptom:      sm.Start,
@@ -625,6 +626,19 @@ func lateChanges(events []event.Event, sm startModel) int {
 		}
 	}
 	return len(seen)
+}
+
+// notLiveChanges counts the changes from the lookback before the incident
+// start that never reached production, so they are not candidates (ADR-0022).
+func notLiveChanges(events []event.Event, sm startModel, lookback time.Duration) int {
+	n := 0
+	for _, e := range events {
+		if e.Kind == event.KindChange && e.Attrs[correlate.AttrNotLive] != "" &&
+			!isLateChange(e, sm.Start) && sm.Start.Sub(e.Time) <= lookback {
+			n++
+		}
+	}
+	return n
 }
 
 func toRenderErrorGroups(groups []fingerprint.Group) []render.ErrorGroup {

@@ -93,6 +93,10 @@ type Input struct {
 	// evidence names them, so "no changes" does not read as "none at all".
 	LateChanges int
 
+	// NotLiveChanges counts recorded changes left out of Candidates because
+	// they never reached production (ADR-0022). Named like LateChanges.
+	NotLiveChanges int
+
 	// ProviderIncidents are incidents providers declared on their status
 	// pages that overlap the first symptom (ADR-0013). They are evidence,
 	// listed on every verdict; only without an error source can a major one
@@ -727,6 +731,12 @@ func candidateLine(in Input, candidates []correlate.Candidate) []string {
 // could not have caused the incident: when errors that were already there
 // set the first symptom, a late change may well be the real cause.
 func noCandidateLine(in Input, none string) string {
+	switch n := in.NotLiveChanges; {
+	case n == 1:
+		none += "; 1 change that did not reach production is not considered"
+	case n > 1:
+		none += fmt.Sprintf("; %d changes that did not reach production are not considered", n)
+	}
 	if in.LateChanges <= 0 {
 		return none
 	}
