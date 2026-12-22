@@ -838,3 +838,37 @@ func TestOversizedResponse(t *testing.T) {
 		t.Errorf("err = %v, want a size error", err)
 	}
 }
+
+// TestOneSlowRepositoryDoesNotStopTheRest: a request that hits the client's
+// own timeout is that repository's failure, not the end of the run.
+func TestOneSlowRepositoryDoesNotStopTheRest(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.Contains(r.URL.Path, "/acme/slow/"):
+			select {
+			case <-release:
+			case <-r.Context().Done():
+			}
+		case strings.HasSuffix(r.URL.Path, "/pulls"):
+			_, _ = w.Write([]byte(`[{"number":5,"title":"add x","merged_at":"2026-11-26T17:00:00Z","updated_at":"2026-11-26T17:00:00Z"}]`))
+		default:
+			_, _ = w.Write([]byte(`[]`))
+		}
+	}))
+	defer srv.Close()
+	defer close(release)
+	client := srv.Client()
+	client.Timeout = 200 * time.Millisecond
+	c, err := New([]string{"acme/slow", repo}, "", srv.URL, client, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, err := c.Collect(context.Background(), window)
+	if err == nil || !strings.Contains(err.Error(), "acme/slow") {
+		t.Errorf("err = %v, want the slow repository's timeout", err)
+	}
+	if len(events) != 1 {
+		t.Errorf("events = %v, want the other repository's merge", ids(events))
+	}
+}

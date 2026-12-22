@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -83,5 +85,41 @@ func TestChangesThatNeverReachedProduction(t *testing.T) {
 		if got := res.Decision; got.Side != verdict.SideUnknown || !strings.Contains(strings.Join(got.Evidence, "\n"), tt.want) {
 			t.Errorf("%s, want UNKNOWN with %q in:\n%s", got.Label(), tt.want, strings.Join(got.Evidence, "\n"))
 		}
+	}
+}
+
+// TestGitHubSettingsReachTheCollector runs the command: environments and
+// branches from the config decide what counts, and a mapping for a repository
+// that is not read is pointed out.
+func TestGitHubSettingsReachTheCollector(t *testing.T) {
+	t.Setenv(testTokenEnv, "fake-token-for-tests")
+	fakeGitHubAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/pulls"):
+			fmt.Fprint(w, `[{"number":7,"title":"hotfix","updated_at":"2026-11-26T09:31:00Z","merged_at":"2026-11-26T09:30:00Z",
+				"base":{"ref":"release","repo":{"default_branch":"main"}}}]`)
+		default:
+			fmt.Fprint(w, `[]`)
+		}
+	})
+	run := func(extra string) (out, errOut string) {
+		path := filepath.Join(t.TempDir(), "wasitus.yaml")
+		write(t, path, "sources:\n  github:\n    token_env: "+testTokenEnv+"\n    repos: [alloteyphil/wasitus]\n"+extra+
+			"services: {alloteyphil/wasitus: orders-service, alloteyphil/wasitsu: wallet-service}\n")
+		code, out, errOut := runCLI("timeline", "--config", path, "--from", "-1h")
+		if code != exitOK {
+			t.Fatalf("exit %d, stderr %q", code, errOut)
+		}
+		return out, errOut
+	}
+	out, errOut := run("")
+	if !strings.Contains(out, "Merged PR #7 into release") {
+		t.Errorf("without branches, want the merge marked:\n%s", out)
+	}
+	if !strings.Contains(errOut, "services lists alloteyphil/wasitsu") || !strings.Contains(errOut, "still counts as one of our hosts") {
+		t.Errorf("stderr %q, want a warning about the unlisted repository", errOut)
+	}
+	if out, _ := run("    branches: [release]\n"); strings.Contains(out, "into release") {
+		t.Errorf("with branches: [release], want the merge to count:\n%s", out)
 	}
 }

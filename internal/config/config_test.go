@@ -342,3 +342,18 @@ services: {acme/orders: orders-service, acme/wallett: wallet-service}
 		}
 	}
 }
+
+// TestGitHubNameErrorsKeepTheirOrder: the same bad config gives the same
+// message on every run.
+func TestGitHubNameErrorsKeepTheirOrder(t *testing.T) {
+	for range 50 {
+		_, err := Parse([]byte("sources: {github: {token_env: T, repos: [a/b], branches: [''], environments: ['']}}"), "")
+		if err == nil {
+			t.Fatal("Parse() accepted empty names")
+		}
+		env, branch := strings.Index(err.Error(), "github.environments"), strings.Index(err.Error(), "github.branches")
+		if env < 0 || branch < env {
+			t.Fatalf("error %q, want environments and then branches", err)
+		}
+	}
+}

@@ -318,11 +318,14 @@ func (c *Config) validate() error {
 		}
 	}
 	if s.GitHub != nil {
-		for name, list := range map[string][]string{"environments": s.GitHub.Environments, "branches": s.GitHub.Branches} {
-			for i, v := range list {
-				list[i] = strings.TrimSpace(v)
-				if list[i] == "" || hasControl(v) {
-					add("sources.github.%s: %q is not a name", name, v)
+		for _, l := range []struct {
+			name string
+			list []string
+		}{{"environments", s.GitHub.Environments}, {"branches", s.GitHub.Branches}} {
+			for i, v := range l.list {
+				l.list[i] = strings.TrimSpace(v)
+				if l.list[i] == "" || hasControl(v) {
+					add("sources.github.%s: %q is not a name", l.name, v)
 				}
 			}
 		}
@@ -484,8 +487,8 @@ func (c *Config) ServiceFor(repo string) string {
 }
 
 // UnlistedServices returns, sorted, the repositories under services that
-// sources.github.repos does not list: likely a typo, because their mapping is
-// never used. It is empty when GitHub is not configured.
+// sources.github.repos does not list: likely a typo, because no change is
+// read from them. It is empty when GitHub is not configured.
 func (c *Config) UnlistedServices() []string {
 	if c.Sources.GitHub == nil {
 		return nil

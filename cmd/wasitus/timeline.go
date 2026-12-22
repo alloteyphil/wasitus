@@ -110,7 +110,7 @@ func runTimeline(args []string, stdout, stderr io.Writer, now time.Time) int {
 
 	var warnings []string
 	for _, r := range cfg.UnlistedServices() {
-		warnings = append(warnings, fmt.Sprintf("config: services lists %s, but sources.github.repos does not, so its mapping is not used", r))
+		warnings = append(warnings, fmt.Sprintf("config: services lists %s, but sources.github.repos does not, so no changes are read from it (its service name still counts as one of our hosts)", r))
 	}
 	for _, c := range collectors {
 		if wr, ok := c.(warningReporter); ok {
