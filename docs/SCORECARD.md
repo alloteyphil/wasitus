@@ -3,8 +3,8 @@
 17 Dec 2026. This is the [PLAN §5c](PLAN.md#5c-v03-testing-verdicts-on-real-incidents)
 scorecard. It combines two sources:
 
-- **Public postmortems, reconstructed:** 20 cases (10 train, 10 held-out),
-  built from observables and sealed labels under
+- **Public postmortems, reconstructed:** 20 cases (11 train, 9 held-out;
+  3 of them ambiguous), built from observables and sealed labels under
   [ADR-0020](adr/0020-postmortem-fixtures.md); ambiguous cases follow
   [ADR-0021](adr/0021-ambiguous-postmortem-cases.md). Scored with wasitus
   built from commit `2913f6e`
@@ -55,13 +55,14 @@ kept separate and are not in the combined totals.
   standard postmortems and all 8 correct demo runs named the expected
   side-specific cause (`dependency`, `expiry`, `limit`, `account`, `traffic`
   or `change`).
-- **Confidence calibration:**
+- **Confidence calibration**, over the same 28 combined verdicts (ambiguous
+  cases and the no-changes runs are left out):
 
   | confidence | decided | right | wrong | UNKNOWN |
   |---|---:|---:|---:|---:|
   | high | 5 | 5 (100%) | 0 | 0 |
   | medium | 20 | 20 (100%) | 0 | 0 |
-  | low | 0 | — | — | 13 |
+  | low | 0 | — | — | 3 |
 
   High and medium are both 100% right on decided verdicts, so the ordering
   required by §5c is **not yet demonstrated**: there are no wrong high or
