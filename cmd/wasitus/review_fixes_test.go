@@ -11,6 +11,7 @@ import (
 
 	"github.com/alloteyphil/wasitus/internal/bundle"
 	"github.com/alloteyphil/wasitus/internal/collector"
+	"github.com/alloteyphil/wasitus/internal/config"
 	"github.com/alloteyphil/wasitus/internal/correlate"
 	"github.com/alloteyphil/wasitus/internal/event"
 	"github.com/alloteyphil/wasitus/internal/traffic"
@@ -268,5 +269,83 @@ func TestFailedDeployNearTheRise(t *testing.T) {
 	got := rankChangesAgainstRise([]event.Event{failed, staging}, in, time.Hour)
 	if len(got) != 1 || got[0].Change.ID != "failed-deploy" {
 		t.Errorf("changes near the rise = %+v, want only the failed deploy", got)
+	}
+}
+
+// surgingTraffic is a steady 100 requests per bucket before the window and
+// 1000 in it, with the same error rate.
+type surgingTraffic struct{}
+
+func (surgingTraffic) Name() string { return "signoz" }
+
+func (surgingTraffic) TrafficBuckets(_ context.Context, w event.Window, step time.Duration) (map[string][]collector.TrafficBucket, []string, error) {
+	var out []collector.TrafficBucket
+	for at := w.From; at.Before(w.To); at = at.Add(step) {
+		b := collector.TrafficBucket{Start: at, Requests: 100, Errors: 1}
+		if !at.Before(blameT0) {
+			b.Requests, b.Errors = 1000, 10
+		}
+		out = append(out, b)
+	}
+	return map[string][]collector.TrafficBucket{"orders-service": out}, nil, nil
+}
+
+// TestTruncatedLookbackCapsASurge: a surge confirmed against part of the
+// earlier errors is at most medium, and the evidence says why.
+func TestTruncatedLookbackCapsASurge(t *testing.T) {
+	win := event.Window{From: blameT0, To: blameT0.Add(30 * time.Minute)}
+	for _, tt := range []struct {
+		name string
+		err  error
+		conf verdict.Confidence
+	}{
+		{"all read", nil, verdict.ConfidenceHigh},
+		{"part read", collector.ErrTruncated, verdict.ConfidenceMedium},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			src := analysisSources{Errors: reviewErrors{noise: true, baseErr: tt.err}, Traffic: surgingTraffic{}, Now: win.To}
+			got := analyzeIncident(context.Background(), src, runState{}, analysisConfig{Lookback: time.Hour}, nil, win, nil).Decision
+			if got == nil || got.Label() != "EXTERNAL / traffic" || got.Confidence != tt.conf {
+				t.Fatalf("verdict = %+v, want EXTERNAL / traffic at %s", got, tt.conf)
+			}
+			if named := strings.Contains(strings.Join(got.Evidence, "\n"), "too many errors before the window"); named != (tt.err != nil) {
+				t.Errorf("partial mix named: %v, evidence %q", named, got.Evidence)
+			}
+		})
+	}
+}
+
+// TestGitHubEnvironmentsReachTheCollector: sources.github.environments
+// decides which deployments count.
+func TestGitHubEnvironmentsReachTheCollector(t *testing.T) {
+	fakeGitHubAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/statuses"):
+			fmt.Fprint(w, `[{"state":"success"}]`)
+		case strings.HasSuffix(r.URL.Path, "/deployments"):
+			fmt.Fprint(w, `[{"id":1,"environment":"staging","created_at":"2026-11-26T09:10:00Z"}]`)
+		default:
+			fmt.Fprint(w, `[]`)
+		}
+	})
+	lookup := func(string) (string, bool) { return "fake-token-for-tests", true }
+	for _, tt := range []struct {
+		environments []string
+		notLive      string
+	}{
+		{nil, "environment staging"},
+		{[]string{"staging"}, ""},
+	} {
+		c, err := newGitHubCollector(&config.GitHub{TokenEnv: "T", Repos: []string{"alloteyphil/wasitus"}, Environments: tt.environments}, nil, lookup)
+		if err != nil {
+			t.Fatal(err)
+		}
+		events, err := c.Collect(context.Background(), event.Window{From: blameT0, To: blameT0.Add(time.Hour)})
+		if err != nil || len(events) != 1 {
+			t.Fatalf("events %v, err %v", events, err)
+		}
+		if got := events[0].Attrs[correlate.AttrNotLive]; got != tt.notLive {
+			t.Errorf("environments %v: not live %q, want %q", tt.environments, got, tt.notLive)
+		}
 	}
 }

@@ -37,10 +37,12 @@ wrong side, or hide the right one, without any warning:
    - A production deployment whose state is `failure` or `error` may have gone
      live before a later step failed, so it is neither live nor "not live". The
      attribute `failed_deploy` marks it. It is never blamed, but it is scored
-     like a candidate and named on every verdict. When it scores at least 0.6
-     and no other change scores higher, `code` and `AccessDenied` errors give
-     UNKNOWN: blaming the other change would be a guess. When another change
-     does score higher, that one is blamed, at most at medium.
+     like a candidate and, if made before the first symptom, named on every
+     verdict. (One made after it is a late change like any other: counted only
+     when no change is a candidate.) When it scores at least 0.6 and no other
+     change scores higher, `code` and `AccessDenied` errors give UNKNOWN:
+     blaming the other change would be a guess. When another change does score
+     higher, that one is blamed, at most at medium.
 2. **A first-label match needs a private name.** `wallet-service.payments`,
    `*.svc`, `*.svc.<cluster domain>` and names ending in `.local`,
    `.internal`, `.consul`, `.lan` or `.localdomain` are ours when the first

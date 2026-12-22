@@ -100,8 +100,9 @@ type Input struct {
 
 	// FailedDeploys are production deployments that failed, scored like
 	// Candidates. Whether one reached production is unknown, so it is never
-	// blamed; but every verdict's evidence names it, and no other change is
-	// blamed when one explains the errors at least as well (ADR-0022).
+	// blamed; but every verdict's evidence names it (those after FirstSymptom
+	// are in LateChanges instead), and no other change is blamed when one
+	// explains the errors at least as well (ADR-0022).
 	FailedDeploys []correlate.Candidate
 
 	// ProviderIncidents are incidents providers declared on their status

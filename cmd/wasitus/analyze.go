@@ -228,7 +228,10 @@ func analyzeIncident(
 			baseSamples, w4, err := src.Errors.ErrorSamples(ctx, lbWin)
 			appendPrefixed(&out.Warnings, src.Errors.Name()+": ", w4)
 			// Part of the samples, spread over the lookback, is enough for the
-			// ongoing test and at worst makes the mix look less stable.
+			// ongoing test. The error mix can come out wrong either way: with
+			// the most common class undercounted, a real shift can look stable
+			// and confirm a surge. So on a spike the evidence says the mix is
+			// partial, and confidence is at most medium.
 			truncated := errors.Is(err, collector.ErrTruncated)
 			missing.BaselineErrorsTruncated = truncated && spike
 			if err != nil && !truncated {
