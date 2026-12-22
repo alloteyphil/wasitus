@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/alloteyphil/wasitus/internal/collector"
 	"github.com/alloteyphil/wasitus/internal/redact"
 )
 
@@ -40,6 +41,10 @@ var (
 
 	// ErrForbidden is returned when SigNoz answers 403 (key lacks viewer access).
 	ErrForbidden = errors.New("forbidden: API key lacks permission for this resource")
+
+	// errTooLarge is returned for a response over maxBody. A raw query then
+	// asks for a shorter time range.
+	errTooLarge = errors.New("response is larger")
 )
 
 // VersionInfo is the response of GET /api/v1/version.
@@ -195,7 +200,7 @@ func (c *Client) do(ctx context.Context, method string, u *url.URL, reqBody []by
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, collector.RequestError(ctx, err)
 	}
 	defer resp.Body.Close()
 
@@ -205,10 +210,10 @@ func (c *Client) do(ctx context.Context, method string, u *url.URL, reqBody []by
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
-		return nil, fmt.Errorf("read response: %w", err)
+		return nil, fmt.Errorf("read response: %w", collector.RequestError(ctx, err))
 	}
 	if int64(len(body)) > limit {
-		return nil, fmt.Errorf("response is larger than %d bytes", limit)
+		return nil, fmt.Errorf("%w than %d bytes", errTooLarge, limit)
 	}
 	if err := checkStatus(resp.StatusCode, body); err != nil {
 		return nil, err
@@ -268,6 +273,9 @@ func endpointError(method string, u *url.URL, err error) error {
 	return fmt.Errorf("%s %s: %w", method, u.Path, err)
 }
 
+// isFatalAuthOrContext reports whether err dooms further requests: bad
+// credentials, or the run's own context cancelled or expired. One request's
+// timeout does not count (collector.RequestError).
 func isFatalAuthOrContext(err error) bool {
 	return errors.Is(err, ErrUnauthorized) ||
 		errors.Is(err, ErrForbidden) ||

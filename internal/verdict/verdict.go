@@ -139,10 +139,13 @@ type Input struct {
 // Missing flags inputs that could not be read, so their zero values mean
 // "unknown" rather than "none observed".
 type Missing struct {
-	Errors         bool // window error samples (spans or logs) were not fully read
-	Traffic        bool // window or baseline traffic was not fully read
-	BaselineErrors bool // the error mix before the window was not fully read
-	Changes        bool // at least one change source (GitHub, changes file) failed
+	Errors bool // window error samples (spans or logs) were not fully read
+	// ErrorsTruncated: there were more window errors than the source may
+	// read, so class shares and counts come from part of them (ADR-0022).
+	ErrorsTruncated bool
+	Traffic         bool // window or baseline traffic was not fully read
+	BaselineErrors  bool // the error mix before the window was not fully read
+	Changes         bool // at least one change source (GitHub, changes file) failed
 	// StatusPages: a status page could not be read. Named in the evidence,
 	// but it does not cap confidence: status pages never decide a verdict
 	// that has error samples.
@@ -173,7 +176,7 @@ type ProviderIncident struct {
 
 // Any reports whether any input is missing.
 func (m Missing) Any() bool {
-	return m.Errors || m.Traffic || m.BaselineErrors || m.Changes
+	return m.Errors || m.ErrorsTruncated || m.Traffic || m.BaselineErrors || m.Changes
 }
 
 // evidence returns one line per missing input other than Errors, which
@@ -181,6 +184,9 @@ func (m Missing) Any() bool {
 // carries the error counts, so unread traffic hides a rise in errors too.
 func (m Missing) evidence(noErrorSource bool) []string {
 	var ev []string
+	if m.ErrorsTruncated {
+		ev = append(ev, "there were too many errors to read them all, so the shares come from part of them")
+	}
 	switch {
 	case m.Traffic && noErrorSource:
 		ev = append(ev, "traffic could not be read, so neither a traffic surge nor a rise in errors was checked")

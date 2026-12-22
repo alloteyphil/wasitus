@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -45,7 +46,8 @@ func (s recordingErrors) ErrorSamples(ctx context.Context, w event.Window) ([]co
 	samples, warnings, err := s.ErrorSource.ErrorSamples(ctx, w)
 	// Copies: the bundle is redacted in place later, and the live run must
 	// keep its own data.
-	q := bundle.ErrorQuery{From: w.From, To: w.To, Samples: slices.Clone(samples), Warnings: slices.Clone(warnings)}
+	q := bundle.ErrorQuery{From: w.From, To: w.To, Samples: slices.Clone(samples), Warnings: slices.Clone(warnings),
+		Truncated: errors.Is(err, collector.ErrTruncated)}
 	if err != nil {
 		q.Error = err.Error()
 	}

@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alloteyphil/wasitus/internal/collector"
 	"github.com/alloteyphil/wasitus/internal/event"
 )
 
@@ -417,8 +418,8 @@ func TestErrorSpansUnsplittableWarning(t *testing.T) {
 	c.rawPageLimit = 2
 	w, _ := event.NewWindow(ts, ts.Add(time.Millisecond))
 	samples, warns, err := c.ErrorSpans(context.Background(), w)
-	if err != nil {
-		t.Fatalf("ErrorSpans() error = %v", err)
+	if !errors.Is(err, collector.ErrTruncated) {
+		t.Fatalf("ErrorSpans() error = %v, want ErrTruncated", err)
 	}
 	if len(samples) != 2 {
 		t.Errorf("got %d samples, want 2", len(samples))
@@ -945,8 +946,8 @@ func TestRawQueryPageCapStopsAmplification(t *testing.T) {
 	c.rawPageLimit = 2
 
 	samples, warns, err := c.ErrorSpans(context.Background(), testWindow(t))
-	if err != nil {
-		t.Fatalf("ErrorSpans() error = %v", err)
+	if !errors.Is(err, collector.ErrTruncated) {
+		t.Fatalf("ErrorSpans() error = %v, want ErrTruncated", err)
 	}
 	if got := int(calls.Load()); got > maxRawPages {
 		t.Errorf("made %d requests, want <= %d", got, maxRawPages)

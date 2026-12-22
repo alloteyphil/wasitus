@@ -4,14 +4,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
 
+	"github.com/alloteyphil/wasitus/internal/collector"
 	"github.com/alloteyphil/wasitus/internal/event"
 )
 
-// maxSplitDepth caps recursive time-range splitting for raw queries, and
+// maxSplitDepth caps time-range splitting for raw queries, and
 // maxRawPages caps the total number of raw query requests per call so a dense
 // burst or misbehaving proxy cannot trigger exponential request amplification.
 const (
@@ -138,10 +140,20 @@ func extractWarnings(w *queryWarnData) []string {
 	return dedupeStrings(out)
 }
 
+// rawRange is a time range still to read, in Unix milliseconds.
+type rawRange struct {
+	start, end int64
+	depth      int
+}
+
 // queryRaw executes a raw traces or logs query over w. Because SigNoz's raw
 // nextCursor skips rows that share a millisecond (ADR-0007), whenever a page
-// hits rawPageLimit rows this splits the time range in half with inclusive
-// boundaries and deduplicates rows using keyFn.
+// hits rawPageLimit rows, or is too large to read, this splits the time range
+// in half with inclusive boundaries and deduplicates rows using keyFn.
+//
+// Ranges are read level by level, not one half to the end first, so when
+// maxRawPages runs out the rows read still cover the whole of w. The error is
+// then collector.ErrTruncated. Rows read before any error are returned with it.
 func (c *Client) queryRaw(ctx context.Context, w event.Window, signal, filterExpr string, keyFn func(rawRow) string) ([]rawRow, []string, error) {
 	startMs := w.From.UTC().UnixMilli()
 	endMs := w.To.UTC().UnixMilli()
@@ -151,36 +163,63 @@ func (c *Client) queryRaw(ctx context.Context, w event.Window, signal, filterExp
 	if endMs <= startMs {
 		return nil, nil, nil
 	}
-
-	var rows []rawRow
-	var warnings []string
-	seen := make(map[string]struct{})
-	// Reserve 1 request for the root query; each split reserves 2 more up front
-	// so left/right halves always run as a pair and total requests stay <= maxRawPages.
-	budget := maxRawPages - 1
-	err := c.queryRawRange(ctx, startMs, endMs, 0, &budget, signal, filterExpr, keyFn, seen, &rows, &warnings)
-	return rows, dedupeStrings(warnings), err
-}
-
-func (c *Client) queryRawRange(
-	ctx context.Context,
-	startMs, endMs int64,
-	depth int,
-	budget *int,
-	signal, filterExpr string,
-	keyFn func(rawRow) string,
-	seen map[string]struct{},
-	rows *[]rawRow,
-	warnings *[]string,
-) error {
 	limit := c.rawPageLimit
 	if limit <= 0 {
 		limit = DefaultRawPageLimit
 	}
-	req := queryRangeRequest{
+
+	var rows []rawRow
+	var warnings []string
+	truncated := false
+	seen := make(map[string]struct{})
+	// Reserve 1 request for the root query; each split reserves 2 more up front
+	// so left/right halves always run as a pair and total requests stay <= maxRawPages.
+	budget := maxRawPages - 1
+	for todo := []rawRange{{start: startMs, end: endMs}}; len(todo) > 0; todo = todo[1:] {
+		r := todo[0]
+		pageRows, warns, err := c.queryRawPage(ctx, r, signal, filterExpr, limit)
+		warnings = append(warnings, warns...)
+		tooLarge := errors.Is(err, errTooLarge)
+		if err != nil && !tooLarge {
+			return rows, dedupeStrings(warnings), err
+		}
+		if tooLarge || len(pageRows) >= limit {
+			if r.end-r.start > 1 && r.depth < maxSplitDepth && budget >= 2 {
+				budget -= 2
+				mid := r.start + (r.end-r.start)/2
+				todo = append(todo, rawRange{r.start, mid, r.depth + 1}, rawRange{mid, r.end, r.depth + 1})
+				continue
+			}
+			if tooLarge {
+				return rows, dedupeStrings(warnings), err // nothing was read for this range
+			}
+			truncated = true
+			warnings = append(warnings, fmt.Sprintf(
+				"signoz %s query hit the %d-row page limit between %d and %d ms and could not split further; results may be incomplete",
+				signal, limit, r.start, r.end))
+		}
+		for _, row := range pageRows {
+			if k := keyFn(row); k != "" {
+				if _, dup := seen[k]; dup {
+					continue
+				}
+				seen[k] = struct{}{}
+			}
+			rows = append(rows, row)
+		}
+	}
+	if truncated {
+		return rows, dedupeStrings(warnings), fmt.Errorf("%s query: %w", signal, collector.ErrTruncated)
+	}
+	return rows, dedupeStrings(warnings), nil
+}
+
+// queryRawPage reads one page of raw rows in r.
+func (c *Client) queryRawPage(ctx context.Context, r rawRange, signal, filterExpr string, limit int) ([]rawRow, []string, error) {
+	payload, warns, err := c.queryRange(ctx, queryRangeRequest{
 		SchemaVersion: "v1",
-		Start:         startMs,
-		End:           endMs,
+		Start:         r.start,
+		End:           r.end,
 		RequestType:   "raw",
 		CompositeQuery: compositeQuery{
 			Queries: []queryEnvelope{{
@@ -193,43 +232,12 @@ func (c *Client) queryRawRange(
 				},
 			}},
 		},
-	}
-	payload, warns, err := c.queryRange(ctx, req)
-	*warnings = append(*warnings, warns...)
+	})
 	if err != nil {
-		return err
+		return nil, warns, err
 	}
-
-	pageRows, err := decodeRawRows(payload.Data.Results)
-	if err != nil {
-		return err
-	}
-
-	if len(pageRows) >= limit {
-		if endMs-startMs > 1 && depth < maxSplitDepth && *budget >= 2 {
-			*budget -= 2
-			mid := startMs + (endMs-startMs)/2
-			if err := c.queryRawRange(ctx, startMs, mid, depth+1, budget, signal, filterExpr, keyFn, seen, rows, warnings); err != nil {
-				return err
-			}
-			return c.queryRawRange(ctx, mid, endMs, depth+1, budget, signal, filterExpr, keyFn, seen, rows, warnings)
-		}
-		*warnings = append(*warnings, fmt.Sprintf(
-			"signoz %s query hit the %d-row page limit between %d and %d ms and could not split further; results may be incomplete",
-			signal, limit, startMs, endMs))
-	}
-
-	for _, r := range pageRows {
-		k := keyFn(r)
-		if k != "" {
-			if _, dup := seen[k]; dup {
-				continue
-			}
-			seen[k] = struct{}{}
-		}
-		*rows = append(*rows, r)
-	}
-	return nil
+	rows, err := decodeRawRows(payload.Data.Results)
+	return rows, warns, err
 }
 
 func decodeRawRows(results []json.RawMessage) ([]rawRow, error) {

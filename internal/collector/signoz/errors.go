@@ -33,7 +33,7 @@ type ErrorSample = collector.ErrorSample
 // and deduplicating by span_id (ADR-0007).
 func (c *Client) ErrorSpans(ctx context.Context, w event.Window) ([]ErrorSample, []string, error) {
 	rows, warns, err := c.queryRaw(ctx, w, "traces", errorSpansFilter, spanDedupeKey)
-	if err != nil {
+	if err != nil && !errors.Is(err, collector.ErrTruncated) {
 		return nil, warns, err
 	}
 	samples := make([]ErrorSample, 0, len(rows))
@@ -45,7 +45,7 @@ func (c *Client) ErrorSpans(ctx context.Context, w event.Window) ([]ErrorSample,
 		samples = append(samples, s)
 	}
 	sortErrorSamples(samples)
-	return samples, warns, nil
+	return samples, warns, err // nil or ErrTruncated
 }
 
 // ErrorLogs fetches all error logs (severity_number >= 17 OR
@@ -53,7 +53,7 @@ func (c *Client) ErrorSpans(ctx context.Context, w event.Window) ([]ErrorSample,
 // time range whenever a page fills up and deduplicating by log id (ADR-0007).
 func (c *Client) ErrorLogs(ctx context.Context, w event.Window) ([]ErrorSample, []string, error) {
 	rows, warns, err := c.queryRaw(ctx, w, "logs", errorLogsFilter, logDedupeKey)
-	if err != nil {
+	if err != nil && !errors.Is(err, collector.ErrTruncated) {
 		return nil, warns, err
 	}
 	samples := make([]ErrorSample, 0, len(rows))
@@ -65,12 +65,13 @@ func (c *Client) ErrorLogs(ctx context.Context, w event.Window) ([]ErrorSample, 
 		samples = append(samples, s)
 	}
 	sortErrorSamples(samples)
-	return samples, warns, nil
+	return samples, warns, err // nil or ErrTruncated
 }
 
 // ErrorSamples fetches both error spans and error logs in w and returns them
 // sorted chronologically. If one signal fails (for example, logs are not
 // collected), samples from the other signal are still returned with the error.
+// The error is collector.ErrTruncated only when nothing worse happened.
 func (c *Client) ErrorSamples(ctx context.Context, w event.Window) ([]ErrorSample, []string, error) {
 	spans, spanWarns, spanErr := c.ErrorSpans(ctx, w)
 	if spanErr != nil && isFatalAuthOrContext(spanErr) {
@@ -82,6 +83,14 @@ func (c *Client) ErrorSamples(ctx context.Context, w event.Window) ([]ErrorSampl
 	samples = append(samples, logs...)
 	sortErrorSamples(samples)
 	warns := dedupeStrings(append(spanWarns, logWarns...))
+	// A failure outranks truncation: a caller that accepts truncated samples
+	// must not accept a signal that was never read.
+	switch {
+	case spanErr != nil && errors.Is(logErr, collector.ErrTruncated):
+		return samples, warns, spanErr
+	case logErr != nil && errors.Is(spanErr, collector.ErrTruncated):
+		return samples, warns, logErr
+	}
 	return samples, warns, errors.Join(spanErr, logErr)
 }
 

@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -155,7 +156,10 @@ func analyzeIncident(
 		var err error
 		samples, w1, err = src.Errors.ErrorSamples(ctx, win)
 		appendPrefixed(&out.Warnings, src.Errors.Name()+": ", w1)
-		if err != nil {
+		switch {
+		case errors.Is(err, collector.ErrTruncated):
+			missing.ErrorsTruncated = true // the source's warnings say so
+		case err != nil:
 			out.Failures = append(out.Failures, fmt.Errorf("%s: error samples: %w", src.Errors.Name(), err))
 			missing.Errors = true
 		}
