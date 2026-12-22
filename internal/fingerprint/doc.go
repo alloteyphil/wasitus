@@ -127,11 +127,11 @@
 //     fall back to the outbound rule: dependency when the sample is a
 //     client call, code otherwise.
 //   - Host names. Our hosts are the InternalHosts entries (plus .domain
-//     suffixes), any host whose first DNS label is one of them (Kubernetes
-//     names like "wallet-service.payments.svc.cluster.local"), and private,
-//     loopback and link-local IPs. A public IP, or any other name, is a third
-//     party unless listed in config internal_hosts. The first-label match
-//     also makes "orders-service.someone-else.test" ours.
+//     suffixes), any private name whose first DNS label is one of them
+//     (Kubernetes names like "wallet-service.payments.svc.cluster.local" or
+//     "wallet-service.payments", but not "wallet-service.com"), and private, loopback and link-local IPs. A
+//     public IP, or any other name ("wallet-service.example.com"), is a third
+//     party unless listed in config internal_hosts.
 //   - Relayed evidence. Our services pass a provider's 402 or 429 back up the
 //     chain as a bare status, and its "ServiceUnavailable" as a word with no
 //     URL; our own service may send the same. Those rules need corroboration
@@ -146,7 +146,9 @@
 //   - Specific words without a peer. The account words (AccountSuspended) and
 //     limit words (RateLimited, quota exceeded) match whichever service
 //     reports them and need no corroboration: our own code rarely says them.
-//     A user rule can override this for a service that does.
+//     A user rule can override this for a service that does. Plain words our
+//     own code does say ("token has expired", "too many requests") need a
+//     third-party peer or corroboration.
 //
 // # Corroboration
 //

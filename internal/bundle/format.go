@@ -81,6 +81,9 @@ type ErrorQuery struct {
 	Samples  []collector.ErrorSample `json:"samples"`
 	Warnings []string                `json:"warnings,omitempty"`
 	Error    string                  `json:"error,omitempty"` // set when the query failed
+	// Truncated means Error is collector.ErrTruncated: Samples are usable
+	// but not every error.
+	Truncated bool `json:"truncated,omitempty"`
 }
 
 // TrafficQuery is one TrafficBuckets call and its answer.

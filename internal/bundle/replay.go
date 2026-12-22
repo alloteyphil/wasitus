@@ -44,6 +44,9 @@ func (s errorSource) Name() string { return s.name }
 func (s errorSource) ErrorSamples(_ context.Context, w event.Window) ([]collector.ErrorSample, []string, error) {
 	for _, q := range s.queries {
 		if q.From.Equal(w.From) && q.To.Equal(w.To) {
+			if q.Truncated {
+				return q.Samples, q.Warnings, collector.ErrTruncated
+			}
 			return q.Samples, q.Warnings, answerErr(q.Error)
 		}
 	}

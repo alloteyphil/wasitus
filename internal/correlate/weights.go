@@ -15,6 +15,17 @@ import (
 // set of keys in DefaultWeights().ChangeTypes.
 const AttrChangeType = "change_type"
 
+// AttrNotLive is the event attribute a collector sets on a change that did
+// not reach production, holding the reason ("environment staging"). Such a
+// change stays on the timeline, but Rank never makes it a candidate (ADR-0022).
+const AttrNotLive = "not_live"
+
+// AttrFailedDeploy is the event attribute a collector sets on a production
+// deployment that failed, holding its state. It may have reached production
+// before it failed (a later smoke test, a half-finished rollout) or not, so
+// Rank leaves it out and RankFailed ranks it apart (ADR-0022).
+const AttrFailedDeploy = "failed_deploy"
+
 // UnknownTypeWeight is the type weight of a change whose type is missing or
 // not listed in Weights.ChangeTypes: neither trusted nor dismissed.
 const UnknownTypeWeight = 0.5

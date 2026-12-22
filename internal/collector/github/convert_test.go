@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/alloteyphil/wasitus/internal/correlate"
 	"github.com/alloteyphil/wasitus/internal/event"
 )
 
@@ -119,7 +120,7 @@ func TestDeploymentTitleFallbacks(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			e := tt.d.event(repo, "wallet-service", tt.s)
+			e := tt.d.event(repo, "wallet-service", tt.s, Live{})
 			if e.Title != tt.want || e.Link != tt.link {
 				t.Errorf("title %q link %q, want %q and %q", e.Title, e.Link, tt.want, tt.link)
 			}
@@ -132,7 +133,7 @@ func TestDeploymentTitleFallbacks(t *testing.T) {
 
 func TestPullTitleFallback(t *testing.T) {
 	merged := time.Date(2026, 11, 26, 17, 0, 0, 0, time.UTC)
-	e := pullRequest{Number: 3, Title: " \n ", MergedAt: &merged}.event(repo, "")
+	e := pullRequest{Number: 3, Title: " \n ", MergedAt: &merged}.event(repo, "", Live{})
 	if e.Title != "Merged PR #3" {
 		t.Errorf("title = %q", e.Title)
 	}
@@ -171,6 +172,8 @@ func FuzzConvert(f *testing.F) {
 		"", "null", "[]", "{}", "[null]", `[{}]`, `"text"`,
 		`[{"number":1,"title":"docs: x","merged_at":"2026-11-26T17:00:00Z","updated_at":"2026-11-26T17:00:00Z"}]`,
 		`[{"number":-1,"title":"\u001b[2J","merged_at":"2026-11-26T17:00:00+05:00","user":{"login":"\n"}}]`,
+		`[{"number":1,"merged_at":"2026-11-26T17:00:00Z","base":{"ref":"a\nb","repo":{"default_branch":"main"}}}]`,
+		`[{"number":1,"merged_at":"2026-11-26T17:00:00Z","base":{"ref":"a","repo":null}}]`,
 		`[{"merged_at":"0001-01-01T00:00:00Z"}]`,
 		`[{"id":1,"created_at":"2026-11-26T17:00:00Z","ref":"","environment":"","sha":"éééééééé"}]`,
 		`[{"id":1,"draft":false,"published_at":"2026-11-26T17:00:00Z","tag_name":""}]`,
@@ -199,7 +202,7 @@ func FuzzConvert(f *testing.F) {
 			}
 		}
 
-		events, _, err := pullEvents(repo, "orders-service", data, window)
+		events, _, err := pullEvents(repo, "orders-service", data, window, Live{})
 		check("pulls", events, err)
 
 		deps, _, err := deploymentsIn(data, window)
@@ -209,7 +212,7 @@ func FuzzConvert(f *testing.F) {
 		}
 		var depEvents []event.Event
 		for _, d := range deps {
-			depEvents = append(depEvents, d.event(repo, "orders-service", status))
+			depEvents = append(depEvents, d.event(repo, "orders-service", status, Live{}))
 		}
 		check("deployments", depEvents, err)
 
@@ -223,4 +226,89 @@ func FuzzConvert(f *testing.F) {
 			t.Errorf("apiMessage = %q", msg)
 		}
 	})
+}
+
+func TestDeploymentNotLive(t *testing.T) {
+	listed := Live{Environments: []string{"Lab"}}
+	tests := []struct {
+		name       string
+		env, state string
+		transient  bool
+		live       Live
+		want       string
+	}{
+		{"production", "production", "success", false, Live{}, ""},
+		{"an unusual name counts", "lab", "success", false, Live{}, ""},
+		{"replaced since, but it was live", "production", "inactive", false, Live{}, ""},
+		{"rolling out now", "production", "in_progress", false, Live{}, ""},
+		{"state not read", "production", "unknown", false, Live{}, ""},
+		{"staging", "staging", "success", false, Live{}, "environment staging"},
+		{"a word in the name", "eu-staging-2", "success", false, Live{}, "environment eu-staging-2"},
+		{"not a whole word", "devices", "success", false, Live{}, ""},
+		{"transient", "pr-12", "success", true, Live{}, "environment pr-12"},
+		{"failed, so it may be live", "production", "failure", false, Live{}, ""},
+		{"failed in staging", "staging", "failure", false, Live{}, "environment staging"},
+		{"pre-prod", "pre-prod", "success", false, Live{}, "environment pre-prod"},
+		{"pre-production", "eu Pre-Production", "success", false, Live{}, "environment eu Pre-Production"},
+		{"non-prod", "non-prod", "success", false, Live{}, "environment non-prod"},
+		{"non_production", "non_production", "success", false, Live{}, "environment non_production"},
+		{"nonprod", "nonprod", "success", false, Live{}, "environment nonprod"},
+		{"a region before prod", "eu-prod", "success", false, Live{}, ""},
+		{"not started", "production", "queued", false, Live{}, "deployment state queued"},
+		{"listed, ignoring case", "lab", "success", false, listed, ""},
+		{"listed wins over the name", "staging", "success", false, Live{Environments: []string{"staging"}}, ""},
+		{"not listed", "production", "success", false, listed, "environment production"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d := deployment{Environment: tt.env, Transient: tt.transient}
+			if got := d.notLive(tt.state, tt.live); got != tt.want {
+				t.Errorf("notLive() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestPullNotLive(t *testing.T) {
+	const page = `[{"number":5,"title":"add x","merged_at":"2026-11-26T17:00:00Z","updated_at":"2026-11-26T17:00:00Z",
+		"base":{"ref":"%s","repo":{"default_branch":"main"}}}]`
+	tests := []struct {
+		name, base string
+		live       Live
+		title, why string
+	}{
+		{"default branch", "main", Live{}, "Merged PR #5: add x", ""},
+		{"feature branch", "feature/checkout", Live{}, "Merged PR #5 into feature/checkout: add x", "merged into feature/checkout, not main"},
+		{"configured branch", "release", Live{Branches: []string{"release"}}, "Merged PR #5: add x", ""},
+		{"base unknown", "", Live{}, "Merged PR #5: add x", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			events, _, err := pullEvents(repo, "orders-service", []byte(strings.Replace(page, "%s", tt.base, 1)), window, tt.live)
+			if err != nil || len(events) != 1 {
+				t.Fatalf("events %v, err %v", events, err)
+			}
+			if got := events[0]; got.Title != tt.title || got.Attrs[correlate.AttrNotLive] != tt.why {
+				t.Errorf("title %q, not live %q; want %q and %q", got.Title, got.Attrs[correlate.AttrNotLive], tt.title, tt.why)
+			}
+		})
+	}
+}
+
+// TestFailedDeploymentIsMarkedApart: only a failure in production is one that
+// may have reached it.
+func TestFailedDeploymentIsMarkedApart(t *testing.T) {
+	for _, tt := range []struct{ env, state, failed, notLive string }{
+		{"production", "failure", "failure", ""},
+		{"production", "ERROR", "error", ""},
+		{"production", "success", "", ""},
+		{"production", "queued", "", "deployment state queued"},
+		{"staging", "failure", "", "environment staging"},
+	} {
+		got := deployment{Environment: tt.env}.event(repo, "orders-service", deploymentStatus{State: tt.state}, Live{}).Attrs
+		if got[correlate.AttrFailedDeploy] != tt.failed || got[correlate.AttrNotLive] != tt.notLive {
+			t.Errorf("%s %s: failed %q, not live %q; want %q and %q", tt.env, tt.state,
+				got[correlate.AttrFailedDeploy], got[correlate.AttrNotLive], tt.failed, tt.notLive)
+		}
+	}
 }

@@ -50,7 +50,8 @@ type TrafficSource interface {
 }
 
 // ErrorSource returns the error samples recorded in w, for fingerprinting.
-// Warnings and partial results work as for TrafficSource.
+// Warnings and partial results work as for TrafficSource. The error matches
+// ErrTruncated only when the samples are usable but not all of them.
 type ErrorSource interface {
 	Name() string
 	ErrorSamples(ctx context.Context, w event.Window) ([]ErrorSample, []string, error)

@@ -35,7 +35,9 @@ type Candidate struct {
 
 // Rank scores every change that happened at or before s.Start and no more
 // than w.Lookback earlier, and returns them best first. Events of other kinds
-// are ignored. It returns nil when no change qualifies.
+// are ignored, and so are changes that did not reach production (AttrNotLive)
+// or may not have (AttrFailedDeploy; see RankFailed).
+// It returns nil when no change qualifies.
 //
 // The order is fully deterministic: by score (highest first), then by Before
 // (closest to the symptom first), then by change ID, then by source.
@@ -43,9 +45,20 @@ type Candidate struct {
 // Rank does not validate w; call Weights.Validate first. With invalid weights
 // the scores are meaningless, but Rank still never panics.
 func Rank(s Symptom, events []event.Event, w Weights) []Candidate {
+	return rank(s, events, w, false)
+}
+
+// RankFailed is Rank for the failed production deployments alone
+// (AttrFailedDeploy): how well each would explain the symptom if it did reach
+// production.
+func RankFailed(s Symptom, events []event.Event, w Weights) []Candidate {
+	return rank(s, events, w, true)
+}
+
+func rank(s Symptom, events []event.Event, w Weights, failed bool) []Candidate {
 	var out []Candidate
 	for _, e := range events {
-		if e.Kind != event.KindChange {
+		if e.Kind != event.KindChange || e.Attrs[AttrNotLive] != "" || (e.Attrs[AttrFailedDeploy] != "") != failed {
 			continue
 		}
 		before := s.Start.Sub(e.Time) // saturates instead of overflowing for far-apart times

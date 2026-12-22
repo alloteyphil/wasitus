@@ -61,6 +61,25 @@ func TestParseGivesStableIDs(t *testing.T) {
 	}
 }
 
+// TestSameChangeToTwoServices: entries that differ only in service, kind or
+// type are different changes, so none may be dropped as a duplicate.
+func TestSameChangeToTwoServices(t *testing.T) {
+	const file = `
+- {time: 2026-11-26 10:00, title: Deployed v2.0.0, service: orders-service, change_type: deploy}
+- {time: 2026-11-26 10:00, title: Deployed v2.0.0, service: wallet-service, change_type: deploy}
+- {time: 2026-11-26 10:00, title: Deployed v2.0.0, service: wallet-service, change_type: config}
+- {time: 2026-11-26 10:00, title: Deployed v2.0.0, service: wallet-service, kind: external}
+- {time: 2026-11-26 10:00, title: Deployed v2.0.0, service: wallet-service, change_type: deploy}
+`
+	events, err := parse([]byte(file), plus1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := event.Dedupe(events); len(got) != 4 { // the last entry repeats the second
+		t.Errorf("%d events left after Dedupe, want 4: %+v", len(got), got)
+	}
+}
+
 func TestParseReportsBadEntriesButKeepsGoodOnes(t *testing.T) {
 	const doc = `
 - time: "2026-11-14 03:00"

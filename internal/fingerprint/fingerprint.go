@@ -65,9 +65,10 @@ type Options struct {
 	// "orders-service" or "localhost". A failed call to one of them is our
 	// own problem, not a third party's. Matching ignores case and ports. An
 	// entry that starts with a dot, such as ".svc.cluster.local", matches
-	// that domain and every host under it. A host whose first DNS label is an
-	// exact entry ("orders-service.shop.svc.cluster.local" for
-	// "orders-service") also matches, and private, loopback and link-local
+	// that domain and every host under it. A cluster name whose first DNS
+	// label is an exact entry ("orders-service.shop.svc.cluster.local" for
+	// "orders-service") also matches, but a public name such as
+	// "orders-service.example.com" does not; private, loopback and link-local
 	// IP addresses always count as ours.
 	InternalHosts []string
 }
@@ -236,6 +237,10 @@ func hostOf(addr string) string {
 	if i := strings.LastIndex(h, "@"); i >= 0 {
 		h = h[i+1:]
 	}
+	// Punctuation of the sentence around the address: no host holds it.
+	if i := strings.IndexAny(h, ",;!)}`"); i >= 0 {
+		h = h[:i]
+	}
 	if host, _, err := net.SplitHostPort(h); err == nil {
 		h = host
 	}
@@ -290,9 +295,34 @@ func (hs hostSet) contains(host string) bool {
 		return ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast()
 	}
 	// A cluster DNS name starts with the service name:
-	// "wallet-service.payments.svc.cluster.local" is wallet-service.
-	if label, _, ok := strings.Cut(host, "."); ok && hs.exact[label] {
+	// "wallet-service.payments.svc.cluster.local" is wallet-service. A public
+	// name does not count: a service called "api" does not make
+	// "api.stripe.com" ours (ADR-0022).
+	label, rest, ok := strings.Cut(host, ".")
+	return ok && hs.exact[label] && isClusterSuffix(rest)
+}
+
+// clusterSuffixes end the names that private DNS gives a service: Kubernetes
+// (with or without the cluster domain), Consul, and the usual private zones.
+var clusterSuffixes = []string{"svc", "local", "internal", "consul", "lan", "localdomain", "localhost"}
+
+// publicTLDs are the endings that make a name with two labels public. They
+// tell "mockpay.com" from the Kubernetes short name "mockpay.payments". Any
+// other ending counts as a namespace, also one that is a top-level domain too
+// ("app", "dev", "qa"): the first label is already one of our own names, and
+// calling our service a third party would hide our own failure (ADR-0022).
+var publicTLDs = map[string]bool{
+	"com": true, "net": true, "org": true, "edu": true, "gov": true, "mil": true,
+	"info": true, "biz": true, "io": true, "co": true, "ai": true,
+}
+
+// isClusterSuffix reports whether rest, what follows the first label of a
+// host, belongs to private cluster DNS: it holds a clusterSuffixes ending, or
+// is one label, a Kubernetes namespace, that is not in publicTLDs.
+func isClusterSuffix(rest string) bool {
+	last := rest[strings.LastIndex(rest, ".")+1:]
+	if slices.Contains(clusterSuffixes, last) || strings.Contains(rest, ".svc.") {
 		return true
 	}
-	return false
+	return last == rest && rest != "" && !publicTLDs[rest]
 }

@@ -348,6 +348,7 @@ func TestCollectDeployments(t *testing.T) {
 		Attrs: map[string]string{
 			"repo": repo, "change_type": "deploy", "environment": "staging", "ref": "v0.1.0",
 			"sha": "7569254a41867197a7f82037f652682dbebc1fdc", "state": "unknown",
+			"not_live": "environment staging",
 		},
 	})
 	if !slices.Contains(f.paths(), repoPath+"/deployments/9002/statuses?per_page=1") {
@@ -536,18 +537,20 @@ func TestCollectErrors(t *testing.T) {
 			routes: with(map[string]reply{
 				repoPath + "/deployments":               {file: "deployments.json"},
 				repoPath + "/deployments/9002/statuses": {body: `[{"state": 7}]`},
+				repoPath + "/deployments/9001/statuses": {body: "[]"},
 			}),
 			want:     []string{"GET " + repoPath + "/deployments/9002/statuses", "decode deployment statuses"},
-			requests: 4,
+			requests: 5, // the other deployment and the releases are still read
 		},
 		{
 			name: "deployment statuses not readable",
 			routes: with(map[string]reply{
 				repoPath + "/deployments":               {file: "deployments.json"},
 				repoPath + "/deployments/9002/statuses": {status: http.StatusInternalServerError, body: `{"message":"boom"}`},
+				repoPath + "/deployments/9001/statuses": {status: http.StatusInternalServerError, body: `{"message":"boom"}`},
 			}),
-			want:     []string{"GET " + repoPath + "/deployments/9002/statuses", "HTTP 500: boom"},
-			requests: 4,
+			want:     []string{"GET " + repoPath + "/deployments/9002/statuses", "HTTP 500: boom", "and 1 more deployment statuses"},
+			requests: 5,
 		},
 		{
 			name:     "malformed releases",
@@ -656,6 +659,55 @@ func TestPartialResults(t *testing.T) {
 	}
 	if got := ids(events); !slices.Equal(got, want) {
 		t.Errorf("ids = %v, want %v", got, want)
+	}
+}
+
+// TestDeploymentsSurviveFailures checks that a failed page or status loses no
+// deployment that was already read.
+func TestDeploymentsSurviveFailures(t *testing.T) {
+	const page2 = "/repositories/1/deployments?page=2"
+	next := map[string]string{"Link": `<{server}/repositories/1/deployments?page=2>; rel="next"`}
+	both := []string{"github:" + repo + ":deployment:9002", "github:" + repo + ":deployment:9001"}
+	list := `[{"id":9002,"ref":"main","environment":"lab","created_at":"2026-11-26T17:10:00Z"},
+		{"id":9001,"ref":"main","environment":"lab","created_at":"2026-11-26T16:55:00Z"}]`
+	ok := reply{body: `[{"state":"success"}]`}
+	limited := reply{status: http.StatusForbidden, header: map[string]string{"X-RateLimit-Remaining": "0"}}
+	tests := []struct {
+		name   string
+		routes map[string]reply
+		states []string
+	}{
+		{"second page fails", map[string]reply{
+			repoPath + "/deployments": {body: list, header: next}, page2: {status: http.StatusBadGateway},
+			repoPath + "/deployments/9002/statuses": ok, repoPath + "/deployments/9001/statuses": ok,
+		}, []string{"success", "success"}},
+		{"second page is rate limited", map[string]reply{
+			repoPath + "/deployments": {body: list, header: next}, page2: limited,
+		}, []string{"unknown", "unknown"}},
+		{"newest status fails", map[string]reply{
+			repoPath + "/deployments":               {body: list},
+			repoPath + "/deployments/9002/statuses": {status: http.StatusBadGateway}, repoPath + "/deployments/9001/statuses": ok,
+		}, []string{"unknown", "success"}},
+		{"newest status is rate limited", map[string]reply{
+			repoPath + "/deployments": {body: list}, repoPath + "/deployments/9002/statuses": limited,
+		}, []string{"unknown", "unknown"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, srv := serve(t, with(tt.routes))
+			events, err := newCollector(t, srv, "").Collect(context.Background(), window)
+			if err == nil {
+				t.Error("the failure was not reported")
+			}
+			if got := ids(events); !slices.Equal(got, both) {
+				t.Fatalf("ids = %v, want %v", got, both)
+			}
+			for i, want := range tt.states {
+				if got := events[i].Attrs["state"]; got != want {
+					t.Errorf("%s state = %q, want %q", events[i].ID, got, want)
+				}
+			}
+		})
 	}
 }
 
@@ -784,5 +836,39 @@ func TestOversizedResponse(t *testing.T) {
 	_, err = c.Collect(context.Background(), window)
 	if err == nil || !strings.Contains(err.Error(), "larger than") {
 		t.Errorf("err = %v, want a size error", err)
+	}
+}
+
+// TestOneSlowRepositoryDoesNotStopTheRest: a request that hits the client's
+// own timeout is that repository's failure, not the end of the run.
+func TestOneSlowRepositoryDoesNotStopTheRest(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.Contains(r.URL.Path, "/acme/slow/"):
+			select {
+			case <-release:
+			case <-r.Context().Done():
+			}
+		case strings.HasSuffix(r.URL.Path, "/pulls"):
+			_, _ = w.Write([]byte(`[{"number":5,"title":"add x","merged_at":"2026-11-26T17:00:00Z","updated_at":"2026-11-26T17:00:00Z"}]`))
+		default:
+			_, _ = w.Write([]byte(`[]`))
+		}
+	}))
+	defer srv.Close()
+	defer close(release)
+	client := srv.Client()
+	client.Timeout = 200 * time.Millisecond
+	c, err := New([]string{"acme/slow", repo}, "", srv.URL, client, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, err := c.Collect(context.Background(), window)
+	if err == nil || !strings.Contains(err.Error(), "acme/slow") {
+		t.Errorf("err = %v, want the slow repository's timeout", err)
+	}
+	if len(events) != 1 {
+		t.Errorf("events = %v, want the other repository's merge", ids(events))
 	}
 }

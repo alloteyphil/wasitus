@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"sync"
 
+	"github.com/alloteyphil/wasitus/internal/collector"
 	"github.com/alloteyphil/wasitus/internal/event"
 )
 
@@ -80,7 +81,8 @@ func (c *Collector) Collect(ctx context.Context, w event.Window) ([]event.Event,
 	spans, spanWarns, spanErr := c.client.ErrorSpans(ctx, w)
 	events = append(events, summarizeErrorSpans(spans)...)
 	warns = append(warns, spanWarns...)
-	if spanErr != nil {
+	// Truncation is already in the warnings; the timeline is still right.
+	if spanErr != nil && !errors.Is(spanErr, collector.ErrTruncated) {
 		errs = append(errs, spanErr)
 	}
 

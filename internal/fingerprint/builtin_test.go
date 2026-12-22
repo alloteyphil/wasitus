@@ -139,8 +139,10 @@ func TestBuiltinRulesClassifyTheLab(t *testing.T) {
 		{"quota exceeded", Sample{Service: "orders-service", Message: "Quota exceeded for quota metric 'Requests' of service"}, ClassLimit, "limit-quota-exceeded"},
 		{"LimitExceededException", Sample{Service: "orders-service", Message: "LimitExceededException: Rate of requests exceeds the allowed throughput"}, ClassLimit, "limit-quota-exceeded"},
 		{"ExpiredToken", Sample{Service: "orders-service", Message: "ExpiredToken: The security token included in the request is expired"}, ClassExpiry, "expiry-token-or-key"},
-		{"token expired", Sample{Service: "orders-service", Message: "oauth2: token expired and refresh token is not set"}, ClassExpiry, "expiry-token-or-key"},
-		{"key expired", Sample{Service: "orders-service", Message: "signing failed: key expired"}, ClassExpiry, "expiry-token-or-key"},
+		{"token expired at the provider", Sample{Service: "orders-service", Message: `Get "https://api.mockpay.test/v1/me": oauth2: token expired and refresh token is not set`}, ClassExpiry, "expiry-token-or-key"},
+		{"token expired alone (Classify; Group needs corroboration)", Sample{Service: "orders-service", Message: "oauth2: token expired and refresh token is not set"}, ClassExpiry, "expiry-words-relayed"},
+		{"key expired alone", Sample{Service: "orders-service", Message: "signing failed: key expired"}, ClassExpiry, "expiry-words-relayed"},
+		{"rate limit words alone", Sample{Service: "storefront", Message: "rate limit exceeded"}, ClassLimit, "limit-words-relayed"},
 
 		// Fallbacks.
 		{"unknown failure calling a third party", Sample{Service: "wallet-service", Outbound: true, ServerAddress: "mockpay", HTTPStatus: 500}, ClassDependency, FallbackOutbound},
@@ -198,7 +200,7 @@ func fit(s *Sample, c condition) {
 		s.ExceptionType = "x" + c.exceptionTypeContains + "x"
 	}
 	if c.exceptionTypePrefix != "" {
-		s.ExceptionType = c.exceptionTypePrefix + "x"
+		s.ExceptionType = c.exceptionTypePrefix + "x" + c.exceptionTypeContains
 	}
 	if c.serverAddressContains != "" {
 		s.ServerAddress = c.serverAddressContains

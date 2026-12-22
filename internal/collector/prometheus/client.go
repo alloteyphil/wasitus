@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/alloteyphil/wasitus/internal/collector"
 	"github.com/alloteyphil/wasitus/internal/redact"
 )
 
@@ -313,12 +314,12 @@ func (c *Client) post(ctx context.Context, u *url.URL, form url.Values) ([]byte,
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, collector.RequestError(ctx, err)
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, c.maxBody+1))
 	if err != nil {
-		return nil, fmt.Errorf("read response: %w", err)
+		return nil, fmt.Errorf("read response: %w", collector.RequestError(ctx, err))
 	}
 	if int64(len(body)) > c.maxBody {
 		return nil, fmt.Errorf("response is larger than %d bytes", c.maxBody)
@@ -352,7 +353,8 @@ func errorMessage(r apiResponse) string {
 }
 
 // IsFatal reports whether err means further queries cannot succeed either:
-// bad credentials or a cancelled or expired context.
+// bad credentials or a cancelled or expired context. One request's own timeout
+// is not fatal (collector.RequestError).
 func IsFatal(err error) bool {
 	return errors.Is(err, ErrUnauthorized) || errors.Is(err, ErrForbidden) ||
 		errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)

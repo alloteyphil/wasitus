@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -31,7 +33,7 @@ type Config struct {
 	RulesFile string            `yaml:"rules_file"`
 	// InternalHosts are extra host names of our own systems ("billing-db", or
 	// ".corp.example" for a whole domain) whose failures are ours, not a
-	// third party's. Service names, hosts that start with a service name and
+	// third party's. Service names, cluster names that start with one and
 	// private IP addresses are already treated as ours.
 	InternalHosts []string `yaml:"internal_hosts"`
 	// Expiry lists certificates, domains and credentials to check (ADR-0014).
@@ -152,6 +154,12 @@ type SigNoz struct {
 type GitHub struct {
 	TokenEnv string   `yaml:"token_env"` // name of the env var holding a read-only token
 	Repos    []string `yaml:"repos"`
+	// Environments are the deployment environments that are production.
+	// Empty means every one without a non-production name (ADR-0022).
+	Environments []string `yaml:"environments"`
+	// Branches are branches whose merges reach production, besides each
+	// repository's default branch.
+	Branches []string `yaml:"branches"`
 }
 
 var (
@@ -309,7 +317,26 @@ func (c *Config) validate() error {
 			}
 		}
 	}
-	for repo, service := range c.Services {
+	if s.GitHub != nil {
+		for _, l := range []struct {
+			name string
+			list []string
+		}{{"environments", s.GitHub.Environments}, {"branches", s.GitHub.Branches}} {
+			for i, v := range l.list {
+				l.list[i] = strings.TrimSpace(v)
+				if l.list[i] == "" || hasControl(v) {
+					add("sources.github.%s: %q is not a name", l.name, v)
+				}
+			}
+		}
+	}
+	byRepo := make(map[string]string, len(c.Services))
+	for _, repo := range slices.Sorted(maps.Keys(c.Services)) {
+		service := c.Services[repo]
+		if prev, dup := byRepo[strings.ToLower(repo)]; dup && prev != service {
+			add("services: %q is listed twice, with different letter case and services", repo)
+		}
+		byRepo[strings.ToLower(repo)] = service
 		if !repoPattern.MatchString(repo) {
 			add("services: %q is not in owner/name form", repo)
 		}
@@ -445,8 +472,35 @@ func (c *Config) ChangesFilePath() string { return c.resolve(c.Sources.ChangesFi
 // against the config file's directory, or "" if not configured.
 func (c *Config) RulesFilePath() string { return c.resolve(c.RulesFile) }
 
-// ServiceFor returns the telemetry service name mapped to a repository, or "".
-func (c *Config) ServiceFor(repo string) string { return c.Services[repo] }
+// ServiceFor returns the telemetry service name mapped to a repository, or
+// "". Letter case is ignored, as GitHub ignores it in repository names.
+func (c *Config) ServiceFor(repo string) string {
+	if s, ok := c.Services[repo]; ok {
+		return s
+	}
+	for r, s := range c.Services {
+		if strings.EqualFold(r, repo) {
+			return s // validate allows only one service per name
+		}
+	}
+	return ""
+}
+
+// UnlistedServices returns, sorted, the repositories under services that
+// sources.github.repos does not list: likely a typo, because no change is
+// read from them. It is empty when GitHub is not configured.
+func (c *Config) UnlistedServices() []string {
+	if c.Sources.GitHub == nil {
+		return nil
+	}
+	var out []string
+	for _, r := range slices.Sorted(maps.Keys(c.Services)) {
+		if !slices.ContainsFunc(c.Sources.GitHub.Repos, func(l string) bool { return strings.EqualFold(l, r) }) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
 
 func (c *Config) resolve(p string) string {
 	if p == "" || filepath.IsAbs(p) {

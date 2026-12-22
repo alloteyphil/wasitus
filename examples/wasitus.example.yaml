@@ -55,6 +55,10 @@ sources:
   # github:
   #   token_env: GITHUB_TOKEN    # name of the variable, never the token itself
   #   repos: [alloteyphil/wasitus]
+  #   # Only changes that reached production can be blamed
+  #   # (docs/adr/0022-evidence-that-must-not-mislead.md).
+  #   environments: [production]   # default: all but staging, dev, preview and the like
+  #   branches: [release]          # merges that count, besides the default branch
 
 services:                      # repository -> telemetry service name
   alloteyphil/wasitus: orders-service
@@ -62,9 +66,10 @@ services:                      # repository -> telemetry service name
 # rules_file: rules.local.yaml # optional extra fingerprint rules (relative to this file)
 
 # Hosts of our own systems that are not service names, so their failures
-# count as ours, not a third party's. Service names, hosts that start with a
-# service name (wallet-service.payments.svc.cluster.local) and private IPs
-# are already ours. A leading dot matches a whole domain.
+# count as ours, not a third party's. Service names, cluster names that start
+# with one (wallet-service.payments.svc.cluster.local) and private IPs are
+# already ours; public names (wallet-service.example.com) are not. A leading
+# dot matches a whole domain.
 # internal_hosts: [billing-db, .corp.example]
 
 # Expiry checks (docs/adr/0014-expiry-checks.md). Only listed items are
