@@ -188,7 +188,7 @@ flowchart LR
 |---|---|---|---|
 | **v0.1** (shipped) | Prove the thesis | SigNoz (alerts+errors+traffic) + GitHub + changes file | Stranger installs and reproduces a verdict |
 | **v0.2** | Reach Prometheus shops + cheap externals | **Prometheus** (traffic + alert history from the `ALERTS` series; [ADR-0012](adr/0012-prometheus-source.md)); status-page JSON; cert/domain/token expiry checks; synthetic dependency probes | Non-SigNoz config documented; ≥1 traffic/alert scenario + ≥2 EXTERNAL scenarios green in CI |
-| **v0.3** | Prove it on incidents we did not stage | No new backend. Score verdicts against incidents whose cause was settled without wasitus (see §5c) | Published scorecard: ≥20 scored incidents from at least two of the §5c sources; wrong-side rate and UNKNOWN rate reported; every wrong-side verdict has a write-up and a regression fixture |
+| **v0.3** (scored Dec 2026) | Prove it on incidents we did not stage | No new backend. Score verdicts against incidents whose cause was settled without wasitus (see §5c) | Published scorecard: ≥20 scored incidents from at least two of the §5c sources; wrong-side rate and UNKNOWN rate reported; every wrong-side verdict has a write-up and a regression fixture |
 | **v0.4** | Fingerprints without SigNoz | **Grafana Loki** and/or **OTLP/HTTP** error logs/spans (errors capability); Slack Markdown output | S2/S3-style EXTERNAL class from non-SigNoz errors in CI |
 | **v0.5** | Commercial / cloud reach | **Datadog** collector (subset OK); AWS Health + CloudTrail | Datadog quickstart; S7-style red herring still passes with cloud noise |
 | **v1.0** | Agent- and team-ready | Optional third backend (e.g. New Relic or Elastic) only if demanded; opt-in AI summary (cannot change verdict); MCP server | All prior scenario contracts still pass; summary cites evidence only |
@@ -210,6 +210,12 @@ employer data, verdicts stay deterministic, AI never decides.
 The scenario suite proves the rules do what we designed; it cannot prove the
 design is right, because we wrote the incidents and the rules together. v0.3
 measures wasitus on incidents whose cause was settled by someone else.
+
+**Result (Dec 2026):** 28 scored incidents from sources 2 and 3 (23 distinct:
+five demo faults were scored twice), 0 wrong-side, 3 `UNKNOWN`
+([SCORECARD.md](SCORECARD.md), with its limits). Still open: source 1 (shadow
+mode on a real team's incidents), and whether high verdicts are right more
+often than medium ones.
 
 ### Sources, strongest first
 
@@ -352,7 +358,8 @@ In this order. Each item is its own pull request.
    does. Done 4 Dec 2026 (v2.15.0, the CI pin).
 
 Early in v0.3: **evidence bundles** (below), the safe way to run shadow mode
-and to turn postmortems into fixtures.
+and to turn postmortems into fixtures. *Done Dec 2026 (ADR-0017, PRs #78 to
+#81).*
 
 Later, after the first scorecard: everything else below.
 
@@ -424,7 +431,8 @@ evidence (§5c); the rest can go in any version.
   with everything a verdict used; replaying it gives the same verdict. It can
   be attached to a postmortem, kept by a team in shadow mode (only the score is
   shared), and turned into a regression fixture without sharing the full raw
-  data (names and the rules file stay as written). Planned for early v0.3.
+  data (names and the rules file stay as written). Done in v0.3
+  ([ADR-0017](adr/0017-evidence-bundles.md)).
 - **Readiness score ("would we even know?").** On a quiet day, wasitus reports
   what it could tell for each dependency if it failed: "payment provider
   outage: EXTERNAL, medium (status page + probe)", "email provider: UNKNOWN,
