@@ -74,6 +74,10 @@
 //     a millisecond timestamp; card numbers split by dots or non-breaking
 //     spaces are missed too. Bare 2xx-prefixed 11-13 digit IDs are
 //     over-redacted as phone numbers.
+//   - Several numbers in a row, with only spaces or dashes between them, can
+//     be split in the wrong place when the end of one and the start of the
+//     next happen to pass the Luhn check or look like a phone number. A few
+//     digits of a phone or card number may then stay visible.
 //   - An unquoted secret value ends at the first space, comma, semicolon,
 //     ampersand or quote.
 //   - Names, postal addresses and other personal data in prose are not

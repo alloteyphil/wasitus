@@ -132,8 +132,9 @@ in it, whatever `--no-redact` says. It is not anonymous. These stay:
 - people's names and other details in change titles, alert names and error
   messages;
 - the names of services, hosts, IP addresses, repositories, providers, probe
-  targets, and the certificates, domains and credentials under `expiry`, which
-  the bundle's `header` lists;
+  targets, and the certificates, domains and credentials under `expiry`, exactly
+  as written even if one contains an email address (the bundle's `header` lists
+  these names);
 - traffic volumes;
 - your `rules_file`, stored as written with **nothing** redacted (wasitus warns
   on stderr when a bundle contains it).
