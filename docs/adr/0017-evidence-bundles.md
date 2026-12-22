@@ -41,7 +41,7 @@ Facts about the code that decide the design:
   only through the config.
 - Thresholds (`traffic.DefaultConfig`, the verdict's constants such as
   `minOngoingLookback` and `windowNowSlack`) are code, not config.
-- Redaction (`internal/redact`) removes personal data and secrets from text
+- Redaction (`internal/redact`) removes known personal data and secrets from text
   at render time; fingerprinting runs on the raw messages. It keeps, on
   purpose: IP addresses and ports, IDs that glue digits to letters, URLs
   without credentials, `user@host` logins, trace and span IDs, and person
@@ -111,7 +111,11 @@ event titles, the free-text event attributes (an alert's `rule_name`, a
 status-page incident's name), warnings and failure text. `--no-redact` does
 not apply to bundles; there is no flag to write raw text.
 
-The one exception is the user rules file: replay needs it exactly as the run
+Redaction removes known patterns only, so people's names and other details in
+these fields stay (`internal/redact`): a bundle is not anonymous, and its
+header note says so.
+
+The user rules file is not redacted at all: replay needs it exactly as the run
 used it, so it is stored as written. The header says so (`rules_file: true`),
 and wasitus warns on stderr when it writes such a bundle.
 

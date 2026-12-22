@@ -262,8 +262,8 @@ func TestSourceStateAndDescribe(t *testing.T) {
 	}
 }
 
-// TestBundleWarnsAboutRulesFile: the rules file is the one part of a bundle
-// that is not redacted, so writing it warns, on stderr only and without
+// TestBundleWarnsAboutRulesFile: the rules file goes into a bundle without
+// any redaction, so writing it warns, on stderr only and without
 // changing the exit code. No bundle, or no rules, gives no warning.
 func TestBundleWarnsAboutRulesFile(t *testing.T) {
 	const rules = "# owner: jane@example.com\n- {id: mine, class: code, match: {any: [{message_contains: mine}]}}\n"
