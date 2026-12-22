@@ -1,0 +1,87 @@
+{
+  "window": {
+    "from": "2026-08-19T21:55:00Z",
+    "to": "2026-08-19T22:40:00Z",
+    "lookback": "60m",
+    "timezone": "UTC"
+  },
+  "events": [
+    {
+      "id": "changes-file:pm14-maintenance-1",
+      "time": "2026-08-19T21:47:00Z",
+      "kind": "change",
+      "source": "changes-file",
+      "service": "repo-api",
+      "title": "Maintenance: clear primary data directory on repo-db (job run from repo-api)",
+      "severity": "info",
+      "attrs": {
+        "change_type": "config"
+      }
+    },
+    {
+      "id": "signoz:errors:repo-api:pm14",
+      "time": "2026-08-19T21:58:15Z",
+      "end": "2026-08-19T22:30:45Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "repo-api",
+      "title": "20 error spans (could not read repository: connection refused)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:errors:web-console:pm14",
+      "time": "2026-08-19T21:58:20Z",
+      "end": "2026-08-19T22:30:40Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "web-console",
+      "title": "12 error spans (could not load repository: HTTP 502 RepoApiFailed: upstream repo-api returned HTTP 502)",
+      "severity": "critical"
+    },
+    {
+      "id": "signoz:alert:repo-api-error-rate:pm14:firing",
+      "time": "2026-08-19T22:01:00Z",
+      "kind": "symptom",
+      "source": "signoz",
+      "service": "repo-api",
+      "title": "Alert FIRED: Repo-api error rate",
+      "severity": "critical",
+      "attrs": {
+        "fingerprint": "pm14-repo-api-error-rate-1",
+        "rule_id": "repo-api-error-rate",
+        "rule_name": "Repo-api error rate",
+        "state": "firing",
+        "value": "90"
+      }
+    }
+  ],
+  "error_groups": [
+    {
+      "class": "code",
+      "service": "repo-api",
+      "signature": "could not read repository: connection refused",
+      "rule_id": "fallback-ours",
+      "count": 20,
+      "share": 0.625
+    },
+    {
+      "class": "code",
+      "service": "web-console",
+      "signature": "could not load repository: HTTP <n> RepoApiFailed: upstream repo-api returned HTTP <n>",
+      "rule_id": "fallback-ours",
+      "count": 12,
+      "share": 0.375
+    }
+  ],
+  "verdict": {
+    "label": "OUR_SIDE / change",
+    "side": "OUR_SIDE",
+    "cause": "change",
+    "confidence": "medium",
+    "evidence": [
+      "100% of errors (32/32) classified as code",
+      "top error group in repo-api: could not read repository: connection refused (20 occurrences, rule fallback-ours)",
+      "correlated change: Maintenance: clear primary data directory on repo-db (job run from repo-api) (score 0.70: 11m15s before the first symptom; same service: repo-api; type config (weight 0.8))"
+    ]
+  }
+}
