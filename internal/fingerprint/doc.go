@@ -129,7 +129,7 @@
 //   - Host names. Our hosts are the InternalHosts entries (plus .domain
 //     suffixes), any private name whose first DNS label is one of them
 //     (Kubernetes names like "wallet-service.payments.svc.cluster.local" or
-//     "wallet-service.payments"), and private, loopback and link-local IPs. A
+//     "wallet-service.payments", but not "wallet-service.com"), and private, loopback and link-local IPs. A
 //     public IP, or any other name ("wallet-service.example.com"), is a third
 //     party unless listed in config internal_hosts.
 //   - Relayed evidence. Our services pass a provider's 402 or 429 back up the

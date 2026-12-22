@@ -16,8 +16,9 @@
 #    corroboration from a rule above (see that section).
 #
 # A provider's error code can be in the exception type instead of the message.
-# Our own frameworks use some of the same type names (Spring's and Java's
-# AccessDeniedException), so those count only bare or in an AWS SDK's package.
+# Our own code and frameworks use some of the same type names (Spring's and
+# Java's AccessDeniedException, an ExpiredTokenError of our own auth), so those
+# count only bare or in an AWS SDK's package.
 #
 # No rule matches the wrapper text our own services add ("HTTP 502",
 # "could not place the order"), so a failure that starts in our code stays
@@ -67,6 +68,7 @@
       - {exception_type_prefix: "com.amazonaws.", exception_type_contains: "AccessDenied"}
       - {exception_type_prefix: "Amazon.", exception_type_contains: "AccessDenied"}
       - {exception_type_prefix: "*types.", exception_type_contains: "AccessDenied"}
+      - {exception_type_prefix: "Aws::", exception_type_contains: "AccessDenied"}
 
 # --- limit --------------------------------------------------------------------
 
@@ -82,8 +84,20 @@
       - {third_party: true, message_contains: "too many requests"}
       - message_contains: "Throttling"     # ThrottlingException
       - message_contains: "Throttled"
-      - exception_type_contains: "ThrottlingException"
-      - exception_type_contains: "TooManyRequestsException"
+      - exception_type: "ThrottlingException"
+      - {exception_type_prefix: "botocore.", exception_type_contains: "ThrottlingException"}
+      - {exception_type_prefix: "software.amazon.awssdk.", exception_type_contains: "ThrottlingException"}
+      - {exception_type_prefix: "com.amazonaws.", exception_type_contains: "ThrottlingException"}
+      - {exception_type_prefix: "Amazon.", exception_type_contains: "ThrottlingException"}
+      - {exception_type_prefix: "*types.", exception_type_contains: "ThrottlingException"}
+      - {exception_type_prefix: "Aws::", exception_type_contains: "ThrottlingException"}
+      - exception_type: "TooManyRequestsException"
+      - {exception_type_prefix: "botocore.", exception_type_contains: "TooManyRequestsException"}
+      - {exception_type_prefix: "software.amazon.awssdk.", exception_type_contains: "TooManyRequestsException"}
+      - {exception_type_prefix: "com.amazonaws.", exception_type_contains: "TooManyRequestsException"}
+      - {exception_type_prefix: "Amazon.", exception_type_contains: "TooManyRequestsException"}
+      - {exception_type_prefix: "*types.", exception_type_contains: "TooManyRequestsException"}
+      - {exception_type_prefix: "Aws::", exception_type_contains: "TooManyRequestsException"}
 
 - id: limit-quota-exceeded
   class: limit
@@ -101,6 +115,7 @@
       - {exception_type_prefix: "com.amazonaws.", exception_type_contains: "LimitExceeded"}
       - {exception_type_prefix: "Amazon.", exception_type_contains: "LimitExceeded"}
       - {exception_type_prefix: "*types.", exception_type_contains: "LimitExceeded"}
+      - {exception_type_prefix: "Aws::", exception_type_contains: "LimitExceeded"}
 
 # --- expiry -------------------------------------------------------------------
 
@@ -123,7 +138,14 @@
   match:
     any:
       - message_contains: "ExpiredToken"   # also ExpiredTokenException
-      - exception_type_contains: "ExpiredToken"
+      - exception_type: "ExpiredToken"
+      - exception_type: "ExpiredTokenException"
+      - {exception_type_prefix: "botocore.", exception_type_contains: "ExpiredToken"}
+      - {exception_type_prefix: "software.amazon.awssdk.", exception_type_contains: "ExpiredToken"}
+      - {exception_type_prefix: "com.amazonaws.", exception_type_contains: "ExpiredToken"}
+      - {exception_type_prefix: "Amazon.", exception_type_contains: "ExpiredToken"}
+      - {exception_type_prefix: "*types.", exception_type_contains: "ExpiredToken"}
+      - {exception_type_prefix: "Aws::", exception_type_contains: "ExpiredToken"}
       - {third_party: true, message_contains: "TokenExpired"}
       - {third_party: true, message_contains: "token expired"}
       - {third_party: true, message_contains: "token has expired"}

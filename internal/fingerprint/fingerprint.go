@@ -306,21 +306,23 @@ func (hs hostSet) contains(host string) bool {
 // (with or without the cluster domain), Consul, and the usual private zones.
 var clusterSuffixes = []string{"svc", "local", "internal", "consul", "lan", "localdomain", "localhost"}
 
-// publicTLDs are the common public top-level domains longer than two letters.
-// They tell "mockpay.com" from the Kubernetes short name "mockpay.payments".
+// publicTLDs are the endings that make a name with two labels public. They
+// tell "mockpay.com" from the Kubernetes short name "mockpay.payments". Any
+// other ending counts as a namespace, also one that is a top-level domain too
+// ("app", "dev", "qa"): the first label is already one of our own names, and
+// calling our service a third party would hide our own failure (ADR-0022).
 var publicTLDs = map[string]bool{
-	"com": true, "net": true, "org": true, "edu": true, "gov": true, "mil": true, "int": true,
-	"info": true, "biz": true, "app": true, "dev": true, "cloud": true, "tech": true, "online": true,
-	"xyz": true, "site": true, "page": true, "systems": true, "software": true, "test": true, "example": true,
+	"com": true, "net": true, "org": true, "edu": true, "gov": true, "mil": true,
+	"info": true, "biz": true, "io": true, "co": true, "ai": true,
 }
 
 // isClusterSuffix reports whether rest, what follows the first label of a
 // host, belongs to private cluster DNS: it holds a clusterSuffixes ending, or
-// is one label, a Kubernetes namespace, that is no public top-level domain.
+// is one label, a Kubernetes namespace, that is not in publicTLDs.
 func isClusterSuffix(rest string) bool {
 	last := rest[strings.LastIndex(rest, ".")+1:]
 	if slices.Contains(clusterSuffixes, last) || strings.Contains(rest, ".svc.") {
 		return true
 	}
-	return last == rest && len(rest) > 2 && !publicTLDs[rest]
+	return last == rest && rest != "" && !publicTLDs[rest]
 }

@@ -33,6 +33,14 @@ func TestOurHostsOutsideCompose(t *testing.T) {
 		{"a country domain", Sample{Service: "wallet-service", Outbound: true, ServerAddress: "api.io", HTTPStatus: 503}, ClassDependency},
 		// Private names stay ours:
 		{"k8s short name", Sample{Service: "orders-service", Outbound: true, ServerAddress: "wallet-service.payments", HTTPStatus: 503}, ClassCode},
+		{"k8s namespace app", Sample{Service: "orders-service", Outbound: true, ServerAddress: "wallet-service.app:8080", Message: "connection refused"}, ClassCode},
+		{"k8s namespace dev", Sample{Service: "orders-service", Outbound: true, ServerAddress: "wallet-service.dev", Message: "connection refused"}, ClassCode},
+		{"k8s namespace test", Sample{Service: "orders-service", Outbound: true, ServerAddress: "wallet-service.test", Message: "connection refused"}, ClassCode},
+		{"k8s namespace systems", Sample{Service: "orders-service", Outbound: true, ServerAddress: "wallet-service.systems", Message: "connection refused"}, ClassCode},
+		{"k8s namespace of two letters", Sample{Service: "orders-service", Outbound: true, ServerAddress: "wallet-service.qa", Message: "connection refused"}, ClassCode},
+		{"public name with our label", Sample{Service: "orders-service", Outbound: true, ServerAddress: "wallet-service.com", Message: "connection refused"}, ClassDependency},
+		{"public name with our label, io", Sample{Service: "orders-service", Outbound: true, ServerAddress: "wallet-service.io", Message: "connection refused"}, ClassDependency},
+		{"public name under a namespace-like ending", Sample{Service: "orders-service", Outbound: true, ServerAddress: "wallet-service.mockpay.dev", Message: "connection refused"}, ClassDependency},
 		{"k8s name without the cluster domain", Sample{Service: "orders-service", Outbound: true, ServerAddress: "wallet-service.payments.svc", HTTPStatus: 503}, ClassCode},
 		{"k8s name in a custom cluster domain", Sample{Service: "orders-service", Outbound: true, ServerAddress: "wallet-service.payments.svc.prod.example", HTTPStatus: 503}, ClassCode},
 		{"private zone", Sample{Service: "orders-service", Outbound: true, ServerAddress: "api.prod.internal", HTTPStatus: 503}, ClassCode},
@@ -94,6 +102,12 @@ func TestExceptionTypeCodes(t *testing.T) {
 		{"software.amazon.awssdk.services.kms.model.LimitExceededException", "too many keys", ClassLimit},
 		{"org.springframework.security.access.AccessDeniedException", "Access is denied", ClassCode},
 		{"java.nio.file.AccessDeniedException", "/var/data", ClassCode},
+		{"botocore.errorfactory.TooManyRequestsException", "slow down", ClassLimit},
+		{"Aws::STS::Errors::ExpiredTokenException", "session", ClassExpiry},
+		{"software.amazon.awssdk.services.sts.model.ExpiredTokenException", "session", ClassExpiry},
+		{"com.acme.auth.ExpiredTokenException", "session ended", ClassCode},
+		{"com.acme.TooManyRequestsException", "slow down", ClassCode},
+		{"com.acme.ThrottlingException", "slow down", ClassCode},
 		{"rest_framework.exceptions.Throttled", "slow down", ClassCode},
 		{"org.apache.commons.fileupload.SizeLimitExceededException", "request too big", ClassCode},
 	}
@@ -131,5 +145,15 @@ func TestPlainWordsNeedCorroboration(t *testing.T) {
 				t.Errorf("shares = %v, want all %s", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestOwnTokenErrorIsCode: our own auth refusing a user's expired token is not
+// a provider's expiry, by its type or by its words.
+func TestOwnTokenErrorIsCode(t *testing.T) {
+	s := Sample{Service: "auth-service", HTTPStatus: 401, Message: "Token is expired",
+		ExceptionType: "rest_framework_simplejwt.exceptions.ExpiredTokenError"}
+	if got := loadBuiltins(t).Group([]Sample{s, s}).Shares; got[ClassCode] != 1 {
+		t.Errorf("shares = %v, want all code", got)
 	}
 }
