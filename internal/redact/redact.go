@@ -202,17 +202,83 @@ func redactAWSKeyIDs(s string) string {
 }
 
 // redactBracketPhones replaces bracketed-area-code phone numbers with 7 to
-// 15 digits.
+// 15 digits. The pattern may run into a card number that follows ("(0)20 7946
+// 0958 4111 ..."), so bracketPhoneEnd decides where the phone number ends.
 func redactBracketPhones(s string) string {
-	return replaceMatches(s, bracketPhoneRe, 0, phone, func(m string) bool {
-		n := 0
-		for _, c := range m {
-			if c >= '0' && c <= '9' {
-				n++
-			}
+	var b strings.Builder
+	last, pos := 0, 0
+	for {
+		m := bracketPhoneRe.FindStringIndex(s[pos:])
+		if m == nil {
+			break
 		}
-		return n < 7 || n > 15 // keep: too short or too long to be a phone
-	})
+		start, end := pos+m[0], pos+m[1]
+		pos = end
+		if e := bracketPhoneEnd(s, start, end); e > start {
+			b.WriteString(s[last:start])
+			b.WriteString(phone)
+			last, pos = e, e
+		}
+	}
+	if last == 0 {
+		return s
+	}
+	b.WriteString(s[last:])
+	return b.String()
+}
+
+// bracketPhoneEnd returns where the phone number in the match s[start:end]
+// ends, or start when the match should stay. Like run.claims it picks the end
+// that leaves the fewest digits visible, the longest between equal ones. A
+// shorter end than the match counts only when a card or phone number starts
+// right after it: otherwise the match is one number, or none.
+func bracketPhoneEnd(s string, start, end int) int {
+	first := start + strings.IndexByte(s[start:end], ')') + 1
+	if s[first] == ' ' {
+		first++
+	}
+	best, most := start, coveredFrom(s, first, false)
+	for e := end; e > first; e = strings.LastIndexAny(s[:e], " -") {
+		n := countDigits(s[start:e])
+		if n < 7 {
+			break
+		}
+		if n > 15 {
+			continue
+		}
+		rest := 0
+		if e+1 < len(s) && isSeparator(s[e]) && isDigit(s[e+1]) {
+			rest = coveredFrom(s, e+1, e < end)
+		}
+		if e < end && rest == 0 {
+			continue
+		}
+		if c := n + rest; c > most {
+			best, most = e, c
+		}
+	}
+	return best
+}
+
+// coveredFrom returns how many digits redactNumbers would cover in the digit
+// run starting at i. With atStart it is 0 unless the first group is covered.
+func coveredFrom(s string, i int, atStart bool) int {
+	r, _ := scanRun(s, i)
+	claims, n := r.claims()
+	if atStart && (len(claims) == 0 || claims[0].start != i) {
+		return 0
+	}
+	return n
+}
+
+func countDigits(s string) int {
+	n := 0
+	for i := range len(s) {
+		if isDigit(s[i]) {
+			n++
+		}
+	}
+	return n
 }
 
 func redactBareMSISDNs(s string) string {

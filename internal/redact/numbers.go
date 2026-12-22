@@ -1,16 +1,12 @@
 package redact
 
-import (
-	"slices"
-	"strings"
-)
+import "strings"
 
 // A digit run is a sequence of digit groups joined by single separators
 // (space, '-' or '.'), optionally after a '+': "+233 24 123 4567",
 // "2026-11-14 03", "192.168.68.57". redactNumbers finds the runs that stand
-// on their own and then looks inside each one for, in this order, an
-// international phone number at the start, card numbers, and local phone
-// numbers. Working on whole groups keeps dates, IPs and versions intact.
+// on their own and then looks inside each one for an international phone
+// number at the start, card numbers, and local phone numbers. Working on whole groups keeps dates, IPs and versions intact.
 
 // span is a half-open byte range of s.
 type span struct{ start, end int }
@@ -49,7 +45,8 @@ func redactNumbers(s string) string {
 		}
 		r, end := scanRun(s, i)
 		i = end
-		for _, cl := range r.claims() {
+		claims, _ := r.claims()
+		for _, cl := range claims {
 			b.WriteString(s[last:cl.start])
 			b.WriteString(cl.placeholder)
 			last = cl.end
@@ -104,69 +101,61 @@ func scanRun(s string, i int) (run, int) {
 	}
 }
 
-// claims returns what to replace in the run, in order.
-func (r run) claims() []claim {
-	if len(r.groups) == 0 {
-		return nil
-	}
-	var out []claim
-	taken := make([]bool, len(r.groups))
-	if r.plus {
-		if last := r.internationalPhoneEnd(); last >= 0 {
-			out = append(out, claim{span{r.groups[0].start - 1, r.groups[last].end}, phone})
-			for g := 0; g <= last; g++ {
-				taken[g] = true
-			}
-		}
-	}
-	out = append(out, r.claimWindows(taken, card, 19, r.isCard)...)
-	out = append(out, r.claimWindows(taken, phone, 11, r.isLocalPhone)...)
-	slices.SortFunc(out, func(a, b claim) int { return a.start - b.start })
-	return out
-}
-
-// internationalPhoneEnd returns the last group of the longest prefix of a
-// '+' run that holds 7 to 15 digits (E.164 allows at most 15), or -1.
-func (r run) internationalPhoneEnd() int {
-	digits, last := 0, -1
-	for g, sp := range r.groups {
-		digits += sp.end - sp.start
-		if digits > 15 {
-			break
-		}
-		if digits >= 7 {
-			last = g
-		}
-	}
-	return last
-}
-
-// claimWindows scans the groups from left to right. At each free group it
-// tries the longest window of free groups first, holding at most maxDigits
-// digits, and claims the first window that ok accepts.
-func (r run) claimWindows(taken []bool, placeholder string, maxDigits int, ok func(i, j int) bool) []claim {
-	var out []claim
-	for i := 0; i < len(r.groups); i++ {
-		if taken[i] {
-			continue
-		}
-		j, digits := i, 0
-		for j < len(r.groups) && !taken[j] && digits+r.len(j) <= maxDigits {
-			digits += r.len(j)
-			j++
-		}
-		for j--; j >= i; j-- {
-			if ok(i, j) {
-				out = append(out, claim{span{r.groups[i].start, r.groups[j].end}, placeholder})
-				for g := i; g <= j; g++ {
-					taken[g] = true
+// claims returns what to replace in the run, in order, and how many digits
+// that covers. Numbers next to each other can be read in several ways: in
+// "+14155550100 4111 1111 1111 1111" the phone number could take the card's
+// first group, which would leave the other twelve digits visible. So it picks
+// the reading that covers the most digits. Between equal ones the earliest
+// group is claimed, by a card before a phone number, and by the longest match.
+func (r run) claims() ([]claim, int) {
+	n := len(r.groups)
+	// covered[g] is the most digits that can be covered from group g on, and
+	// best[g] the claim that does it, up to group next[g]; next[g] is g+1 with
+	// no placeholder when group g stays.
+	covered := make([]int, n+1)
+	best := make([]claim, n)
+	next := make([]int, n)
+	for i := n - 1; i >= 0; i-- {
+		found := false
+		try := func(placeholder string, minDigits, maxDigits int, ok func(i, j int) bool) {
+			for j, digits := r.window(i, maxDigits); j >= i && digits >= minDigits; j-- {
+				if c := digits + covered[j+1]; (!found || c > covered[i]) && ok(i, j) {
+					found = true
+					covered[i], next[i] = c, j+1
+					best[i] = claim{span{r.groups[i].start, r.groups[j].end}, placeholder}
 				}
-				i = j
-				break
+				digits -= r.len(j)
 			}
 		}
+		if i == 0 && r.plus {
+			// E.164 allows at most 15 digits.
+			try(phone, 7, 15, func(int, int) bool { return true })
+			best[0].start-- // the '+'
+		}
+		try(card, 13, 19, r.isCard)
+		try(phone, 10, 11, r.isLocalPhone)
+		if !found || covered[i+1] > covered[i] {
+			covered[i], next[i], best[i] = covered[i+1], i+1, claim{}
+		}
 	}
-	return out
+	var out []claim
+	for g := 0; g < n; g = next[g] {
+		if best[g].placeholder != "" {
+			out = append(out, best[g])
+		}
+	}
+	return out, covered[0]
+}
+
+// window returns the last group of the longest window of groups from i on
+// that holds at most maxDigits digits, and its digits; i-1 when there is none.
+func (r run) window(i, maxDigits int) (last, digits int) {
+	last = i - 1
+	for last+1 < len(r.groups) && digits+r.len(last+1) <= maxDigits {
+		last++
+		digits += r.len(last)
+	}
+	return last, digits
 }
 
 // isCard reports whether groups i..j look like a payment card number:
