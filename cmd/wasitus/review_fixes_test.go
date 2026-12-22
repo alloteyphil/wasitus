@@ -13,6 +13,7 @@ import (
 	"github.com/alloteyphil/wasitus/internal/collector"
 	"github.com/alloteyphil/wasitus/internal/correlate"
 	"github.com/alloteyphil/wasitus/internal/event"
+	"github.com/alloteyphil/wasitus/internal/traffic"
 	"github.com/alloteyphil/wasitus/internal/verdict"
 )
 
@@ -130,6 +131,68 @@ func reviewRun(t *testing.T, src collector.ErrorSource, events ...event.Event) a
 	return res
 }
 
+// TestFailedProductionDeployIsNeverSilent: a failed deploy may have reached
+// production, so it is named on every verdict and no weaker change is blamed
+// in its place.
+func TestFailedProductionDeployIsNeverSilent(t *testing.T) {
+	const named = "failed deployment not blamed: failed-deploy"
+	at := func(before int) time.Time { return blameT0.Add(time.Duration(10-before) * time.Minute) }
+	failed := func(before int) event.Event {
+		e := blameChange("failed-deploy", "orders-service", "deploy", at(before))
+		e.Attrs[correlate.AttrFailedDeploy] = "failure"
+		return e
+	}
+	other := func(before int) event.Event { return blameChange("other", "orders-service", "deploy", at(before)) }
+	code := reviewErrors{sample: collector.ErrorSample{Message: "boom"}, n: 40}
+	denied := reviewErrors{sample: collector.ErrorSample{Message: "AccessDenied: not authorized"}, n: 40}
+	outage := reviewErrors{n: 40, sample: collector.ErrorSample{Message: "connection refused", Outbound: true, ServerAddress: "mockpay.example"}}
+
+	tests := []struct {
+		name   string
+		src    reviewErrors
+		events []event.Event
+		label  string
+		conf   verdict.Confidence
+	}{
+		{"alone", code, []event.Event{failed(2)}, "UNKNOWN", verdict.ConfidenceLow},
+		{"an older change is not blamed for it", code, []event.Event{failed(2), other(15)}, "UNKNOWN", verdict.ConfidenceLow},
+		{"an older, weak change", code, []event.Event{failed(2), other(40)}, "UNKNOWN", verdict.ConfidenceLow},
+		{"a redeploy after it is blamed, not at high", code, []event.Event{failed(10), other(2)}, "OUR_SIDE / change", verdict.ConfidenceMedium},
+		{"an old failure does not lower a new deploy", code, []event.Event{failed(55), other(2)}, "OUR_SIDE / change", verdict.ConfidenceHigh},
+		{"access denied", denied, []event.Event{failed(2), other(15)}, "UNKNOWN", verdict.ConfidenceLow},
+		{"a provider's outage", outage, []event.Event{failed(2)}, "EXTERNAL / dependency", verdict.ConfidenceHigh},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := reviewRun(t, tt.src, tt.events...).Decision
+			if got.Label() != tt.label || got.Confidence != tt.conf {
+				t.Errorf("%s %s, want %s %s", got.Label(), got.Confidence, tt.label, tt.conf)
+			}
+			if got.Change != nil && got.Change.Change.ID != "other" {
+				t.Errorf("blamed %s", got.Change.Change.ID)
+			}
+			if ev := strings.Join(got.Evidence, "\n"); !strings.Contains(ev, named) {
+				t.Errorf("evidence does not name the failed deploy:\n%s", ev)
+			}
+		})
+	}
+}
+
+// TestOmittedChangeNamedBesideABlamedOne: a staging deploy left out is
+// mentioned also when another change is blamed.
+func TestOmittedChangeNamedBesideABlamedOne(t *testing.T) {
+	staging := blameChange("staging", "orders-service", "deploy", blameT0.Add(9*time.Minute))
+	staging.Attrs[correlate.AttrNotLive] = "environment staging"
+	live := blameChange("live", "orders-service", "deploy", blameT0.Add(8*time.Minute))
+	got := reviewRun(t, reviewErrors{sample: collector.ErrorSample{Message: "boom"}, n: 40}, staging, live).Decision
+	if got.Change == nil || got.Change.Change.ID != "live" || got.Confidence != verdict.ConfidenceHigh {
+		t.Errorf("%s %s, want the live deploy blamed at high", got.Label(), got.Confidence)
+	}
+	if ev := strings.Join(got.Evidence, "\n"); !strings.Contains(ev, "1 change that did not reach production is not considered") {
+		t.Errorf("evidence does not mention the staging deploy:\n%s", ev)
+	}
+}
+
 // TestServiceInANamespaceLikeADomain: our wallet-service in the namespace
 // "app" failing after our deploy is our side.
 func TestServiceInANamespaceLikeADomain(t *testing.T) {
@@ -188,5 +251,22 @@ func TestGitHubSettingsReachTheCollector(t *testing.T) {
 	}
 	if out, _ := run("    branches: [release]\n"); strings.Contains(out, "into release") {
 		t.Errorf("with branches: [release], want the merge to count:\n%s", out)
+	}
+}
+
+// TestFailedDeployNearTheRise: like any other change, a failed deploy just
+// before errors rose keeps the probe rule from medium confidence.
+func TestFailedDeployNearTheRise(t *testing.T) {
+	failed := blameChange("failed-deploy", "orders-service", "deploy", blameT0.Add(8*time.Minute))
+	failed.Attrs[correlate.AttrFailedDeploy] = "failure"
+	staging := blameChange("staging", "orders-service", "deploy", blameT0.Add(8*time.Minute))
+	staging.Attrs[correlate.AttrNotLive] = "environment staging"
+	in := verdict.Input{NoErrorSource: true, ServiceTraffic: map[string]traffic.Result{"orders-service": {
+		WindowErrorRate: 0.3, BaselineErrorRate: 0.01, WindowBuckets: 6, BaselineBuckets: 60, ExpectedRequests: 600,
+		WindowRequests: 600, FirstRiseBucket: blameT0.Add(10 * time.Minute),
+	}}}
+	got := rankChangesAgainstRise([]event.Event{failed, staging}, in, time.Hour)
+	if len(got) != 1 || got[0].Change.ID != "failed-deploy" {
+		t.Errorf("changes near the rise = %+v, want only the failed deploy", got)
 	}
 }

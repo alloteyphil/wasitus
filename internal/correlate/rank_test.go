@@ -427,3 +427,26 @@ func TestRankSkipsChangesThatAreNotLive(t *testing.T) {
 		t.Errorf("Rank() = %+v, want only the production deploy", got)
 	}
 }
+
+// TestRankFailedDeploys: a failed production deploy is ranked apart, with the
+// score it would have as a candidate.
+func TestRankFailedDeploys(t *testing.T) {
+	start := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
+	change := func(id, attr string) event.Event {
+		e := event.Event{ID: id, Kind: event.KindChange, Service: "orders-service", Time: start.Add(-time.Minute),
+			Attrs: map[string]string{AttrChangeType: "deploy"}}
+		if attr != "" {
+			e.Attrs[attr] = "failure"
+		}
+		return e
+	}
+	sym := Symptom{Start: start, Service: "orders-service"}
+	events := []event.Event{change("failed", AttrFailedDeploy), change("staging", AttrNotLive), change("live", "")}
+	live, failed := Rank(sym, events, DefaultWeights()), RankFailed(sym, events, DefaultWeights())
+	if len(live) != 1 || live[0].Change.ID != "live" {
+		t.Errorf("Rank() = %+v, want only the live deploy", live)
+	}
+	if len(failed) != 1 || failed[0].Change.ID != "failed" || failed[0].Score != live[0].Score {
+		t.Errorf("RankFailed() = %+v, want only the failed deploy, scored like the live one", failed)
+	}
+}

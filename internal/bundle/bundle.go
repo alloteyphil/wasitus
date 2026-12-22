@@ -60,6 +60,8 @@ var EventAttrs = map[string]AttrKind{
 	// A change that never reached production; the reason names a branch or an
 	// environment.
 	correlate.AttrNotLive: FreeText,
+	// A failed production deployment; the value is GitHub's state.
+	correlate.AttrFailedDeploy: Structural,
 
 	// Status-page incidents (ADR-0013).
 	statuspage.AttrRelevant: Structural,

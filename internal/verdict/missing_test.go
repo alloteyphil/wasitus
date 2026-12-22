@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alloteyphil/wasitus/internal/correlate"
 	"github.com/alloteyphil/wasitus/internal/fingerprint"
 )
 
@@ -149,5 +150,13 @@ func TestTruncatedBaselineErrorsCapConfidence(t *testing.T) {
 	r := withMissing(Result{Confidence: ConfidenceHigh}, Input{Missing: Missing{BaselineErrorsTruncated: true}})
 	if r.Confidence != ConfidenceMedium || len(r.Evidence) != 1 || !strings.Contains(r.Evidence[0], "too many errors before the window") {
 		t.Errorf("got %s with %q", r.Confidence, r.Evidence)
+	}
+}
+
+// TestManyFailedDeploysAreCounted: the evidence names the best three.
+func TestManyFailedDeploysAreCounted(t *testing.T) {
+	r := withOmittedChanges(Result{}, Input{FailedDeploys: make([]correlate.Candidate, 5)})
+	if len(r.Evidence) != 4 || !strings.HasPrefix(r.Evidence[3], "2 more failed deployment(s)") {
+		t.Errorf("evidence = %q", r.Evidence)
 	}
 }

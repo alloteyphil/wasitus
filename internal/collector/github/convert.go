@@ -177,23 +177,46 @@ func latestStatus(body []byte) (deploymentStatus, error) {
 var nonProduction = map[string]bool{
 	"staging": true, "stage": true, "stg": true, "dev": true, "development": true,
 	"test": true, "testing": true, "qa": true, "uat": true, "sandbox": true,
-	"preview": true, "review": true, "preprod": true,
+	"preview": true, "review": true, "preprod": true, "preproduction": true,
+	"nonprod": true, "nonproduction": true,
+}
+
+// nonProductionName reports whether an environment's name has a nonProduction
+// word, also one written as two ("pre-prod", "non production").
+func nonProductionName(env string) bool {
+	words := strings.FieldsFunc(strings.ToLower(env), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	for i, w := range words {
+		if nonProduction[w] || i > 0 && nonProduction[words[i-1]+w] {
+			return true
+		}
+	}
+	return false
 }
 
 // notLive says why a deployment did not reach production, or "" when it did
-// or may have. A deployment in progress, or with an unknown state, may have.
+// or may have. A deployment in progress, with an unknown state, or that
+// failed (see failed) may have.
 func (d deployment) notLive(state string, live Live) string {
 	env := clean(d.Environment)
 	is := func(name string) bool { return strings.EqualFold(strings.TrimSpace(name), env) }
-	words := strings.FieldsFunc(strings.ToLower(env), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 	switch {
 	case len(live.Environments) > 0 && !slices.ContainsFunc(live.Environments, is),
-		len(live.Environments) == 0 && (d.Transient || slices.ContainsFunc(words, func(w string) bool { return nonProduction[w] })):
+		len(live.Environments) == 0 && (d.Transient || nonProductionName(env)):
 		return "environment " + orUnknown(env)
 	}
 	switch strings.ToLower(state) {
-	case "failure", "error", "pending", "queued":
+	case "pending", "queued":
 		return "deployment state " + state
+	}
+	return ""
+}
+
+// failed returns the state of a deployment that failed, or "". GitHub does not
+// say how far it got: the code may be live although a later step failed.
+func failed(state string) string {
+	switch s := strings.ToLower(state); s {
+	case "failure", "error":
+		return s
 	}
 	return ""
 }
@@ -213,6 +236,10 @@ func (d deployment) event(repo, service string, s deploymentStatus, live Live) e
 	if link == "" {
 		link = webLink(s.TargetURL)
 	}
+	notLive, failedState := d.notLive(state, live), ""
+	if notLive == "" {
+		failedState = failed(state)
+	}
 	return event.Event{
 		ID:       "github:" + repo + ":deployment:" + id,
 		Time:     d.CreatedAt.UTC(),
@@ -229,7 +256,8 @@ func (d deployment) event(repo, service string, s deploymentStatus, live Live) e
 			"ref", ref,
 			"sha", sha,
 			"state", state,
-			correlate.AttrNotLive, d.notLive(state, live),
+			correlate.AttrNotLive, notLive,
+			correlate.AttrFailedDeploy, failedState,
 		),
 	}
 }

@@ -265,6 +265,7 @@ func analyzeIncident(
 		NoErrorSource:     src.Errors == nil && !st.ErrorsFailed,
 		NoChangeSource:    st.NoChangeSource,
 		LateChanges:       lateChanges(events, sm),
+		FailedDeploys:     rankFailedDeploys(events, sm, cfg.Lookback),
 		NotLiveChanges:    notLiveChanges(events, sm, cfg.Lookback),
 		ProviderIncidents: providerIncidents(events, sm.Start, win),
 		Probes:            probeHistories(src.Probes),
@@ -323,7 +324,8 @@ func providerIncidents(events []event.Event, start time.Time, win event.Window) 
 // change's best score (ADR-0015 rule 4). Without an alert the first symptom
 // is the window start, so rankChanges never sees a deploy made just before
 // the rise; and the rise is only known to a bucket, so a deploy inside the
-// rise bucket may have caused it too. Nil when there is no rise.
+// rise bucket may have caused it too. Failed deployments count: any change
+// near the rise keeps rule 4 at low. Nil when there is no rise.
 func rankChangesAgainstRise(events []event.Event, in verdict.Input, lookback time.Duration) []correlate.Candidate {
 	rise, services, ok := verdict.RiseEnd(in)
 	if !ok {
@@ -336,7 +338,8 @@ func rankChangesAgainstRise(events []event.Event, in verdict.Input, lookback tim
 	type changeKey struct{ id, source string }
 	best := make(map[changeKey]correlate.Candidate)
 	for _, svc := range services {
-		for _, cand := range correlate.Rank(correlate.Symptom{Start: rise, Service: svc}, events, w) {
+		sym := correlate.Symptom{Start: rise, Service: svc}
+		for _, cand := range slices.Concat(correlate.Rank(sym, events, w), correlate.RankFailed(sym, events, w)) {
 			k := changeKey{id: cand.Change.ID, source: cand.Change.Source}
 			if prev, ok := best[k]; !ok || cand.Score > prev.Score {
 				best[k] = cand
@@ -567,6 +570,18 @@ func toTrafficBuckets(in []collector.TrafficBucket) []traffic.Bucket {
 // propagation does not hide a same-service deploy. Changes after sm.Start
 // are left out.
 func rankChanges(events []event.Event, sm startModel, lookback time.Duration) []correlate.Candidate {
+	return rankWith(correlate.Rank, events, sm, lookback)
+}
+
+// rankFailedDeploys is rankChanges for the failed production deployments
+// (ADR-0022), which are never candidates.
+func rankFailedDeploys(events []event.Event, sm startModel, lookback time.Duration) []correlate.Candidate {
+	return rankWith(correlate.RankFailed, events, sm, lookback)
+}
+
+type rankFunc func(correlate.Symptom, []event.Event, correlate.Weights) []correlate.Candidate
+
+func rankWith(rank rankFunc, events []event.Event, sm startModel, lookback time.Duration) []correlate.Candidate {
 	w := correlate.DefaultWeights()
 	if lookback > 0 {
 		w.Lookback = lookback
@@ -586,7 +601,7 @@ func rankChanges(events []event.Event, sm startModel, lookback time.Duration) []
 	}
 	best := make(map[changeKey]correlate.Candidate)
 	for _, sym := range targets {
-		for _, cand := range correlate.Rank(sym, events, w) {
+		for _, cand := range rank(sym, events, w) {
 			k := changeKey{id: cand.Change.ID, source: cand.Change.Source}
 			if prev, ok := best[k]; !ok || cand.Score > prev.Score ||
 				(cand.Score == prev.Score && cand.Before < prev.Before) {

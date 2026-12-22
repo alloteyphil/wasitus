@@ -246,7 +246,14 @@ func TestDeploymentNotLive(t *testing.T) {
 		{"a word in the name", "eu-staging-2", "success", false, Live{}, "environment eu-staging-2"},
 		{"not a whole word", "devices", "success", false, Live{}, ""},
 		{"transient", "pr-12", "success", true, Live{}, "environment pr-12"},
-		{"failed", "production", "failure", false, Live{}, "deployment state failure"},
+		{"failed, so it may be live", "production", "failure", false, Live{}, ""},
+		{"failed in staging", "staging", "failure", false, Live{}, "environment staging"},
+		{"pre-prod", "pre-prod", "success", false, Live{}, "environment pre-prod"},
+		{"pre-production", "eu Pre-Production", "success", false, Live{}, "environment eu Pre-Production"},
+		{"non-prod", "non-prod", "success", false, Live{}, "environment non-prod"},
+		{"non_production", "non_production", "success", false, Live{}, "environment non_production"},
+		{"nonprod", "nonprod", "success", false, Live{}, "environment nonprod"},
+		{"a region before prod", "eu-prod", "success", false, Live{}, ""},
 		{"not started", "production", "queued", false, Live{}, "deployment state queued"},
 		{"listed, ignoring case", "lab", "success", false, listed, ""},
 		{"listed wins over the name", "staging", "success", false, Live{Environments: []string{"staging"}}, ""},
@@ -285,5 +292,23 @@ func TestPullNotLive(t *testing.T) {
 				t.Errorf("title %q, not live %q; want %q and %q", got.Title, got.Attrs[correlate.AttrNotLive], tt.title, tt.why)
 			}
 		})
+	}
+}
+
+// TestFailedDeploymentIsMarkedApart: only a failure in production is one that
+// may have reached it.
+func TestFailedDeploymentIsMarkedApart(t *testing.T) {
+	for _, tt := range []struct{ env, state, failed, notLive string }{
+		{"production", "failure", "failure", ""},
+		{"production", "ERROR", "error", ""},
+		{"production", "success", "", ""},
+		{"production", "queued", "", "deployment state queued"},
+		{"staging", "failure", "", "environment staging"},
+	} {
+		got := deployment{Environment: tt.env}.event(repo, "orders-service", deploymentStatus{State: tt.state}, Live{}).Attrs
+		if got[correlate.AttrFailedDeploy] != tt.failed || got[correlate.AttrNotLive] != tt.notLive {
+			t.Errorf("%s %s: failed %q, not live %q; want %q and %q", tt.env, tt.state,
+				got[correlate.AttrFailedDeploy], got[correlate.AttrNotLive], tt.failed, tt.notLive)
+		}
 	}
 }

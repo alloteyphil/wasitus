@@ -94,8 +94,15 @@ type Input struct {
 	LateChanges int
 
 	// NotLiveChanges counts recorded changes left out of Candidates because
-	// they never reached production (ADR-0022). Named like LateChanges.
+	// they never reached production (ADR-0022). Every verdict's evidence
+	// names them.
 	NotLiveChanges int
+
+	// FailedDeploys are production deployments that failed, scored like
+	// Candidates. Whether one reached production is unknown, so it is never
+	// blamed; but every verdict's evidence names it, and no other change is
+	// blamed when one explains the errors at least as well (ADR-0022).
+	FailedDeploys []correlate.Candidate
 
 	// ProviderIncidents are incidents providers declared on their status
 	// pages that overlap the first symptom (ADR-0013). They are evidence,
@@ -276,8 +283,48 @@ func Decide(in Input, cfg Config) Result {
 	default:
 		r = withMissing(decide(in, candidates, classes, cfg), in)
 	}
-	return withStart(withProbes(withIncidents(r, in), in), in)
+	return withStart(withProbes(withIncidents(withOmittedChanges(r, in), in), in), in)
 }
+
+// withOmittedChanges names the recorded changes that no verdict may blame
+// (ADR-0022), whatever the verdict: a reader who sees another change blamed
+// must know that a failed deployment came near it.
+func withOmittedChanges(r Result, in Input) Result {
+	failed := sortedCandidates(in.FailedDeploys)
+	for _, c := range topN(failed, maxCandidates) {
+		r.Evidence = append(r.Evidence, fmt.Sprintf(
+			"failed deployment not blamed: %s at %s UTC (score %.2f); it may still have reached production, so check it",
+			c.Change.Title, c.Change.Time.UTC().Format("2006-01-02 15:04"), c.Score))
+	}
+	if n := len(failed) - maxCandidates; n > 0 {
+		r.Evidence = append(r.Evidence, fmt.Sprintf("%d more failed deployment(s) in the lookback window", n))
+	}
+	switch n := in.NotLiveChanges; {
+	case n == 1:
+		r.Evidence = append(r.Evidence, "1 change that did not reach production is not considered")
+	case n > 1:
+		r.Evidence = append(r.Evidence, fmt.Sprintf("%d changes that did not reach production are not considered", n))
+	}
+	return r
+}
+
+// likelyFailedDeploy returns the best failed deployment if it scores high
+// enough to be blamed had it reached production.
+func likelyFailedDeploy(in Input, cfg Config) (correlate.Candidate, bool) {
+	failed := sortedCandidates(in.FailedDeploys)
+	if len(failed) == 0 || failed[0].Score+shareEpsilon < cfg.MinChangeScore {
+		return correlate.Candidate{}, false
+	}
+	return failed[0], true
+}
+
+// outranked reports whether failed explains the errors at least as well as
+// the best candidate, so blaming that candidate would be a guess.
+func outranked(candidates []correlate.Candidate, failed correlate.Candidate) bool {
+	return len(candidates) == 0 || failed.Score+shareEpsilon >= candidates[0].Score
+}
+
+const outrankedLine = "a failed deployment explains the errors at least as well as any other change, and whether it reached production is unknown, so no change is blamed"
 
 // withIncidents lists each provider incident in r's Evidence (ADR-0013): it
 // never changes a verdict here. When the verdict is EXTERNAL / dependency and
@@ -460,6 +507,16 @@ func decideExternalClass(
 	// closing our account. With a plausible change, blame it; without one,
 	// stay external but do not claim high confidence.
 	if top.Class == fingerprint.ClassAccount && mostlyAccessDenied(in.Errors.Groups) {
+		if failed, ok := likelyFailedDeploy(in, cfg); ok && outranked(candidates, failed) {
+			return Result{
+				Side:       SideUnknown,
+				Confidence: ConfidenceLow,
+				Evidence: append(ev,
+					"most account errors are AccessDenied, which usually follows a change to our own permissions", outrankedLine),
+				Candidates: topN(candidates, maxCandidates),
+				TopClasses: classes,
+			}
+		}
 		if hasChange {
 			best := candidates[0]
 			ev = append(ev,
@@ -515,7 +572,9 @@ func decideCodeClass(
 		ev = append(ev, formatGroupEvidence(g))
 	}
 
-	if len(candidates) > 0 && candidates[0].Score+shareEpsilon >= cfg.MinChangeScore {
+	failed, failedLikely := likelyFailedDeploy(in, cfg)
+	blocked := failedLikely && outranked(candidates, failed)
+	if len(candidates) > 0 && candidates[0].Score+shareEpsilon >= cfg.MinChangeScore && !blocked {
 		best := candidates[0]
 		conf := ConfidenceMedium
 		if top.Share+shareEpsilon >= cfg.HighConfidenceShare &&
@@ -531,6 +590,10 @@ func decideCodeClass(
 			ev = append(ev, fmt.Sprintf("change %q is a candidate only because the incident start moved later (ADR-0016), so confidence is at most medium",
 				best.Change.Title))
 		}
+		if failedLikely && conf == ConfidenceHigh {
+			conf = ConfidenceMedium
+			ev = append(ev, "a failed deployment could also explain the errors, so confidence is at most medium")
+		}
 		return Result{
 			Side:       SideOurSide,
 			Cause:      CauseChange,
@@ -543,6 +606,8 @@ func decideCodeClass(
 	}
 
 	switch {
+	case blocked:
+		ev = append(ev, outrankedLine)
 	case len(candidates) == 0 && in.Missing.Changes:
 		ev = append(ev, "no readable change to attribute the code errors to")
 	case len(candidates) == 0:
@@ -737,11 +802,9 @@ func candidateLine(in Input, candidates []correlate.Candidate) []string {
 // could not have caused the incident: when errors that were already there
 // set the first symptom, a late change may well be the real cause.
 func noCandidateLine(in Input, none string) string {
-	switch n := in.NotLiveChanges; {
-	case n == 1:
-		none += "; 1 change that did not reach production is not considered"
-	case n > 1:
-		none += fmt.Sprintf("; %d changes that did not reach production are not considered", n)
+	if in.NotLiveChanges > 0 || len(in.FailedDeploys) > 0 {
+		// withOmittedChanges names those.
+		none = strings.Replace(none, "no changes", "no other changes", 1)
 	}
 	if in.LateChanges <= 0 {
 		return none
