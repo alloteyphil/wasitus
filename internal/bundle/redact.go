@@ -13,9 +13,10 @@ import (
 )
 
 // headerNote is the header's first line.
-const headerNote = "Personal data and secrets are redacted (internal/redact). " +
-	"The names listed here, the rest of each error message, the traffic volumes and " +
-	"the user rules file (rules_file: true) are not: read this before sharing the bundle."
+const headerNote = "Known patterns are redacted: email addresses, phone and card numbers, tokens and " +
+	"other secrets with a known shape (internal/redact). People's names and other details in titles " +
+	"and error messages, the names listed here (but for known patterns in probe targets), the traffic " +
+	"volumes and the user rules file (rules_file: true) are not: read the whole bundle before you share it."
 
 // Redact makes b safe to write (ADR-0017 decisions 3 and 4), in place, and
 // fills its header. Free text goes through r. Structural values (IDs, the

@@ -14,8 +14,8 @@ All notable changes to this project are documented here. The format follows
   secrets with a known shape are redacted, also with `--no-redact`, but a bundle
   is not anonymous: people's names in titles and error messages, the names of
   services, hosts, credentials and the like, and traffic volumes stay, and your
-  `rules_file` is stored as written with nothing redacted. Read a bundle before
-  you share it.
+  `rules_file` is stored as written with nothing redacted (wasitus warns on
+  stderr when a bundle contains it). Read a bundle before you share it.
 - `wasitus replay FILE` renders the timeline and verdict from a bundle,
   offline and with no config file. It says so when this build's verdict differs
   from the recorded one, and exits `3` when the original run had collection
@@ -92,8 +92,11 @@ All notable changes to this project are documented here. The format follows
 - Security: table and Markdown output could print some control characters from
   sources: characters that change text direction, which can make an error message
   read differently than it is, and escape sequences in the rule ID of a SigNoz
-  alert with no name. All printed text, stderr included, now shows them as
-  visible escapes such as `\x1b`.
+  alert with no name. Table and Markdown output, and the warnings, failures and
+  notes on stderr, now show them as visible escapes such as `\x1b`. JSON output
+  keeps the text as it was.
+- Security: a card number right after a phone number could be only partly
+  redacted: `+14155550100 4111 1111 1111 1111` left twelve card digits visible.
 - When the credentials of every traffic source were rejected, the verdict did
   not say that traffic was unread, and with only Prometheus configured there was
   no verdict at all. Now it is `UNKNOWN` and says why.

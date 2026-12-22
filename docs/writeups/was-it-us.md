@@ -35,7 +35,8 @@ For a window (`--from` / `--to`) it:
 3. Detects traffic spikes against a baseline.
 4. Scores recent changes against the symptoms.
 5. Emits a deterministic verdict with confidence and evidence lines, as a table,
-   Markdown, or JSON. Personal data in the output is redacted by default.
+   Markdown, or JSON. Known patterns (email addresses, phone and
+   card numbers, tokens) are redacted by default; people's names are not.
 
 Install and a ten-minute lab quickstart are in the
 [README](../../README.md).

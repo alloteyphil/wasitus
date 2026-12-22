@@ -261,3 +261,62 @@ func TestSourceStateAndDescribe(t *testing.T) {
 		t.Errorf("describe = %q", got)
 	}
 }
+
+// TestBundleWarnsAboutRulesFile: the rules file goes into a bundle without
+// any redaction, so writing it warns, on stderr only and without
+// changing the exit code. No bundle, or no rules, gives no warning.
+func TestBundleWarnsAboutRulesFile(t *testing.T) {
+	const rules = "# owner: jane@example.com\n- {id: mine, class: code, match: {any: [{message_contains: mine}]}}\n"
+	tests := []struct {
+		name          string
+		rules, bundle bool
+		fail          bool // the bundle cannot be written
+		want          bool
+	}{
+		{"rules in a bundle", true, true, false, true},
+		{"a bundle without rules", false, true, false, false},
+		{"rules without a bundle", true, false, false, false},
+		{"the bundle was not written", true, true, true, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, path := changesOnly(t), filepath.Join(t.TempDir(), "b.json")
+			if tt.rules {
+				write(t, filepath.Join(filepath.Dir(cfg), "rules.yaml"), rules)
+				data, err := os.ReadFile(cfg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				write(t, cfg, string(data)+"rules_file: rules.yaml\n")
+			}
+			args := []string{"timeline", "--config", cfg, "--from", "2026-11-26T09:00:00Z", "--to", "2026-11-26T09:30:00Z"}
+			wantCode := exitOK
+			if tt.fail {
+				path, wantCode = filepath.Join(filepath.Dir(path), "missing-dir", "b.json"), exitError
+			}
+			if tt.bundle {
+				args = append(args, "--bundle", path)
+			}
+			code, out, errOut := runCLI(args...)
+			if code != wantCode {
+				t.Fatalf("exit %d, want %d; stderr %q", code, wantCode, errOut)
+			}
+			if got := strings.Count(errOut, "warning: "+rulesInBundle); got != 1 && tt.want || got != 0 && !tt.want {
+				t.Errorf("the warning appears %d times, want it: %v; stderr %q", got, tt.want, errOut)
+			}
+			if strings.Contains(out, rulesInBundle) {
+				t.Errorf("the warning is on stdout:\n%s", out)
+			}
+			if !tt.want {
+				return
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(data), "jane@example.com") {
+				t.Error("the rules are not stored as written, so the warning is wrong")
+			}
+		})
+	}
+}

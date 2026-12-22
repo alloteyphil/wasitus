@@ -251,7 +251,7 @@ tunes them.
 ## 7. Redaction and output
 
 - Before rendering, free-text fields pass through a redactor (phone numbers, emails,
-  card-like numbers, tokens). On by default; `--no-redact` to disable locally.
+  card-like numbers, tokens; not names). On by default; `--no-redact` to disable locally.
 - Renderers: `table` (default, terminal), `markdown` (post-incident review), `json`
   (for other tools). Renderers are tested with golden files.
 - Exit codes: `0` verdict produced, `1` error, `2` bad command line, `3` ran
@@ -261,7 +261,7 @@ tunes them.
   events, probe histories, expiry findings, run state and final internal-host
   list they make one JSON file (`internal/bundle`). It is redacted with the
   same redactor before writing, except structural values (IDs, alert
-  fingerprints and states, hosts), and replayed at once through
+  fingerprints and states, hosts, names) and the user's rules file, and replayed at once through
   `analyzeIncident` to record whether the verdict survived redaction.
   `wasitus replay FILE` decodes a bundle and runs the same `replayBundle`
   path, then renders it; `cmd/wasitus/testdata/bundles` holds bundles that
@@ -333,7 +333,7 @@ wasitus/
 │   ├── traffic/          # 5-minute traffic spike and error-mix analysis
 │   ├── correlate/        # change scoring
 │   ├── verdict/          # verdict engine
-│   ├── redact/           # PII redaction
+│   ├── redact/           # redaction of known patterns
 │   ├── bundle/           # evidence bundles (ADR-0017): format, redaction, replay sources
 │   ├── render/           # table, markdown, json
 │   └── golden/           # golden-file test helper
