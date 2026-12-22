@@ -95,7 +95,7 @@ type Input struct {
 
 	// NotLiveChanges counts recorded changes left out of Candidates because
 	// they never reached production (ADR-0022). Every verdict's evidence
-	// names them.
+	// names them; those after FirstSymptom are in LateChanges instead.
 	NotLiveChanges int
 
 	// FailedDeploys are production deployments that failed, scored like
