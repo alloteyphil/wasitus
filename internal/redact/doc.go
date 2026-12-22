@@ -48,8 +48,8 @@
 //     check, ungrouped or as four digits then groups of three to six.
 //
 // When numbers follow each other with only a space or a dash between them, as
-// a phone number and a card number may, the reading that leaves the fewest
-// digits visible is used, so no part of the card is taken for the phone number.
+// a phone number and a card number may, they are read so that no part of the
+// card is taken for the phone number and left half visible.
 //
 // # What is kept on purpose
 //

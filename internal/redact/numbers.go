@@ -6,7 +6,8 @@ import "strings"
 // (space, '-' or '.'), optionally after a '+': "+233 24 123 4567",
 // "2026-11-14 03", "192.168.68.57". redactNumbers finds the runs that stand
 // on their own and then looks inside each one for an international phone
-// number at the start, card numbers, and local phone numbers. Working on whole groups keeps dates, IPs and versions intact.
+// number at the start, card numbers, and local phone numbers. Working on whole
+// groups keeps dates, IPs and versions intact.
 
 // span is a half-open byte range of s.
 type span struct{ start, end int }
@@ -104,15 +105,22 @@ func scanRun(s string, i int) (run, int) {
 // claims returns what to replace in the run, in order, and how many digits
 // that covers. Numbers next to each other can be read in several ways: in
 // "+14155550100 4111 1111 1111 1111" the phone number could take the card's
-// first group, which would leave the other twelve digits visible. So it picks
-// the reading that covers the most digits. Between equal ones the earliest
-// group is claimed, by a card before a phone number, and by the longest match.
+// first group, which would leave the other twelve digits visible.
+//
+// A number that starts at a group is read the way that covers the most digits
+// of the run from there on, the longest one between equals. It is not dropped
+// for a number that starts later, even one that would cover more digits: in
+// "024 067 4074 2026-12-22" the groups 067 4074 2026 look like a phone number
+// too, and a card's last groups and an amount may pass the Luhn check. The one
+// exception is a local phone number that hides part of a card, as 0958 500 4111
+// does in "0958 500 4111 1111 1111 1111".
 func (r run) claims() ([]claim, int) {
 	n := len(r.groups)
-	// covered[g] is the most digits that can be covered from group g on, and
-	// best[g] the claim that does it, up to group next[g]; next[g] is g+1 with
-	// no placeholder when group g stays.
+	// For the groups from g on: the digits covered, how many of them are in
+	// cards, the claim at g (no placeholder when g stays) and the group to go
+	// on from.
 	covered := make([]int, n+1)
+	cards := make([]int, n+1)
 	best := make([]claim, n)
 	next := make([]int, n)
 	for i := n - 1; i >= 0; i-- {
@@ -121,7 +129,10 @@ func (r run) claims() ([]claim, int) {
 			for j, digits := r.window(i, maxDigits); j >= i && digits >= minDigits; j-- {
 				if c := digits + covered[j+1]; (!found || c > covered[i]) && ok(i, j) {
 					found = true
-					covered[i], next[i] = c, j+1
+					covered[i], cards[i], next[i] = c, cards[j+1], j+1
+					if placeholder == card {
+						cards[i] += digits
+					}
 					best[i] = claim{span{r.groups[i].start, r.groups[j].end}, placeholder}
 				}
 				digits -= r.len(j)
@@ -133,9 +144,11 @@ func (r run) claims() ([]claim, int) {
 			best[0].start-- // the '+'
 		}
 		try(card, 13, 19, r.isCard)
+		local := !found // a card or an international number is never dropped
 		try(phone, 10, 11, r.isLocalPhone)
-		if !found || covered[i+1] > covered[i] {
-			covered[i], next[i], best[i] = covered[i+1], i+1, claim{}
+		hidesCard := covered[i+1] > covered[i] && cards[i+1] > cards[i]
+		if !found || (local && hidesCard) {
+			covered[i], cards[i], next[i], best[i] = covered[i+1], cards[i+1], i+1, claim{}
 		}
 	}
 	var out []claim

@@ -36,6 +36,28 @@ func TestAdjacentNumbers(t *testing.T) {
 		{"two bracketed then card", "(024) 123 4567 (024) 123 4567 4111 1111 1111 1111", "[phone] [phone] [card]"},
 		{"short brackets then card", "(0) 20 4111 1111 1111 1111", "(0) 20 [card]"},
 
+		// 067 4074 2026 and 0416 2500 500 look like phone numbers too, but
+		// must not win over the one that starts before them.
+		{"local phone then date", "sms to 024 067 4074 2026-12-22 failed", "sms to [phone] 2026-12-22 failed"},
+		{"local phone then amounts", "call 024 976 0416 2500 500", "call [phone] 2500 500"},
+		// 0958 500 4111 looks like one as well, and must not hide the card.
+		// The bracketed number itself is a known gap: 500 makes it too long.
+		{"bracketed, a number, then card", "+44 (0)20 7946 0958 500 4111 1111 1111 1111", "+44 (0)20 7946 0958 500 [card]"},
+
+		// 7736 2037 3964 500 402 and 7875 2500 2026 pass the Luhn check with
+		// the group before them, but a real number starts earlier.
+		{"card then amounts", "402 4702 7736 2037 3964 500 402", "402 [card] 500 402"},
+		{"card then status and date", "4997 3605 3887 6926 402 2026-12-22", "[card] 402 2026-12-22"},
+		{"international phone then amount and date", "+44 20 5631 7875 2500 2026-12-22", "[phone] 2500 2026-12-22"},
+
+		// 4060 3782 822463 10005 passes the Luhn check too, so both readings
+		// cover every digit: the longer phone number wins.
+		{"tie, longest phone", "+1 415 555-4060 3782 822463 10005", "[phone] [card]"},
+		// The same 19 digits cover more in cards, but fewer in all.
+		{"local phone then card, a longer card inside", "024 123 4060 3782 822463 10005", "[phone] [card]"},
+		{"tie, longest bracketed phone", "(0244) 123-4060 3782 822463 10005", "[phone] [card]"},
+		{"groups that are no phone, then card", "upstream (503) 1234 5678 9012 3456 4111 1111 1111 1111", "upstream (503) 1234 5678 9012 3456 [card]"},
+
 		// Unchanged: no card or phone number follows.
 		{"spaced phone", "+1 415 555 0100", "[phone]"},
 		{"phone then a number that is no card", "+1 415 555 0100 2026", "[phone]"},
