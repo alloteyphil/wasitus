@@ -1,13 +1,16 @@
 # v0.3 scorecard: verdicts on incidents we did not write
 
-17 Dec 2026. This is the [PLAN §5c](PLAN.md#5c-v03-testing-verdicts-on-real-incidents)
-scorecard. It combines two sources:
+17 Dec 2026, postmortems re-scored 22 Dec 2026. This is the
+[PLAN §5c](PLAN.md#5c-v03-testing-verdicts-on-real-incidents) scorecard. It combines two sources:
 
 - **Public postmortems, reconstructed:** 20 cases (11 train, 9 held-out;
   3 of them ambiguous), built from observables and sealed labels under
   [ADR-0020](adr/0020-postmortem-fixtures.md); ambiguous cases follow
-  [ADR-0021](adr/0021-ambiguous-postmortem-cases.md). Scored with wasitus
-  built from commit `2913f6e`
+  [ADR-0021](adr/0021-ambiguous-postmortem-cases.md). First scored on 17 Dec
+  (commit `2913f6e`) and re-scored on 22 Dec with commit `80d557d`, after the
+  verdict changes of
+  [ADR-0022](adr/0022-evidence-that-must-not-mislead.md): every verdict and
+  confidence is the same
   ([scorecard](../bench/postmortems/results/scorecard.md)).
 - **OpenTelemetry Demo 3.1.0, pass 2:** 12 flag attempts, each re-scored with
   and without its flag flips in the change log after
@@ -99,6 +102,10 @@ kept separate and are not in the combined totals.
 
 ## Limits
 
+- **The demo runs were not re-scored for v0.3.0.** Their verdicts come from
+  commit `bce2269` (5 Dec), before ADR-0022 changed which evidence may decide
+  a verdict. Re-scoring needs the bench's stored SigNoz data, not only the
+  files in this repository. The combined row therefore mixes two builds.
 - The postmortem bundles are hand-built from observables to match the
   published cause class, not line-by-line replays of real telemetry. They
   test the rules on more independent shapes and external causes, but they are
