@@ -47,6 +47,10 @@
 //   - Card numbers: 13 to 19 digits starting with 2 to 9 that pass the Luhn
 //     check, ungrouped or as four digits then groups of three to six.
 //
+// When numbers follow each other with only a space or a dash between them, as
+// a phone number and a card number may, they are read so that no part of the
+// card is taken for the phone number and left half visible.
+//
 // # What is kept on purpose
 //
 // Output full of false positives is useless, so numbers are judged as whole
