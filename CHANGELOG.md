@@ -11,8 +11,37 @@ All notable changes to this project are documented here. The format follows
   evidence bundles from sealed observables, scored offline with
   `wasitus replay` ([ADR-0020](docs/adr/0020-postmortem-fixtures.md)). First
   train cases cover EXTERNAL dependency (status page) and EXTERNAL expiry.
+- `sources.github.environments` and `sources.github.branches`, both optional:
+  the deployment environments that are production, and the branches whose
+  merges reach it besides the default one. Set them if you release from
+  another branch or your environments have unusual names
+  ([ADR-0022](docs/adr/0022-evidence-that-must-not-mislead.md)).
 
 ### Changed
+- GitHub changes known not to have reached production are no longer blamed
+  ([ADR-0022](docs/adr/0022-evidence-that-must-not-mislead.md)).
+  Deployments that are queued or in an environment such as staging, and
+  merges into other branches, stay on the timeline but are not candidates.
+  A failed production deployment may have gone live before it failed, so it is
+  named in the evidence but never blamed. For `code` and `AccessDenied` errors,
+  if it scores at least 0.6 and no other change scores higher, the verdict is
+  `UNKNOWN`; if another change does, that one is blamed, at most at medium. A
+  provider's failure is still `EXTERNAL`.
+- Our own errors are less often taken for a provider's. Plain words such as
+  "token has expired" and "too many requests" need a third party or
+  corroboration. A provider's error code in the exception type now counts, but
+  names our own code may share (`ExpiredTokenException`,
+  `AccessDeniedException`) only bare or in an AWS SDK's package.
+- A host whose first label is one of our services counts as ours only if the
+  name is private, such as `wallet-service.payments` or `*.svc.cluster.local`.
+  If your services have a public domain (`wallet-service.example.com`), add it
+  to `internal_hosts`.
+- With more errors than wasitus may read, confidence is at most medium and the
+  evidence says so. The part read now covers the whole window.
+- A repository under `services` that `sources.github.repos` does not list gives
+  a warning, and repository names there ignore letter case. A config that lists
+  one repository twice, in different letter case and with different services,
+  is now rejected: keep one of the two.
 - Go toolchain 1.27.5 (stdlib fixes for GO-2026-7052, GO-2026-7051,
   GO-2026-7049, GO-2026-7038 reported by `govulncheck`). Demo lab:
   `golang.org/x/net` v0.64.0 (GO-2026-7051); `demo/Dockerfile` build
@@ -32,6 +61,17 @@ All notable changes to this project are documented here. The format follows
   flip, so the flip was dropped. A change that is a candidate only because
   of this is capped at medium, and the evidence says how many groups had no
   burst before the start used.
+
+### Fixed
+- The changes file dropped a change as a duplicate when the same one was listed
+  for two services.
+- A service with no full traffic baseline had all its requests counted as
+  added, which could hide a surge on another service.
+- A SigNoz page over the size limit made the read fail; it is now split.
+- One slow request to SigNoz, Prometheus or GitHub was treated as the end of the
+  run.
+- GitHub deployments already read were lost when a later request failed.
+- Punctuation after a URL in an error message was read as part of the host.
 
 ## [0.2.0] - 2026-12-04
 
