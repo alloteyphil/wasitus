@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-23
+
+A published scorecard (OpenTelemetry Demo faults and reconstructed public
+postmortems), evidence bundles that replay offline, and stricter rules about
+which evidence may decide a verdict.
+
 ### Added
 - Evidence bundles ([ADR-0017](docs/adr/0017-evidence-bundles.md)):
   `wasitus timeline --bundle FILE` also writes what the analysis read and the
@@ -380,7 +386,8 @@ wasitus can now reach an `EXTERNAL` verdict without SigNoz.
   scenario test suite (`testdata/scenarios/S1`–`S8`) verifying 8/8 staged
   incidents in CI.
 
-[Unreleased]: https://github.com/alloteyphil/wasitus/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/alloteyphil/wasitus/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/alloteyphil/wasitus/releases/tag/v0.3.0
 [0.2.0]: https://github.com/alloteyphil/wasitus/releases/tag/v0.2.0
 [0.1.2]: https://github.com/alloteyphil/wasitus/releases/tag/v0.1.2
 [0.1.1]: https://github.com/alloteyphil/wasitus/releases/tag/v0.1.1

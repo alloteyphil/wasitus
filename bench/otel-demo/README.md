@@ -5,7 +5,7 @@ This bench runs it against the
 [OpenTelemetry Demo](https://github.com/open-telemetry/opentelemetry-demo)
 (release 3.1.0): a shop of about 15 services written by other people, with
 feature flags that make its own code fail. It is the first source of the
-real-incident scorecard planned for v0.3.
+[v0.3 real-incident scorecard](../../docs/SCORECARD.md).
 
 No employer data is involved: everything runs on this machine (ADR-0002).
 

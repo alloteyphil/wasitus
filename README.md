@@ -9,8 +9,8 @@ your observability and change data, then tells you where the evidence points:
 
 It is read-only, runs on your own machine, and sends your data nowhere.
 
-> **Status: v0.2.0 shipped.** Install via Homebrew or
-> [GitHub Releases](https://github.com/alloteyphil/wasitus/releases/tag/v0.2.0).
+> **Status: v0.3.0 shipped.** Install via Homebrew or
+> [GitHub Releases](https://github.com/alloteyphil/wasitus/releases/tag/v0.3.0).
 > `wasitus` collects signals from SigNoz (alerts, error spans/logs, request-rate
 > traffic) and/or Prometheus (alert history, traffic), GitHub (merged PRs,
 > deployments, releases), a local changes file, providers' status pages,
@@ -19,7 +19,9 @@ It is read-only, runs on your own machine, and sends your data nowhere.
 > changes, and produces a deterministic verdict in table, Markdown, or JSON
 > format, with emails, phone and card numbers and tokens redacted by default. All
 > 8/8 synthetic staged scenarios in
-> [docs/SCENARIOS.md](docs/SCENARIOS.md) pass in CI. Roadmap (more
+> [docs/SCENARIOS.md](docs/SCENARIOS.md) pass in CI, and the
+> [v0.3 scorecard](docs/SCORECARD.md) reports its verdicts on OpenTelemetry
+> Demo faults and reconstructed public postmortems, with its limits. Roadmap (more
 > backends for reach — Loki/OTLP, Datadog):
 > [docs/PLAN.md](docs/PLAN.md) §5b · [ADR-0008](docs/adr/0008-multi-backend-observability.md).
 
@@ -28,7 +30,7 @@ It is read-only, runs on your own machine, and sends your data nowhere.
 **Go (1.22+):**
 
 ```
-go install github.com/alloteyphil/wasitus/cmd/wasitus@v0.2.0
+go install github.com/alloteyphil/wasitus/cmd/wasitus@v0.3.0
 wasitus version
 ```
 
