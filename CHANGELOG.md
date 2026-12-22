@@ -18,14 +18,15 @@ All notable changes to this project are documented here. The format follows
   ([ADR-0022](docs/adr/0022-evidence-that-must-not-mislead.md)).
 
 ### Changed
-- Only GitHub changes that reached production can be blamed
+- GitHub changes known not to have reached production are no longer blamed
   ([ADR-0022](docs/adr/0022-evidence-that-must-not-mislead.md)).
   Deployments that are queued or in an environment such as staging, and
   merges into other branches, stay on the timeline but are not candidates.
   A failed production deployment may have gone live before it failed, so it is
-  named in the evidence but never blamed. If it explains the errors at least
-  as well as any other change, the verdict is `UNKNOWN`; if another change
-  scores higher, that one is blamed, at most at medium.
+  named in the evidence but never blamed. For `code` and `AccessDenied` errors,
+  if it scores at least 0.6 and no other change scores higher, the verdict is
+  `UNKNOWN`; if another change does, that one is blamed, at most at medium. A
+  provider's failure is still `EXTERNAL`.
 - Our own errors are less often taken for a provider's. Plain words such as
   "token has expired" and "too many requests" need a third party or
   corroboration. A provider's error code in the exception type now counts, but
@@ -38,7 +39,9 @@ All notable changes to this project are documented here. The format follows
 - With more errors than wasitus may read, confidence is at most medium and the
   evidence says so. The part read now covers the whole window.
 - A repository under `services` that `sources.github.repos` does not list gives
-  a warning, and repository names there ignore letter case.
+  a warning, and repository names there ignore letter case. A config that lists
+  one repository twice, in different letter case and with different services,
+  is now rejected: keep one of the two.
 - Go toolchain 1.27.5 (stdlib fixes for GO-2026-7052, GO-2026-7051,
   GO-2026-7049, GO-2026-7038 reported by `govulncheck`). Demo lab:
   `golang.org/x/net` v0.64.0 (GO-2026-7051); `demo/Dockerfile` build
