@@ -130,7 +130,7 @@ func (en entry) toEvent(loc *time.Location) (event.Event, error) {
 		attrs = map[string]string{attrChangeType: ct}
 	}
 	return event.Event{
-		ID:       stableID(t, title),
+		ID:       stableID(t, title, cleanText(en.Service), string(kind), ct),
 		Time:     t,
 		Kind:     kind,
 		Source:   Source,
@@ -155,8 +155,9 @@ func cleanText(s string) string {
 }
 
 // stableID gives an entry the same ID on every run, so re-reading the file
-// never creates duplicates.
-func stableID(t time.Time, title string) string {
-	sum := sha256.Sum256([]byte(t.UTC().Format(time.RFC3339Nano) + "\x00" + title))
+// never creates duplicates. fields are everything else that tells two entries
+// apart: the same deploy to two services at the same minute is two changes.
+func stableID(t time.Time, fields ...string) string {
+	sum := sha256.Sum256([]byte(t.UTC().Format(time.RFC3339Nano) + "\x00" + strings.Join(fields, "\x00")))
 	return hex.EncodeToString(sum[:6])
 }
