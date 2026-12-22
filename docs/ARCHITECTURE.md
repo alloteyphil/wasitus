@@ -172,8 +172,9 @@ These guards keep the wrong change from being blamed:
   staging, one that has not started, or a merge into a branch other than the
   default one. It stays on the timeline and the evidence counts it (ADR-0022).
 - A production deployment that failed may or may not have reached production. It
-  is never blamed, but every verdict names it, and when it scores at least as
-  high as the best other change, no change is blamed (ADR-0022).
+  is never blamed, but every verdict names one made before the first symptom,
+  and when it scores at least as high as the best other change, no change is
+  blamed (ADR-0022).
 - A service counts as failing (and gets its own symptom) only if it has at least
   10% of the window's errors, or an alert fired for it. One stray error must not
   pull in an unrelated change to that service. Resolved and no-data alerts and
