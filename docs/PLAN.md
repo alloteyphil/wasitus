@@ -47,7 +47,7 @@ evidence-backed verdict on which side the cause sits.
   expiry, traffic
 - Correlation and verdict with confidence and evidence
 - Output: terminal table, Markdown report, JSON
-- Redaction of personal data (phone numbers, emails, card numbers) in output, on by
+- Redaction of known patterns (phone numbers, emails, card numbers) in output, on by
   default
 - Demo lab: small multi-service app + fake payment provider + local SigNoz, with
   scripts that stage each scenario
@@ -113,7 +113,7 @@ timeline, and the collector tests run offline.
       via `rules_file`)
 - [x] Classify errors into causes, with share-of-errors per cause
 - [x] Spike detection: 5-minute buckets compared with a 7-day baseline
-- [x] PII redaction
+- [x] Redaction of known patterns (emails, phone and card numbers, tokens)
 
 **Done when:** each lab scenario's errors land in the expected cause class.
 
@@ -420,7 +420,7 @@ evidence (§5c); the rest can go in any version.
 
 **Bigger ideas** (each needs an ADR before work starts)
 
-- **Evidence bundles (`wasitus bundle`).** One redacted file with everything
+- **Evidence bundles (`wasitus bundle`).** One file, known patterns redacted, with everything
   a verdict used; replaying it gives the same verdict. It can be attached to
   a postmortem, kept by a team in shadow mode (only the score is shared), and
   turned into a regression fixture without sharing raw data. Planned for

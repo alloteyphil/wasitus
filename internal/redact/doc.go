@@ -1,5 +1,6 @@
-// Package redact removes personal data and secrets from free text before
-// anything is rendered (docs/ARCHITECTURE.md, sections 7 and 11).
+// Package redact removes known patterns of personal data and secrets from free
+// text before anything is rendered (docs/ARCHITECTURE.md, sections 7 and 11).
+// Names and other details in prose stay: see "Known limits".
 //
 // New returns a Redactor; String redacts one text and Map redacts the values
 // of a map (a value whose key names a secret is replaced whole). Matches are

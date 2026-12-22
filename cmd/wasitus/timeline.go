@@ -32,8 +32,8 @@ func runTimeline(args []string, stdout, stderr io.Writer, now time.Time) int {
 	toFlag := fs.String("to", "now", "end of the incident window")
 	timeout := fs.Duration("timeout", time.Minute, "maximum time to spend collecting")
 	formatFlag := fs.String("format", string(render.FormatTable), "output format: table, markdown, or json")
-	noRedact := fs.Bool("no-redact", false, "disable PII and secret redaction in output")
-	bundlePath := fs.String("bundle", "", "also write an evidence bundle (always redacted) to this file")
+	noRedact := fs.Bool("no-redact", false, "show emails, phone and card numbers, tokens and other known secret patterns in the output, which are redacted by default")
+	bundlePath := fs.String("bundle", "", "also write an evidence bundle to this file; known patterns are always redacted in it, but names and your rules_file are not: read it before you share it")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return exitOK

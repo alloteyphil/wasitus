@@ -17,7 +17,8 @@ It is read-only, runs on your own machine, and sends your data nowhere.
 > certificate/domain/credential expiry checks and dependency probes, then
 > fingerprints errors, checks for traffic spikes, correlates recent
 > changes, and produces a deterministic verdict in table, Markdown, or JSON
-> format with PII redaction on by default. All 8/8 synthetic staged scenarios in
+> format, with emails, phone and card numbers and tokens redacted by default. All
+> 8/8 synthetic staged scenarios in
 > [docs/SCENARIOS.md](docs/SCENARIOS.md) pass in CI. Roadmap (more
 > backends for reach — Loki/OTLP, Datadog):
 > [docs/PLAN.md](docs/PLAN.md) §5b · [ADR-0008](docs/adr/0008-multi-backend-observability.md).
@@ -132,9 +133,10 @@ in it, whatever `--no-redact` says. It is not anonymous. These stay:
 - people's names and other details in change titles, alert names and error
   messages;
 - the names of services, hosts, IP addresses, repositories, providers, probe
-  targets, and the certificates, domains and credentials under `expiry`, exactly
-  as written even if one contains an email address (the bundle's `header` lists
-  these names);
+  targets, and the certificates, domains and credentials under `expiry` (the
+  bundle's `header` lists these names). Names from your config and sources stay
+  exactly as written, even if one contains an email address; only in probe
+  targets and in text are known patterns redacted;
 - traffic volumes;
 - your `rules_file`, stored as written with **nothing** redacted (wasitus warns
   on stderr when a bundle contains it).
