@@ -97,6 +97,8 @@ All notable changes to this project are documented here. The format follows
   keeps the text as it was.
 - Security: a card number right after a phone number could be only partly
   redacted: `+14155550100 4111 1111 1111 1111` left twelve card digits visible.
+- Security: a phone number with a bracketed area code was not redacted when a
+  date or another number came right after it, as in `(024) 123 4567 2026-12-22`.
 - When the credentials of every traffic source were rejected, the verdict did
   not say that traffic was unread, and with only Prometheus configured there was
   no verdict at all. Now it is `UNKNOWN` and says why.

@@ -41,8 +41,21 @@ func TestAdjacentNumbers(t *testing.T) {
 		{"local phone then date", "sms to 024 067 4074 2026-12-22 failed", "sms to [phone] 2026-12-22 failed"},
 		{"local phone then amounts", "call 024 976 0416 2500 500", "call [phone] 2500 500"},
 		// 0958 500 4111 looks like one as well, and must not hide the card.
-		// The bracketed number itself is a known gap: 500 makes it too long.
-		{"bracketed, a number, then card", "+44 (0)20 7946 0958 500 4111 1111 1111 1111", "+44 (0)20 7946 0958 500 [card]"},
+		{"bracketed, a number, then card", "+44 (0)20 7946 0958 500 4111 1111 1111 1111", "[phone] 500 [card]"},
+
+		// What follows makes these too long to be one phone number.
+		{"bracketed trunk zero then number", "call +44 (0)20 7946 0958 500 ms", "call [phone] 500 ms"},
+		{"bracketed local then date", "(024) 123 4567 2026-12-22 failed", "[phone] 2026-12-22 failed"},
+		{"bracketed local then amounts", "(024) 123 4567 2500 500", "[phone] 2500 500"},
+		{"bracketed US local then date", "(415) 555-0100 2026-12-22", "[phone] 2026-12-22"},
+		{"bracketed US then amounts", "+1 (415) 555-0100 2500 500 500", "[phone] 2500 500 500"},
+		{"bracketed US then date", "+1 (415) 555-0100 2026-12-22", "[phone] 2026-12-22"},
+		{"bracketed trunk zero then date", "+44 (0)20 7946 0958 2026-12-22", "[phone] 2026-12-22"},
+		{"bracketed trunk zero then local phone", "(0)20 7946 0958 0244 123456", "[phone] [phone]"},
+		{"bracketed, no known shape", "call (20) 7946 0958 now", "call [phone] now"},
+		{"bracketed, then phone, then card", "(025)059 3032 025 096 6204 402 3750 078049 55013", "[phone] [phone] 402 [card]"},
+		{"bracketed local, a later phone inside", "(024) 067 4074 2026-12-22", "[phone] 2026-12-22"},
+		{"country code and brackets before a card", "+1 (0) 4111 1111 1111 1111", "+1 (0) [card]"},
 
 		// 7736 2037 3964 500 402 and 7875 2500 2026 pass the Luhn check with
 		// the group before them, but a real number starts earlier.

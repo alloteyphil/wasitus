@@ -132,6 +132,9 @@ var (
 	// brackets as separators, so these need their own pattern.
 	bracketPhoneRe = regexp.MustCompile(`(?:\+\d{1,3}[ ]?)?\(\d{1,4}\)[ ]?\d{2,4}(?:[ -]\d{2,4}){1,3}\b`)
 
+	// The North American form of a bracketed phone number, whole.
+	naPhoneRe = regexp.MustCompile(`^\([2-9]\d{2}\) ?\d{3}[ -]\d{4}$`)
+
 	// MSISDNs written without '+', as mobile-money and telco logs do:
 	// "00233241234567", or an African country code (2xx) and 8 to 10 more
 	// digits, "233241234567". Other countries' bare numbers stay, because a
@@ -228,16 +231,21 @@ func redactBracketPhones(s string) string {
 }
 
 // bracketPhoneEnd returns where the phone number in the match s[start:end]
-// ends, or start when the match should stay. Like run.claims it picks the end
-// that leaves the fewest digits visible, the longest between equal ones. A
-// shorter end than the match counts only when a card or phone number starts
-// right after it: otherwise the match is one number, or none.
+// ends, or start when the match should stay. Of the possible ends it picks the
+// one that leaves the fewest digits visible, the longest between equal ones.
+// An end before the end of the match counts only when a card starts right after
+// it, or when what comes before it has the shape of a phone number: the match may run into a date or an amount ("(024) 123 4567
+// 2026-12-22"). As in run.claims, an end does not count when leaving the match
+// alone covers more digits and more of them in cards.
 func bracketPhoneEnd(s string, start, end int) int {
 	first := start + strings.IndexByte(s[start:end], ')') + 1
 	if s[first] == ' ' {
 		first++
 	}
-	best, most := start, coveredFrom(s, first, false)
+	best, most := start, 0
+	// What is hidden when the match stays.
+	claims, without := claimsFrom(s, first)
+	cards := cardDigits(s, claims)
 	for e := end; e > first; e = strings.LastIndexAny(s[:e], " -") {
 		n := countDigits(s[start:e])
 		if n < 7 {
@@ -246,27 +254,54 @@ func bracketPhoneEnd(s string, start, end int) int {
 		if n > 15 {
 			continue
 		}
+		whole := e == end || isBracketPhone(s[start:e], n)
+		var claims []claim
 		rest := 0
 		if e+1 < len(s) && isSeparator(s[e]) && isDigit(s[e+1]) {
-			rest = coveredFrom(s, e+1, e < end)
+			claims, rest = claimsFrom(s, e+1)
 		}
-		if e < end && rest == 0 {
+		if !whole && (len(claims) == 0 || claims[0].start != e+1 || claims[0].placeholder != card) {
 			continue
 		}
-		if c := n + rest; c > most {
+		c := n + rest
+		hidesCard := without > c && cards > cardDigits(s, claims)
+		if c > most && !hidesCard {
 			best, most = e, c
 		}
 	}
 	return best
 }
 
-// coveredFrom returns how many digits redactNumbers would cover in the digit
-// run starting at i. With atStart it is 0 unless the first group is covered.
-func coveredFrom(s string, i int, atStart bool) int {
+// isBracketPhone reports whether m, a bracketed number with n digits, has the
+// shape of a whole phone number: +1 and 10 digits, another country code and 10
+// to 15 digits in all, 10 or 11 digits from a trunk 0 on, or the North American
+// (415) 555-0100.
+func isBracketPhone(m string, n int) bool {
+	switch {
+	case strings.HasPrefix(m, "+1 (") || strings.HasPrefix(m, "+1("):
+		return n == 11
+	case m[0] == '+':
+		return n >= 10
+	case m[1] == '0':
+		return n == 10 || n == 11
+	}
+	return naPhoneRe.MatchString(m)
+}
+
+// claimsFrom returns what redactNumbers would replace in the digit run that
+// starts at i, and how many digits that covers.
+func claimsFrom(s string, i int) ([]claim, int) {
 	r, _ := scanRun(s, i)
-	claims, n := r.claims()
-	if atStart && (len(claims) == 0 || claims[0].start != i) {
-		return 0
+	return r.claims()
+}
+
+// cardDigits returns how many digits the card claims cover.
+func cardDigits(s string, claims []claim) int {
+	n := 0
+	for _, c := range claims {
+		if c.placeholder == card {
+			n += countDigits(s[c.start:c.end])
+		}
 	}
 	return n
 }
