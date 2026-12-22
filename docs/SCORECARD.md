@@ -103,6 +103,22 @@ kept separate and are not in the combined totals.
   published cause class, not line-by-line replays of real telemetry. They
   test the rules on more independent shapes and external causes, but they are
   still reconstructions.
+- **Two verdicts depend on fixture details that differ from the published
+  account.** Both were found in review, after scoring. The sealed facts,
+  labels and bundles are unchanged (ADR-0020), and so are the totals above.
+  - `pm14-gitlab-data-removal` (standard) records the maintenance change on
+    `repo-api`, the service that ran the job. In GitLab's account the removal
+    ran on the primary database host. With the change recorded on `repo-db`,
+    replay gives `UNKNOWN` instead of `OUR_SIDE/change`. The combined row
+    would then be 24 correct and 4 abstained of 28 (UNKNOWN rate 14.3%),
+    still with 0 wrong-side.
+  - `pm20-kameleo-unlimited-load` (ambiguous) records the rate limits being
+    disabled 2 minutes before the window. Kameleo's account says they had
+    been removed about 4 months earlier
+    ([archived copy](https://web.archive.org/web/20260712123919/https://kameleo.io/blog/post-mortem-what-caused-our-service-disruption-on-april-30-2025);
+    the original link was dead on 22 Dec 2026). With no change in the
+    lookback, replay gives `UNKNOWN`, so the case would be abstained, not
+    accepted. It is outside the combined totals.
 - The sample is small: 17 standard postmortem cases plus 11 demo runs, with
   duplicate flag attempts in the demo. Shadow mode on a real team's
   incidents (the strongest §5c source) is not represented here.
