@@ -149,7 +149,10 @@ type Missing struct {
 	ErrorsTruncated bool
 	Traffic         bool // window or baseline traffic was not fully read
 	BaselineErrors  bool // the error mix before the window was not fully read
-	Changes         bool // at least one change source (GitHub, changes file) failed
+	// BaselineErrorsTruncated is ErrorsTruncated for the error mix before the
+	// window.
+	BaselineErrorsTruncated bool
+	Changes                 bool // at least one change source (GitHub, changes file) failed
 	// StatusPages: a status page could not be read. Named in the evidence,
 	// but it does not cap confidence: status pages never decide a verdict
 	// that has error samples.
@@ -180,7 +183,7 @@ type ProviderIncident struct {
 
 // Any reports whether any input is missing.
 func (m Missing) Any() bool {
-	return m.Errors || m.ErrorsTruncated || m.Traffic || m.BaselineErrors || m.Changes
+	return m.Errors || m.ErrorsTruncated || m.Traffic || m.BaselineErrors || m.BaselineErrorsTruncated || m.Changes
 }
 
 // evidence returns one line per missing input other than Errors, which
@@ -199,6 +202,9 @@ func (m Missing) evidence(noErrorSource bool) []string {
 	}
 	if m.BaselineErrors {
 		ev = append(ev, "the error mix before the window could not be read, so a pure traffic surge could not be confirmed")
+	}
+	if m.BaselineErrorsTruncated {
+		ev = append(ev, "there were too many errors before the window to read them all, so the error mix before it comes from part of them")
 	}
 	if m.Changes {
 		ev = append(ev, "a change source could not be read, so recent changes may be missing")

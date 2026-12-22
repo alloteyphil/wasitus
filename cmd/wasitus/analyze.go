@@ -227,7 +227,11 @@ func analyzeIncident(
 			lbWin := event.Window{From: lbFrom, To: lbTo}
 			baseSamples, w4, err := src.Errors.ErrorSamples(ctx, lbWin)
 			appendPrefixed(&out.Warnings, src.Errors.Name()+": ", w4)
-			if err != nil {
+			// Part of the samples, spread over the lookback, is enough for the
+			// ongoing test and at worst makes the mix look less stable.
+			truncated := errors.Is(err, collector.ErrTruncated)
+			missing.BaselineErrorsTruncated = truncated && spike
+			if err != nil && !truncated {
 				out.Failures = append(out.Failures, fmt.Errorf("%s: baseline errors: %w", src.Errors.Name(), err))
 				// Only the surge check reads the error mix, so only then is
 				// it a missing verdict input; the start just skips the
@@ -239,7 +243,7 @@ func analyzeIncident(
 			// Keep partial samples (e.g., spans succeeded while logs failed) and
 			// exclude anything at or after win.From so window errors never leak into baseline.
 			filtered := filterBefore(baseSamples, win.From)
-			base = &baselineSamples{From: lbFrom, Samples: toFingerprintSamples(filtered), Missing: err != nil}
+			base = &baselineSamples{From: lbFrom, Samples: toFingerprintSamples(filtered), Missing: err != nil && !truncated}
 			if spike && len(filtered) > 0 {
 				baselineErrors = classCounts(rs, filtered)
 			}

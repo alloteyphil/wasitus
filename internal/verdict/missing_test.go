@@ -142,3 +142,12 @@ func TestMissingAny(t *testing.T) {
 		}
 	}
 }
+
+// TestTruncatedBaselineErrorsCapConfidence: a mix compared with part of the
+// earlier errors is named, and never high.
+func TestTruncatedBaselineErrorsCapConfidence(t *testing.T) {
+	r := withMissing(Result{Confidence: ConfidenceHigh}, Input{Missing: Missing{BaselineErrorsTruncated: true}})
+	if r.Confidence != ConfidenceMedium || len(r.Evidence) != 1 || !strings.Contains(r.Evidence[0], "too many errors before the window") {
+		t.Errorf("got %s with %q", r.Confidence, r.Evidence)
+	}
+}

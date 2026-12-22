@@ -88,6 +88,73 @@ func TestChangesThatNeverReachedProduction(t *testing.T) {
 	}
 }
 
+// reviewErrors has n errors from 10 minutes into the window, and with noise
+// also a background error every 30 seconds, the lookback included.
+type reviewErrors struct {
+	sample  collector.ErrorSample
+	n       int
+	noise   bool
+	baseErr error // returned with the lookback's samples
+}
+
+func (reviewErrors) Name() string { return "signoz" }
+
+func (s reviewErrors) ErrorSamples(_ context.Context, w event.Window) ([]collector.ErrorSample, []string, error) {
+	var out []collector.ErrorSample
+	add := func(at time.Time, e collector.ErrorSample) {
+		e.ID, e.Service, e.HTTPStatus, e.Time = fmt.Sprint(w.From.Unix(), len(out)), "orders-service", 500, at
+		out = append(out, e)
+	}
+	if s.noise {
+		for at := w.From; at.Before(w.To); at = at.Add(30 * time.Second) {
+			add(at, collector.ErrorSample{Message: "background cache miss failure"})
+		}
+	}
+	if w.From.Before(blameT0) {
+		return out, nil, s.baseErr
+	}
+	for i := range s.n {
+		add(blameT0.Add(10*time.Minute+time.Duration(i)*time.Second), s.sample)
+	}
+	return out, nil, nil
+}
+
+func reviewRun(t *testing.T, src collector.ErrorSource, events ...event.Event) analysisResult {
+	t.Helper()
+	win := event.Window{From: blameT0, To: blameT0.Add(30 * time.Minute)}
+	res := analyzeIncident(context.Background(), analysisSources{Errors: src, Now: win.To}, runState{},
+		analysisConfig{Lookback: time.Hour, InternalHosts: []string{"wallet-service"}}, nil, win, events)
+	if res.Decision == nil {
+		t.Fatalf("no verdict; failures %v", res.Failures)
+	}
+	return res
+}
+
+// TestServiceInANamespaceLikeADomain: our wallet-service in the namespace
+// "app" failing after our deploy is our side.
+func TestServiceInANamespaceLikeADomain(t *testing.T) {
+	src := reviewErrors{n: 40, sample: collector.ErrorSample{Outbound: true, ServerAddress: "wallet-service.app:8080", Message: "connect: connection refused"}}
+	wantBlamed(t, *reviewRun(t, src, blameChange("deploy", "orders-service", "deploy", blameT0.Add(8*time.Minute))).Decision, "deploy")
+}
+
+// TestTruncatedLookbackIsNotAFailure: part of the errors before the window
+// still tells which were already happening.
+func TestTruncatedLookbackIsNotAFailure(t *testing.T) {
+	deploy := blameChange("deploy", "orders-service", "deploy", blameT0.Add(8*time.Minute))
+	src := reviewErrors{sample: collector.ErrorSample{Message: "boom"}, n: 200, noise: true}
+	full := reviewRun(t, src, deploy)
+	wantBlamed(t, *full.Decision, "deploy")
+	src.baseErr = fmt.Errorf("spans: %w", collector.ErrTruncated)
+	part := reviewRun(t, src, deploy)
+	if len(part.Failures) != 0 || strings.Contains(strings.Join(part.Warnings, "\n"), "could not be read") {
+		t.Errorf("failures %v, warnings %v; want none", part.Failures, part.Warnings)
+	}
+	if summarize(*part.Decision) != summarize(*full.Decision) {
+		t.Errorf("truncated lookback gives %s %s, want %s %s", part.Decision.Label(), part.Decision.Confidence,
+			full.Decision.Label(), full.Decision.Confidence)
+	}
+}
+
 // TestGitHubSettingsReachTheCollector runs the command: environments and
 // branches from the config decide what counts, and a mapping for a repository
 // that is not read is pointed out.
