@@ -7,10 +7,23 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
-- Public postmortem scorecard bench (`bench/postmortems/`): hand-built
-  evidence bundles from sealed observables, scored offline with
-  `wasitus replay` ([ADR-0020](docs/adr/0020-postmortem-fixtures.md)). First
-  train cases cover EXTERNAL dependency (status page) and EXTERNAL expiry.
+- Evidence bundles ([ADR-0017](docs/adr/0017-evidence-bundles.md)):
+  `wasitus timeline --bundle FILE` also writes what the analysis read and the
+  verdict it gave to one JSON file, so the verdict can be checked later without
+  the original sources. A bundle is always redacted, also with `--no-redact`,
+  but still names services, hosts, IP addresses, repositories and providers:
+  its `header` lists them, so read it before you share the file.
+- `wasitus replay FILE` renders the timeline and verdict from a bundle,
+  offline and with no config file. It says so when this build's verdict differs
+  from the recorded one, and exits `3` when the original run had collection
+  failures.
+- Public postmortem scorecard bench (`bench/postmortems/`): evidence bundles
+  built by hand from 20 public postmortems, with sealed labels, scored offline
+  with `wasitus replay` ([ADR-0020](docs/adr/0020-postmortem-fixtures.md)).
+  Three of the cases are ambiguous
+  ([ADR-0021](docs/adr/0021-ambiguous-postmortem-cases.md)). The
+  [v0.3 scorecard](docs/SCORECARD.md) combines them with the OpenTelemetry
+  Demo bench.
 - `sources.github.environments` and `sources.github.branches`, both optional:
   the deployment environments that are production, and the branches whose
   merges reach it besides the default one. Set them if you release from
