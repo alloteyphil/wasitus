@@ -420,11 +420,11 @@ evidence (§5c); the rest can go in any version.
 
 **Bigger ideas** (each needs an ADR before work starts)
 
-- **Evidence bundles (`wasitus bundle`).** One file, known patterns redacted, with everything
-  a verdict used; replaying it gives the same verdict. It can be attached to
-  a postmortem, kept by a team in shadow mode (only the score is shared), and
-  turned into a regression fixture without sharing raw data. Planned for
-  early v0.3.
+- **Evidence bundles (`wasitus bundle`).** One file, known patterns redacted,
+  with everything a verdict used; replaying it gives the same verdict. It can
+  be attached to a postmortem, kept by a team in shadow mode (only the score is
+  shared), and turned into a regression fixture without sharing the full raw
+  data (names and the rules file stay as written). Planned for early v0.3.
 - **Readiness score ("would we even know?").** On a quiet day, wasitus reports
   what it could tell for each dependency if it failed: "payment provider
   outage: EXTERNAL, medium (status page + probe)", "email provider: UNKNOWN,
