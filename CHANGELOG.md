@@ -10,16 +10,20 @@ All notable changes to this project are documented here. The format follows
 - Evidence bundles ([ADR-0017](docs/adr/0017-evidence-bundles.md)):
   `wasitus timeline --bundle FILE` also writes what the analysis read and the
   verdict it gave to one JSON file, so the verdict can be checked later without
-  the original sources. A bundle is always redacted, also with `--no-redact`,
-  but still names services, hosts, IP addresses, repositories and providers:
-  its `header` lists them, so read it before you share the file.
+  the original sources. Personal data and secrets in what was collected are
+  redacted, also with `--no-redact`. Your `rules_file` is **not** redacted: it
+  is stored as written. The rest of each error message, traffic volumes, and the
+  names of services, hosts, IP addresses, repositories and providers stay too.
+  Read the bundle's `header`, which lists the names, and your rules before you
+  share the file.
 - `wasitus replay FILE` renders the timeline and verdict from a bundle,
   offline and with no config file. It says so when this build's verdict differs
   from the recorded one, and exits `3` when the original run had collection
   failures.
 - Public postmortem scorecard bench (`bench/postmortems/`): evidence bundles
-  built by hand from 20 public postmortems, with sealed labels, scored offline
-  with `wasitus replay` ([ADR-0020](docs/adr/0020-postmortem-fixtures.md)).
+  built by hand and modelled on the causes of 20 public postmortems (invented
+  data, not their real telemetry), with sealed labels, scored offline with
+  `wasitus replay` ([ADR-0020](docs/adr/0020-postmortem-fixtures.md)).
   Three of the cases are ambiguous
   ([ADR-0021](docs/adr/0021-ambiguous-postmortem-cases.md)). The
   [v0.3 scorecard](docs/SCORECARD.md) combines them with the OpenTelemetry
@@ -85,6 +89,13 @@ All notable changes to this project are documented here. The format follows
   run.
 - GitHub deployments already read were lost when a later request failed.
 - Punctuation after a URL in an error message was read as part of the host.
+- Security: table and Markdown output, and the messages on stderr, printed
+  terminal control characters from sources as they were, so text from an API
+  could retitle or clear your terminal or rewrite the verdict on screen. They
+  now show as visible escapes such as `\x1b`.
+- When the credentials of every traffic source were rejected, the verdict did
+  not say that traffic was unread, and with only Prometheus configured there was
+  no verdict at all. Now it is `UNKNOWN` and says why.
 
 ## [0.2.0] - 2026-12-04
 

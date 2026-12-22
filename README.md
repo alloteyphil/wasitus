@@ -124,10 +124,13 @@ redacted by default; pass `--no-redact` to disable redaction locally.
 `--bundle FILE` also writes an **evidence bundle**: what the run's analysis
 read and the verdict it gave, as one JSON file, so the verdict can be checked
 later without the original sources ([ADR-0017](docs/adr/0017-evidence-bundles.md)).
-A bundle is always redacted, whatever `--no-redact` says, and keeps only what
-the verdict needs. Its `header` lists the names it still holds (services,
-hosts, IP addresses, repositories, providers): read it before you share the
-file. Writing a bundle replays it at once; if redaction changed the verdict,
+Personal data and secrets in what was collected are redacted, whatever
+`--no-redact` says, and a bundle keeps only what the verdict needs. **Your
+`rules_file` is not redacted:** it is stored as written, so keep personal data
+and secrets out of it. The rest of each error message and the traffic volumes
+stay too. The bundle's `header` lists the names it still holds (services, hosts,
+IP addresses, repositories, providers): read it, and your rules, before you
+share the file. Writing a bundle replays it at once; if redaction changed the verdict,
 wasitus warns and the bundle records `replay_matches: false`. If the file
 cannot be written, wasitus exits `1` after printing the timeline.
 
