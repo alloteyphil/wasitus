@@ -165,6 +165,9 @@ func runTimeline(args []string, stdout, stderr io.Writer, now time.Time) int {
 		if w != "" {
 			printLine(stderr, "warning: ", w)
 		}
+		if b.Header.RulesFile {
+			printLine(stderr, "warning: ", rulesInBundle)
+		}
 	}
 	if len(failures) > 0 {
 		return exitPartial

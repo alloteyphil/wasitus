@@ -189,6 +189,10 @@ func replayBundle(b *bundle.Bundle) (analysisResult, error) {
 	return analyzeIncident(context.Background(), src, st, ac, []byte(b.Rules), win, b.Events), nil
 }
 
+// rulesInBundle warns that a bundle holds the one part redaction leaves as it
+// was: replay needs the rules exactly as the run used them (ADR-0017).
+const rulesInBundle = "bundle: it contains your rules_file as written, not redacted; read your rules before you share the bundle"
+
 // writeBundle redacts b, replays the redacted copy as a reader would get it
 // (encoded and decoded), records whether the verdict matches, and writes it
 // to path. It returns a warning when the replay differs.
