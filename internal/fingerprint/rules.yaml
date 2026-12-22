@@ -11,8 +11,13 @@
 # 3. dependency: generic third-party failures (unavailable, timeouts,
 #    unreachable). They come last because their words are the least specific,
 #    and the timeout and connection rules only hold for calls to a third party.
-# 4. relayed: a bare 402 or 429, or ServiceUnavailable with no address. These
-#    need corroboration from a rule above (see that section).
+# 4. relayed: a bare 402 or 429, ServiceUnavailable with no address, or plain
+#    words such as "token has expired" that our own code also says. These need
+#    corroboration from a rule above (see that section).
+#
+# A provider's error code can be in the exception type instead of the message.
+# Our own frameworks use some of the same type names (Spring's and Java's
+# AccessDeniedException), so those count only bare or in an AWS SDK's package.
 #
 # No rule matches the wrapper text our own services add ("HTTP 502",
 # "could not place the order"), so a failure that starts in our code stays
@@ -55,6 +60,13 @@
   match:
     any:
       - message_contains: "AccessDenied"   # also AccessDeniedException
+      - exception_type: "AccessDenied"
+      - exception_type: "AccessDeniedException"
+      - {exception_type_prefix: "botocore.", exception_type_contains: "AccessDenied"}
+      - {exception_type_prefix: "software.amazon.awssdk.", exception_type_contains: "AccessDenied"}
+      - {exception_type_prefix: "com.amazonaws.", exception_type_contains: "AccessDenied"}
+      - {exception_type_prefix: "Amazon.", exception_type_contains: "AccessDenied"}
+      - {exception_type_prefix: "*types.", exception_type_contains: "AccessDenied"}
 
 # --- limit --------------------------------------------------------------------
 
@@ -64,12 +76,14 @@
     any:
       - {outbound: true, third_party: true, http_status: 429}   # the provider itself
       - message_contains: "RateLimited"
-      - message_contains: "rate limit"     # rate limit exceeded, rate limited
+      - {third_party: true, message_contains: "rate limit"}   # rate limit exceeded, rate limited
       - message_contains: "Rate exceeded"
       - message_contains: "TooManyRequests"
-      - message_contains: "too many requests"
+      - {third_party: true, message_contains: "too many requests"}
       - message_contains: "Throttling"     # ThrottlingException
       - message_contains: "Throttled"
+      - exception_type_contains: "ThrottlingException"
+      - exception_type_contains: "TooManyRequestsException"
 
 - id: limit-quota-exceeded
   class: limit
@@ -78,6 +92,15 @@
       - message_contains: "quota exceeded"
       - message_contains: "QuotaExceeded"
       - message_contains: "LimitExceeded"  # LimitExceededException, RequestLimitExceeded
+      - exception_type: "LimitExceededException"
+      - exception_type_contains: "ServiceQuotaExceededException"
+      - exception_type_contains: "ProvisionedThroughputExceededException"
+      - exception_type_contains: "RequestLimitExceeded"
+      - {exception_type_prefix: "botocore.", exception_type_contains: "LimitExceeded"}
+      - {exception_type_prefix: "software.amazon.awssdk.", exception_type_contains: "LimitExceeded"}
+      - {exception_type_prefix: "com.amazonaws.", exception_type_contains: "LimitExceeded"}
+      - {exception_type_prefix: "Amazon.", exception_type_contains: "LimitExceeded"}
+      - {exception_type_prefix: "*types.", exception_type_contains: "LimitExceeded"}
 
 # --- expiry -------------------------------------------------------------------
 
@@ -100,12 +123,13 @@
   match:
     any:
       - message_contains: "ExpiredToken"   # also ExpiredTokenException
-      - message_contains: "TokenExpired"
-      - message_contains: "token expired"
-      - message_contains: "token has expired"
-      - message_contains: "token is expired"
-      - message_contains: "key expired"
-      - message_contains: "key has expired"
+      - exception_type_contains: "ExpiredToken"
+      - {third_party: true, message_contains: "TokenExpired"}
+      - {third_party: true, message_contains: "token expired"}
+      - {third_party: true, message_contains: "token has expired"}
+      - {third_party: true, message_contains: "token is expired"}
+      - {third_party: true, message_contains: "key expired"}
+      - {third_party: true, message_contains: "key has expired"}
 
 # --- dependency ---------------------------------------------------------------
 
@@ -172,6 +196,28 @@
   match:
     any:
       - http_status: 429
+
+# Our own rate limiter says these too.
+- id: limit-words-relayed
+  class: limit
+  needs_corroboration: true
+  match:
+    any:
+      - message_contains: "rate limit"
+      - message_contains: "too many requests"
+
+# Our own auth says these about our users' sessions.
+- id: expiry-words-relayed
+  class: expiry
+  needs_corroboration: true
+  match:
+    any:
+      - message_contains: "TokenExpired"
+      - message_contains: "token expired"
+      - message_contains: "token has expired"
+      - message_contains: "token is expired"
+      - message_contains: "key expired"
+      - message_contains: "key has expired"
 
 - id: dependency-unavailable-relayed
   class: dependency
