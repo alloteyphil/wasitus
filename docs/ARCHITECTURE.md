@@ -146,6 +146,9 @@ service's answer. Rules for it set `needs_corroboration: true`, and their sample
 keep the class only when a stronger sample in the same window has the same class
 (for example the client span where the provider itself answered 402); otherwise
 they count as `code` ([ADR-0010](adr/0010-corroborate-relayed-errors.md)).
+Plain words our own code also says ("token has expired", "too many requests")
+work the same way, unless the failed call went to a third party
+([ADR-0022](adr/0022-evidence-that-must-not-mislead.md)).
 
 ## 5. Correlation
 
@@ -160,11 +163,15 @@ score = 0.5 * time_proximity      # exp(-Δt / 15min): 5 min before ≈ 0.72, 60
 Weights are config, documented, and covered by tests. They are deliberately simple
 so a reader can check any result by hand.
 
-Two guards keep the wrong change from being blamed:
+These guards keep the wrong change from being blamed:
 
 - Only changes made at or before the incident's earliest symptom are candidates.
   A rollback or hotfix made mid-incident cannot have caused it, even if it came
   just before a later, cascaded symptom in another service.
+- A change that never reached production is not a candidate: a deployment to
+  staging, one that failed or has not started, or a merge into a branch other
+  than the default one. It stays on the timeline and the evidence counts it
+  (ADR-0022).
 - A service counts as failing (and gets its own symptom) only if it has at least
   10% of the window's errors, or an alert fired for it. One stray error must not
   pull in an unrelated change to that service. Resolved and no-data alerts and
@@ -215,6 +222,7 @@ The verdict combines two kinds of evidence:
 | any verdict, a provider incident overlaps the first symptom | unchanged; the incident is listed in the evidence (ADR-0013) |
 | traffic far above baseline, no error class rose above its pre-window rate while gaining more than 15 points of the mix, error rate up by at most 2 points, and the services that spiked carry at least half of the window's added requests | `EXTERNAL / traffic` (ADR-0019) |
 | no class dominates, or evidence conflicts | `UNKNOWN` + the top candidates |
+| more errors in the window than the source may read | decided from the part read, at most `medium`, and the evidence says so (ADR-0022) |
 | the window's error samples could not be read (query failed or timed out) | `UNKNOWN`, low confidence; partial counts are shown, not decided on |
 
 Confidence (`high` / `medium` / `low`) comes from how dominant the class is and how
@@ -276,6 +284,8 @@ sources:
   github:
     token_env: GITHUB_TOKEN     # read-only, fine-grained token
     repos: [alloteyphil/wasitus]
+    environments: [production]  # optional; default: all without a non-production name
+    branches: [release]         # optional; besides each default branch (ADR-0022)
   changes_file: ./changes.yaml
 
 services:                        # repo -> telemetry service name
