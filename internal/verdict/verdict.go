@@ -764,11 +764,16 @@ func errorMixStable(in Input, tolerance float64) bool {
 // measure (no per-service results, or no service above its baseline); the
 // surge check then passes, as before ADR-0019. Every service counts,
 // internal calls included, so a surge that fans out into many downstream
-// services each under the spike factor lowers the share.
+// services each under the spike factor lowers the share. A service without a
+// full baseline is left out: its expected count is unknown, not zero, so none
+// of its requests can be called added (ADR-0022).
 func surgeShare(in Input) (share float64, spiking []string, ok bool) {
 	var added, bySpikes int
 	for _, svc := range slices.Sorted(maps.Keys(in.ServiceTraffic)) {
 		r := in.ServiceTraffic[svc]
+		if r.BaselineBuckets < r.WindowBuckets {
+			continue
+		}
 		d := r.WindowRequests - r.ExpectedRequests
 		if d <= 0 {
 			continue

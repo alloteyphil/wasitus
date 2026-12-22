@@ -81,6 +81,16 @@ func TestSurgeShare(t *testing.T) {
 			wantSurge: false,
 		},
 		{
+			// Its expected count is unknown, not zero.
+			name: "a busy service with no baseline does not hide the surge",
+			services: map[string]traffic.Result{
+				"storefront":  svcResult(10000, 2000),
+				"new-service": {WindowRequests: 20000, WindowBuckets: 6, Reason: "no history"},
+			},
+			wantSurge: true,
+			wantLine:  "storefront carried 100.0% of the added requests",
+		},
+		{
 			name:      "no per-service results: the check passes, as before",
 			services:  nil,
 			wantSurge: true,
