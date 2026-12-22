@@ -10,12 +10,12 @@ All notable changes to this project are documented here. The format follows
 - Evidence bundles ([ADR-0017](docs/adr/0017-evidence-bundles.md)):
   `wasitus timeline --bundle FILE` also writes what the analysis read and the
   verdict it gave to one JSON file, so the verdict can be checked later without
-  the original sources. Personal data and secrets in what was collected are
-  redacted, also with `--no-redact`. Your `rules_file` is **not** redacted: it
-  is stored as written, and wasitus warns on stderr when a bundle contains it.
-  The rest of each error message, traffic volumes, and the names of services,
-  hosts, IP addresses, repositories and providers stay too. Read the bundle's
-  `header`, which lists the names, and your rules before you share the file.
+  the original sources. Email addresses, phone and card numbers, tokens and other
+  secrets with a known shape are redacted, also with `--no-redact`, but a bundle
+  is not anonymous: people's names in titles and error messages, the names of
+  services, hosts, credentials and the like, and traffic volumes stay, and your
+  `rules_file` is stored as written with nothing redacted (wasitus warns on
+  stderr when a bundle contains it). Read a bundle before you share it.
 - `wasitus replay FILE` renders the timeline and verdict from a bundle,
   offline and with no config file. It says so when this build's verdict differs
   from the recorded one, and exits `3` when the original run had collection
@@ -89,10 +89,11 @@ All notable changes to this project are documented here. The format follows
   run.
 - GitHub deployments already read were lost when a later request failed.
 - Punctuation after a URL in an error message was read as part of the host.
-- Security: table and Markdown output, and the messages on stderr, printed
-  terminal control characters from sources as they were, so text from an API
-  could retitle or clear your terminal or rewrite the verdict on screen. They
-  now show as visible escapes such as `\x1b`.
+- Security: table and Markdown output could print some control characters from
+  sources: characters that change text direction, which can make an error message
+  read differently than it is, and escape sequences in the rule ID of a SigNoz
+  alert with no name. All printed text, stderr included, now shows them as
+  visible escapes such as `\x1b`.
 - When the credentials of every traffic source were rejected, the verdict did
   not say that traffic was unread, and with only Prometheus configured there was
   no verdict at all. Now it is `UNKNOWN` and says why.
