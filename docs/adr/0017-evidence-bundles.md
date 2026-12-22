@@ -111,6 +111,10 @@ event titles, the free-text event attributes (an alert's `rule_name`, a
 status-page incident's name), warnings and failure text. `--no-redact` does
 not apply to bundles; there is no flag to write raw text.
 
+The one exception is the user rules file: replay needs it exactly as the run
+used it, so it is stored as written. The header says so (`rules_file: true`),
+and wasitus warns on stderr when it writes such a bundle.
+
 Structural values are stored **as they are**, because the analysis uses
 them as keys or enums and redaction can corrupt them:
 

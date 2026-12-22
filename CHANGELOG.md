@@ -12,10 +12,10 @@ All notable changes to this project are documented here. The format follows
   verdict it gave to one JSON file, so the verdict can be checked later without
   the original sources. Personal data and secrets in what was collected are
   redacted, also with `--no-redact`. Your `rules_file` is **not** redacted: it
-  is stored as written. The rest of each error message, traffic volumes, and the
-  names of services, hosts, IP addresses, repositories and providers stay too.
-  Read the bundle's `header`, which lists the names, and your rules before you
-  share the file.
+  is stored as written, and wasitus warns on stderr when a bundle contains it.
+  The rest of each error message, traffic volumes, and the names of services,
+  hosts, IP addresses, repositories and providers stay too. Read the bundle's
+  `header`, which lists the names, and your rules before you share the file.
 - `wasitus replay FILE` renders the timeline and verdict from a bundle,
   offline and with no config file. It says so when this build's verdict differs
   from the recorded one, and exits `3` when the original run had collection

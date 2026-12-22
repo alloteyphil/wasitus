@@ -127,12 +127,13 @@ later without the original sources ([ADR-0017](docs/adr/0017-evidence-bundles.md
 Personal data and secrets in what was collected are redacted, whatever
 `--no-redact` says, and a bundle keeps only what the verdict needs. **Your
 `rules_file` is not redacted:** it is stored as written, so keep personal data
-and secrets out of it. The rest of each error message and the traffic volumes
-stay too. The bundle's `header` lists the names it still holds (services, hosts,
-IP addresses, repositories, providers): read it, and your rules, before you
-share the file. Writing a bundle replays it at once; if redaction changed the verdict,
-wasitus warns and the bundle records `replay_matches: false`. If the file
-cannot be written, wasitus exits `1` after printing the timeline.
+and secrets out of it; wasitus warns on stderr when a bundle contains it. The
+rest of each error message and the traffic volumes stay too. The bundle's
+`header` lists the names it still holds (services, hosts, IP addresses,
+repositories, providers): read it, and your rules, before you share the file.
+Writing a bundle replays it at once; if redaction changed the verdict, wasitus
+warns and the bundle records `replay_matches: false`. If the file cannot be
+written, wasitus exits `1` after printing the timeline.
 
 `wasitus replay [--format table|markdown|json] FILE` renders the timeline and
 verdict from a bundle, offline and with no config file. Times are shown in
