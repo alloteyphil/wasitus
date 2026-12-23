@@ -158,6 +158,24 @@ func TestPrometheusOnlyNoSurgeIsHonestUnknown(t *testing.T) {
 	}
 }
 
+// TestTimeoutBeforeAnalysisIsPartial: a deadline that passes between
+// collection and analysis must not look like a complete run. With alerts off
+// the collector makes no request, so nothing else fails.
+func TestTimeoutBeforeAnalysisIsPartial(t *testing.T) {
+	dir := t.TempDir()
+	path, bundled := filepath.Join(dir, "wasitus.yaml"), filepath.Join(dir, "bundle.json")
+	write(t, path, "sources:\n  prometheus:\n    url: http://prometheus.test\n    alerts: false\n")
+	const want = "analysis: no verdict: the run stopped before it could start"
+	code, _, errOut := runCLI("timeline", "--config", path, "--from", "-1h", "--timeout", "0s", "--bundle", bundled)
+	if code != exitPartial || !strings.Contains(errOut, want) {
+		t.Errorf("exit %d, stderr %q; want exit %d and %q", code, errOut, exitPartial, want)
+	}
+	code, _, errOut = runCLI("replay", bundled)
+	if code != exitPartial || !strings.Contains(errOut, want) {
+		t.Errorf("replay: exit %d, stderr %q; want exit %d and %q", code, errOut, exitPartial, want)
+	}
+}
+
 func TestPrometheusBadCredentials(t *testing.T) {
 	fake := &fakePrometheus{status: http.StatusUnauthorized}
 	srv := httptest.NewServer(fake)

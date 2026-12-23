@@ -103,9 +103,14 @@ func runTimeline(args []string, stdout, stderr io.Writer, now time.Time) int {
 		rec = &recorder{}
 		analyzed = rec.wrap(src)
 	}
-	ran := shouldAnalyze(src, st) && ctx.Err() == nil
+	due := shouldAnalyze(src, st)
+	ran := due && ctx.Err() == nil
 	if ran {
 		analysis = analyzeIncident(ctx, analyzed, st, ac, userRules, win, res.Events)
+	} else if due {
+		// With the collection failures, so a bundle records it too.
+		res.Failures = append(res.Failures, collector.Failure{Collector: "analysis",
+			Err: fmt.Errorf("no verdict: the run stopped before it could start (--timeout is %s): %w", *timeout, ctx.Err())})
 	}
 
 	var warnings []string
