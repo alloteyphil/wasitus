@@ -1,16 +1,16 @@
 # v0.3 scorecard: verdicts on incidents we did not write
 
-17 Dec 2026, postmortems re-scored 22 Dec 2026. This is the
+17 Dec 2026, postmortems last re-scored 23 Dec 2026. This is the
 [PLAN §5c](PLAN.md#5c-v03-testing-verdicts-on-real-incidents) scorecard. It combines two sources:
 
 - **Public postmortems, reconstructed:** 20 cases (11 train, 9 held-out;
   3 of them ambiguous), built from observables and sealed labels under
   [ADR-0020](adr/0020-postmortem-fixtures.md); ambiguous cases follow
   [ADR-0021](adr/0021-ambiguous-postmortem-cases.md). First scored on 17 Dec
-  (commit `2913f6e`) and re-scored on 22 Dec with commit `80d557d`, after the
-  verdict changes of
-  [ADR-0022](adr/0022-evidence-that-must-not-mislead.md): every verdict and
-  confidence is the same
+  (commit `2913f6e`), and re-scored after the verdict changes of
+  [ADR-0022](adr/0022-evidence-that-must-not-mislead.md): on 22 Dec for v0.3.0
+  (commit `80d557d`) and on 23 Dec for v0.3.1 (commit `227ad80`). Every verdict
+  and confidence is the same
   ([scorecard](../bench/postmortems/results/scorecard.md)).
 - **OpenTelemetry Demo 3.1.0, pass 2:** 12 flag attempts, each re-scored with
   and without its flag flips in the change log after
@@ -102,11 +102,11 @@ kept separate and are not in the combined totals.
 
 ## Limits
 
-- **10 of the 11 scored demo runs were not re-scored for v0.3.0.** Their
+- **10 of the 11 scored demo runs were not re-scored for v0.3.0 or v0.3.1.** Their
   verdicts come from commit `bce2269` (5 Dec), before ADR-0022 changed which
   evidence may decide a verdict. Re-scoring them needs the bench's stored
   SigNoz data, not only the files in this repository. The exception is
-  `homepage-flood.r1`, kept as an evidence bundle: replayed with `80d557d` it
+  `homepage-flood.r1`, kept as an evidence bundle: replayed with `227ad80` it
   still gives `EXTERNAL/traffic` (medium). The combined row therefore mixes
   two builds.
 - **Six postmortem bundles were edited after they were first scored**, when
