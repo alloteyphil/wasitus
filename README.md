@@ -31,7 +31,7 @@ It is read-only, runs on your own machine, and sends your data nowhere.
 
 ```
 go install github.com/alloteyphil/wasitus/cmd/wasitus@v0.3.0
-wasitus version
+wasitus version   # v0.3.0 itself prints 0.0.0-dev here; fixed in the next release
 ```
 
 Or track tip with `@latest`.

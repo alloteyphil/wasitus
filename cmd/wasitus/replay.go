@@ -140,7 +140,7 @@ func replayNotes(b *bundle.Bundle, res analysisResult) []string {
 	}
 	if got := summarize(*res.Decision); got != *b.Verdict {
 		notes = append(notes, fmt.Sprintf("the run gave %s (%s); replaying with wasitus %s gives %s",
-			describe(*b.Verdict), written, version, describe(got)))
+			describe(*b.Verdict), written, toolVersion(), describe(got)))
 	}
 	return notes
 }

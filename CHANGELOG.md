@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- A build from `go install ...@version` reported `0.0.0-dev`, in
+  `wasitus version` and in the bundles it wrote. It now reports the version
+  that was installed.
+
 ## [0.3.0] - 2026-12-23
 
 A published scorecard (OpenTelemetry Demo faults and reconstructed public
