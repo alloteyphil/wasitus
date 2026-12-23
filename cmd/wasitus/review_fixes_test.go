@@ -316,20 +316,24 @@ func TestTruncatedLookbackCapsASurge(t *testing.T) {
 	}
 }
 
-// TestFailedLookbackReadConfirmsNoSurge: errors read before the lookback query
-// failed do not stand for the mix before the window, so they cannot turn our
-// own deploy into a traffic surge.
-func TestFailedLookbackReadConfirmsNoSurge(t *testing.T) {
+// TestFailedLookbackReadBlamesNobody: without the error mix before the window,
+// a surge that scaled up steady errors and a deploy that broke something look
+// the same. The errors read before the failure must not settle it.
+func TestFailedLookbackReadBlamesNobody(t *testing.T) {
 	win := event.Window{From: blameT0, To: blameT0.Add(30 * time.Minute)}
-	src := analysisSources{Traffic: surgingTraffic{}, Now: win.To, Errors: reviewErrors{
-		sample: collector.ErrorSample{Message: "boom"}, n: 200, noise: true, baseErr: errors.New("HTTP 500"),
-	}}
 	deploy := blameChange("deploy", "orders-service", "deploy", blameT0.Add(-2*time.Minute))
-	got := analyzeIncident(context.Background(), src, runState{}, analysisConfig{Lookback: time.Hour}, nil, win, []event.Event{deploy})
-	if got.Decision == nil || len(got.Failures) == 0 {
-		t.Fatalf("verdict %+v, failures %v; want both", got.Decision, got.Failures)
+	for name, n := range map[string]int{"new errors after the deploy": 200, "only the steady errors": 0} {
+		src := analysisSources{Traffic: surgingTraffic{}, Now: win.To, Errors: reviewErrors{
+			sample: collector.ErrorSample{Message: "boom"}, n: n, noise: true, baseErr: errors.New("HTTP 500"),
+		}}
+		got := analyzeIncident(context.Background(), src, runState{}, analysisConfig{Lookback: time.Hour}, nil, win, []event.Event{deploy})
+		if got.Decision == nil || len(got.Failures) == 0 {
+			t.Fatalf("%s: verdict %+v, failures %v; want both", name, got.Decision, got.Failures)
+		}
+		if got.Decision.Side != verdict.SideUnknown || !strings.Contains(strings.Join(got.Decision.Evidence, "\n"), "cannot be told apart") {
+			t.Errorf("%s: verdict %s, evidence %q; want UNKNOWN that says why", name, got.Decision.Label(), got.Decision.Evidence)
+		}
 	}
-	wantBlamed(t, *got.Decision, "deploy")
 }
 
 // TestGitHubEnvironmentsReachTheCollector: sources.github.environments

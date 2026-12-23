@@ -87,3 +87,41 @@ func TestMostlyAccessDenied(t *testing.T) {
 		}
 	}
 }
+
+// TestUnconfirmedSurgeBlamesNoChange: when only the unread error mix before
+// the window keeps the surge rule from deciding, neither rule that blames a
+// change may do so. With the mix read, or the error rate up, they still do.
+func TestUnconfirmedSurgeBlamesNoChange(t *testing.T) {
+	rs := labRules(t)
+	change := correlate.Rank(
+		correlate.Symptom{Start: t0, Service: "orders-service"},
+		[]event.Event{{
+			ID: "deploy", Time: t0.Add(-2 * time.Minute), Kind: event.KindChange, Source: "github",
+			Service: "orders-service", Title: "Deployed main", Attrs: map[string]string{correlate.AttrChangeType: "deploy"},
+		}},
+		correlate.DefaultWeights(),
+	)
+	for name, msg := range map[string]string{"code": "boom", "AccessDenied": "api error AccessDenied: Access Denied"} {
+		errs := rs.Group(repeatSamples(30, fingerprint.Sample{Time: t0, Service: "orders-service", HTTPStatus: 500, Message: msg}))
+		for _, tt := range []struct {
+			name    string
+			missing bool
+			rise    float64
+			want    Side
+		}{
+			{"mix not read", true, 0, SideUnknown},
+			{"mix read", false, 0, SideOurSide},
+			{"mix not read, error rate up", true, 0.2, SideOurSide},
+		} {
+			tr := makeTrafficResult(t, 10)
+			tr.WindowErrorRate = tr.BaselineErrorRate + tt.rise
+			got := Decide(Input{Errors: errs, Candidates: change, Traffic: tr, Missing: Missing{BaselineErrors: tt.missing}}, DefaultConfig())
+			if got.Side != tt.want {
+				t.Errorf("%s, %s: got %s, want %s\nevidence: %v", name, tt.name, got.Label(), tt.want, got.Evidence)
+			}
+			if said := strings.Contains(strings.Join(got.Evidence, "\n"), unconfirmedSurgeLine); said != (tt.want == SideUnknown) {
+				t.Errorf("%s, %s: reason given = %v, evidence %v", name, tt.name, said, got.Evidence)
+			}
+		}
+	}
+}

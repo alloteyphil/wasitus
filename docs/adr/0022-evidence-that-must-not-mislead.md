@@ -76,6 +76,11 @@ wrong side, or hide the right one, without any warning:
    only when traffic spiked, the one time their mix is compared.
 7. **One slow request is not the end of the run.** Only the run's own deadline
    stops a collector or drops a source.
+8. **A failed read of the errors before the window decides nothing.** What was
+   read before the failure can come from any part of the lookback, so it is
+   not used as the error mix. When traffic spiked and that mix is all the
+   surge rule lacks, steady errors that grew with the traffic look the same as
+   errors a change caused: a verdict that would blame a change is UNKNOWN.
 
 ## Alternatives
 
@@ -92,8 +97,15 @@ wrong side, or hide the right one, without any warning:
   a new dependency for one check, and it would be wrong here: `app`, `dev`,
   `test` and `qa` are common namespaces, and most are top-level domains too.
 
+- **Use the part of the error mix that was read when the query failed.**
+  Rejected: it could confirm a surge and clear our own deploy. Ignoring it
+  without the UNKNOWN rule was tried too, and blamed the deploy for a real
+  surge (review of PR 108).
+
 ## Consequences
 
+- **One failed query during a surge can cost a verdict** that would have been
+  right. The evidence says why; running again may read everything.
 - **A failed deployment that broke production halfway is not blamed.** The
   verdict is then UNKNOWN and names the deployment, for a person to check.
 - **A provider that shares a two-label name with our service** under an ending
