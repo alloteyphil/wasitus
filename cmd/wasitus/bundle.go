@@ -275,17 +275,20 @@ func writeFileAtomic(path string, data []byte) (err error) {
 	return os.Rename(tmp, path)
 }
 
+// readBuildInfo is a variable so tests can stand in for an installed build.
+var readBuildInfo = debug.ReadBuildInfo
+
 // toolVersion is the version this binary reports and writes into bundles.
 func toolVersion() string {
-	info, _ := debug.ReadBuildInfo()
+	info, _ := readBuildInfo()
 	return resolveVersion(version, info)
 }
 
 // resolveVersion picks the version set by the release tooling, else the module
 // version of a `go install ...@version` build, without its "v" so it reads like
 // a release. A checksum marks a module that was downloaded. A build from a
-// checkout has none and stays devVersion, even where Go derives a version from
-// the nearest tag: the code may differ from that release.
+// checkout or a vendor directory has none and stays devVersion, even where Go
+// records a version: the code may differ from that release.
 func resolveVersion(set string, info *debug.BuildInfo) string {
 	if set != devVersion || info == nil || info.Main.Sum == "" {
 		return set
