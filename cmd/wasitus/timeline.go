@@ -263,7 +263,7 @@ func buildCollectors(cfg *config.Config, lookupEnv func(string) (string, bool), 
 		b.signoz = c
 	}
 	if p := cfg.Sources.Prometheus; p != nil {
-		c, err := newPrometheusCollector(p, lookupEnv)
+		c, err := newPrometheusCollector(p, lookupEnv, now)
 		if err != nil {
 			return builtSources{}, err
 		}
@@ -326,12 +326,13 @@ func (b builtSources) analysisSources(failures []collector.Failure) analysisSour
 
 // newPrometheusCollector reads the credentials from the environment variables
 // named in the config; a named but missing variable is an error.
-func newPrometheusCollector(p *config.Prometheus, lookupEnv func(string) (string, bool)) (*prometheus.Collector, error) {
+func newPrometheusCollector(p *config.Prometheus, lookupEnv func(string) (string, bool), now time.Time) (*prometheus.Collector, error) {
 	opts := prometheus.Options{
 		URL:          p.URL,
 		ServiceLabel: p.ServiceLabel,
 		Requests:     p.Requests,
 		Errors:       p.Errors,
+		Now:          func() time.Time { return now },
 	}
 	if p.BearerTokenEnv != "" {
 		t, err := config.Secret(p.BearerTokenEnv, lookupEnv)

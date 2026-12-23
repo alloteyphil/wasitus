@@ -274,9 +274,17 @@ func (c *Collector) Collect(ctx context.Context, w event.Window) ([]event.Event,
 	return events, errors.Join(errs...)
 }
 
-// history reads one target's history over w and finds its runs.
+// history reads one target's history over w, up to now, and finds its runs.
 func (c *Collector) history(ctx context.Context, t Target, w event.Window) (History, []string, error) {
 	first, last := w.From.Truncate(Step), w.To.Truncate(Step)
+	// Minutes that have not happened yet are not gaps: counting them would end
+	// a run that is still failing.
+	if now := c.now().Truncate(Step); now.Before(last) {
+		last = now
+	}
+	if last.Before(first) {
+		last = first // the window has not begun: one step, with no sample
+	}
 	h := History{Target: t, First: first, Steps: make([]StepValue, int(last.Sub(first)/Step)+1)}
 	samples, qw, err := c.opts.History.ProbeSuccess(ctx, c.opts.Label, t.Target, c.opts.Range, first, last)
 	var warns []string

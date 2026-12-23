@@ -69,6 +69,11 @@ type Options struct {
 	// DefaultQueries(ServiceLabel).
 	Requests string
 	Errors   string
+
+	// Now is the clock. Alerts reads nothing later than it, so an alert that
+	// is firing now is not shown as resolved when the window ends in the
+	// future. Nil reads up to the window's end.
+	Now func() time.Time
 }
 
 // DefaultQueries returns the requests and errors expressions for

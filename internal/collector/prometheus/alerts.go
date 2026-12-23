@@ -28,6 +28,14 @@ func (c *Client) Alerts(ctx context.Context, w event.Window) ([]event.Event, []s
 	// was firing before the window, so its start is unknown.
 	first := w.From.Truncate(AlertStep).Add(-AlertStep)
 	last := w.To.Truncate(AlertStep)
+	if c.opts.Now != nil {
+		if now := c.opts.Now().Truncate(AlertStep); now.Before(last) {
+			last = now
+		}
+	}
+	if last.Before(first) {
+		return nil, nil, nil // the window has not begun
+	}
 	ss, warns, err := c.queryRange(ctx, alertsQuery, first, last, AlertStep)
 	if err != nil {
 		return nil, warns, fmt.Errorf("alerts query: %w", err)
