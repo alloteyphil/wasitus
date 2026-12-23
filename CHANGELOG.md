@@ -6,7 +6,35 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- GitHub deployments count from the start of their rollout (the first
+  `in_progress` status) instead of from when they were created, so one that
+  waited for an approval is no longer missed or scored as old. One created up to
+  24 hours before the lookback is found if it started inside it
+  ([ADR-0022](docs/adr/0022-evidence-that-must-not-mislead.md)).
+- When the errors before the window cannot be read and traffic surged at a
+  steady error rate, a verdict that would blame a change is `UNKNOWN`: a surge
+  and a bad change cannot be told apart then (ADR-0022).
+- "payment required" in an error counts as a provider's account failure only
+  when the failed call went to a third party, or next to stronger evidence of
+  one. Our own services send that text with a 402 too
+  ([ADR-0010](docs/adr/0010-corroborate-relayed-errors.md)).
+
 ### Fixed
+- A GitHub deployment still waiting for an approval could be blamed, although it
+  never went out.
+- With `--to` in the future, an alert that was still firing was shown as
+  resolved, and a provider's probe that was still failing as recovered.
+- When `--timeout` passed between collection and analysis, the run ended with no
+  verdict, no warning and exit code `0`. It now says so and exits `3`, and so
+  does a replay of its bundle.
+- Alerts and errors already read from SigNoz were lost when a later request for
+  the same data failed.
+- SigNoz logs with no severity number were read only when their severity text
+  was `ERROR`. The upper-case, lower-case and capitalised forms of error, fatal
+  and critical now count.
+- A certificate host with a space around it, or an IPv6 address in brackets
+  without a port, passed the config check but could never be checked.
 - A build from `go install ...@version` reported `0.0.0-dev`, in
   `wasitus version` and in the bundles it wrote. It now reports the version
   that was installed.
