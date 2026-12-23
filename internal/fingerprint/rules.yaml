@@ -52,7 +52,9 @@
       - message_contains: "SubscriptionRequired"
       - message_contains: "OptInRequired"
       - message_contains: "PaymentRequired"
-      - message_contains: "payment required"
+      # The standard text of status 402, which our own services send too
+      # (account-status-relayed), so only from a third party.
+      - {third_party: true, message_contains: "payment required"}
       # The provider itself answered 402.
       - {outbound: true, third_party: true, http_status: 402}
 
@@ -211,6 +213,7 @@
   match:
     any:
       - http_status: 402
+      - message_contains: "payment required"
 
 - id: limit-status-relayed
   class: limit

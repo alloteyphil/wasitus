@@ -30,7 +30,7 @@ own service sent the status, no such call exists.
 ## Decision
 
 1. A rule may set `needs_corroboration: true`. Built-in relayed rules use it:
-   `account-status-relayed` (bare 402), `limit-status-relayed` (bare 429) and
+   `account-status-relayed` (bare 402, or its text "payment required"), `limit-status-relayed` (bare 429) and
    `dependency-unavailable-relayed` (`ServiceUnavailable` without a
    third-party address). They come last in `rules.yaml` so they never shadow a
    stronger rule.

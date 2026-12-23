@@ -243,11 +243,12 @@ func analyzeIncident(
 				out.Warnings = append(out.Warnings,
 					"the errors before the window could not be read, so errors already happening were not left out of the incident start")
 			}
-			// Keep partial samples (e.g., spans succeeded while logs failed) and
-			// exclude anything at or after win.From so window errors never leak into baseline.
+			// Exclude anything at or after win.From so window errors never leak into
+			// baseline. The mix is not taken from a failed read: what was read can
+			// come from any part of the lookback, and could confirm a surge.
 			filtered := filterBefore(baseSamples, win.From)
 			base = &baselineSamples{From: lbFrom, Samples: toFingerprintSamples(filtered), Missing: err != nil && !truncated}
-			if spike && len(filtered) > 0 {
+			if spike && !base.Missing && len(filtered) > 0 {
 				baselineErrors = classCounts(rs, filtered)
 			}
 		}

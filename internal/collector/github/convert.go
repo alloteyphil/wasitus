@@ -62,13 +62,18 @@ type deployment struct {
 	Ref         string    `json:"ref"`
 	Environment string    `json:"environment"`
 	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 	Transient   bool      `json:"transient_environment"`
 }
 
 type deploymentStatus struct {
-	State     string `json:"state"`
-	LogURL    string `json:"log_url"`
-	TargetURL string `json:"target_url"`
+	State     string    `json:"state"`
+	LogURL    string    `json:"log_url"`
+	TargetURL string    `json:"target_url"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// started is when the rollout began (see latestStatus); zero if unknown.
+	started time.Time
 }
 
 type release struct {
@@ -140,19 +145,26 @@ func (pr pullRequest) notLive(live Live) string {
 	return "merged into " + ref + ", not " + clean(pr.Base.Repo.DefaultBranch)
 }
 
-// deploymentsIn returns the deployments on one page that were created inside w.
-// done reports that the page reached deployments created before w starts; the
-// list is newest first, so later pages hold only older deployments.
+// maxDeploymentWait is how long before the window a deployment may have been
+// created and still be looked at: it can wait that long for an approval and
+// start inside the window.
+const maxDeploymentWait = 24 * time.Hour
+
+// deploymentsIn returns the deployments on one page that may have started
+// inside w: those created in it, and older ones updated since w began (a new
+// status updates its deployment). done reports that the page reached
+// deployments created more than maxDeploymentWait before w; the list is newest
+// first, so later pages hold only older deployments.
 func deploymentsIn(body []byte, w event.Window) (in []deployment, done bool, err error) {
 	var all []deployment
 	if err := json.Unmarshal(body, &all); err != nil {
 		return nil, false, fmt.Errorf("decode deployments: %w", err)
 	}
 	for _, d := range all {
-		if d.CreatedAt.Before(w.From) {
+		if d.CreatedAt.Before(w.From.Add(-maxDeploymentWait)) {
 			done = true
 		}
-		if w.Contains(d.CreatedAt) {
+		if w.Contains(d.CreatedAt) || d.CreatedAt.Before(w.From) && !d.UpdatedAt.Before(w.From) {
 			in = append(in, d)
 		}
 	}
@@ -160,7 +172,10 @@ func deploymentsIn(body []byte, w event.Window) (in []deployment, done bool, err
 }
 
 // latestStatus decodes a deployment's statuses, newest first, and returns the
-// first one. A deployment with no statuses yet gets the zero status.
+// first one, with started set to the time of the oldest in_progress status.
+// That is when the new code may begin to run: approvals and queues come before
+// it, and errors during a rollout come before the success status. A deployment
+// with no statuses yet gets the zero status.
 func latestStatus(body []byte) (deploymentStatus, error) {
 	var statuses []deploymentStatus
 	if err := json.Unmarshal(body, &statuses); err != nil {
@@ -169,7 +184,13 @@ func latestStatus(body []byte) (deploymentStatus, error) {
 	if len(statuses) == 0 {
 		return deploymentStatus{}, nil
 	}
-	return statuses[0], nil
+	latest := statuses[0]
+	for _, s := range statuses {
+		if strings.EqualFold(s.State, "in_progress") {
+			latest.started = s.CreatedAt
+		}
+	}
+	return latest, nil
 }
 
 // nonProduction are the words in an environment's name that mark it as not
@@ -205,7 +226,7 @@ func (d deployment) notLive(state string, live Live) string {
 		return "environment " + orUnknown(env)
 	}
 	switch strings.ToLower(state) {
-	case "pending", "queued":
+	case "pending", "queued", "waiting":
 		return "deployment state " + state
 	}
 	return ""
@@ -240,9 +261,13 @@ func (d deployment) event(repo, service string, s deploymentStatus, live Live) e
 	if notLive == "" {
 		failedState = failed(state)
 	}
+	at := d.CreatedAt
+	if s.started.After(at) {
+		at = s.started
+	}
 	return event.Event{
 		ID:       "github:" + repo + ":deployment:" + id,
-		Time:     d.CreatedAt.UTC(),
+		Time:     at.UTC(),
 		Kind:     event.KindChange,
 		Source:   Source,
 		Service:  service,

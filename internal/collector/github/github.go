@@ -6,12 +6,12 @@
 //
 //	GET /repos/{owner}/{repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100
 //	GET /repos/{owner}/{repo}/deployments?per_page=100
-//	GET /repos/{owner}/{repo}/deployments/{id}/statuses?per_page=1  (one per deployment in the window)
+//	GET /repos/{owner}/{repo}/deployments/{id}/statuses?per_page=100  (one per deployment that may have started in the window)
 //	GET /repos/{owner}/{repo}/releases?per_page=100
 //
 // Lists are followed through their Link rel="next" headers, newest first, and
-// stop at the first page that reaches back before the window (or after
-// maxPages pages). Next-page links must stay on the API host, so the token is
+// stop at the first page that reaches back before the window, or a day before
+// it for deployments, which can wait for an approval (or after maxPages pages). Next-page links must stay on the API host, so the token is
 // never sent anywhere else.
 //
 // A fine-grained token needs read-only access to pull requests, deployments
@@ -197,8 +197,9 @@ func (c *Collector) pulls(ctx context.Context, repo, service string, w event.Win
 	return events, endpointError(u, err)
 }
 
-// deployments returns the deployments created in w. One whose status cannot
-// be read is still returned, with state unknown, along with the error.
+// deployments returns the deployments that started in w, or were created in it
+// when their start is not known. One created in w whose status cannot be read
+// is still returned, with state unknown, along with the error.
 func (c *Collector) deployments(ctx context.Context, repo, service string, w event.Window) ([]event.Event, error) {
 	u := c.endpoint(repo, url.Values{"per_page": {perPage}}, "deployments")
 	var found []deployment
@@ -212,14 +213,19 @@ func (c *Collector) deployments(ctx context.Context, repo, service string, w eve
 	stopped := err != nil && stopsEverything(err)
 
 	events := make([]event.Event, 0, len(found))
+	add := func(d deployment, s deploymentStatus) {
+		if e := d.event(repo, service, s, c.live); w.Contains(e.Time) {
+			events = append(events, e)
+		}
+	}
 	var statusErr error // the first status that could not be read
 	failed := 0
 	for _, d := range found {
 		if stopped {
-			events = append(events, d.event(repo, service, deploymentStatus{}, c.live))
+			add(d, deploymentStatus{})
 			continue
 		}
-		su := c.endpoint(repo, url.Values{"per_page": {"1"}},
+		su := c.endpoint(repo, url.Values{"per_page": {perPage}},
 			"deployments", strconv.FormatInt(d.ID, 10), "statuses")
 		body, _, getErr := c.get(ctx, su)
 		var s deploymentStatus
@@ -233,7 +239,7 @@ func (c *Collector) deployments(ctx context.Context, repo, service string, w eve
 			}
 			stopped = stopsEverything(getErr)
 		}
-		events = append(events, d.event(repo, service, s, c.live)) // state unknown when unread
+		add(d, s) // state unknown when unread
 	}
 	if failed > 1 {
 		statusErr = fmt.Errorf("%w (and %d more deployment statuses)", statusErr, failed-1)

@@ -22,6 +22,8 @@
 //  3. Our side (OUR_SIDE / change): the code class has at least
 //     MinErrorSamples errors and holds at least DominanceShare (60%), and at
 //     least one correlated change scores at least MinChangeScore (0.60).
+//     When only an unread error mix before the window kept rule 1 from
+//     deciding, the result is UNKNOWN instead (ADR-0022).
 //  4. Unknown (UNKNOWN): evidence is absent, below MinErrorSamples, split so
 //     no class dominates (scenario S8), or code errors occurred with no
 //     change scoring at least MinChangeScore. Top classes and change
