@@ -21,7 +21,11 @@ import (
 
 const (
 	errorSpansFilter = "has_error = true"
-	errorLogsFilter  = "severity_number >= 17 OR severity_text = 'ERROR'"
+	// SigNoz compares severity_text exactly, case included, so each spelling
+	// is listed. ILIKE would ignore case, but without wildcards it adds a
+	// warning to every answer.
+	errorLogsFilter = "severity_number >= 17 OR severity_text IN (" +
+		"'ERROR', 'Error', 'error', 'FATAL', 'Fatal', 'fatal', 'CRITICAL', 'Critical', 'critical')"
 )
 
 // ErrorSample is one error span or error log read from SigNoz. It is the
@@ -30,12 +34,10 @@ type ErrorSample = collector.ErrorSample
 
 // ErrorSpans fetches all error spans (has_error = true) in w via
 // POST /api/v5/query_range, splitting the time range whenever a page fills up
-// and deduplicating by span_id (ADR-0007).
+// and deduplicating by span_id (ADR-0007). Samples read before an error are
+// returned with it.
 func (c *Client) ErrorSpans(ctx context.Context, w event.Window) ([]ErrorSample, []string, error) {
 	rows, warns, err := c.queryRaw(ctx, w, "traces", errorSpansFilter, spanDedupeKey)
-	if err != nil && !errors.Is(err, collector.ErrTruncated) {
-		return nil, warns, err
-	}
 	samples := make([]ErrorSample, 0, len(rows))
 	for _, r := range rows {
 		s, ok := spanRowToSample(r)
@@ -45,17 +47,15 @@ func (c *Client) ErrorSpans(ctx context.Context, w event.Window) ([]ErrorSample,
 		samples = append(samples, s)
 	}
 	sortErrorSamples(samples)
-	return samples, warns, err // nil or ErrTruncated
+	return samples, warns, err
 }
 
-// ErrorLogs fetches all error logs (severity_number >= 17 OR
-// severity_text = 'ERROR') in w via POST /api/v5/query_range, splitting the
+// ErrorLogs fetches all error logs (severity_number >= 17, or a severity_text
+// of error, fatal or critical) in w via POST /api/v5/query_range, splitting the
 // time range whenever a page fills up and deduplicating by log id (ADR-0007).
+// Samples read before an error are returned with it.
 func (c *Client) ErrorLogs(ctx context.Context, w event.Window) ([]ErrorSample, []string, error) {
 	rows, warns, err := c.queryRaw(ctx, w, "logs", errorLogsFilter, logDedupeKey)
-	if err != nil && !errors.Is(err, collector.ErrTruncated) {
-		return nil, warns, err
-	}
 	samples := make([]ErrorSample, 0, len(rows))
 	for _, r := range rows {
 		s, ok := logRowToSample(r)
@@ -65,7 +65,7 @@ func (c *Client) ErrorLogs(ctx context.Context, w event.Window) ([]ErrorSample, 
 		samples = append(samples, s)
 	}
 	sortErrorSamples(samples)
-	return samples, warns, err // nil or ErrTruncated
+	return samples, warns, err
 }
 
 // ErrorSamples fetches both error spans and error logs in w and returns them

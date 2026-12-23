@@ -59,7 +59,7 @@ pinned version) against its source and a live lab. What it found:
   | Alert rules | `GET /api/v3/rules?limit=200&offset=N` |
   | Alert fired/resolved | `GET /api/v2/rules/{id}/history/timeline?start&end` (ms), one call per rule, pages via its offset `nextCursor` |
   | Error spans | `POST /api/v5/query_range`, `requestType: raw`, `signal: traces`, filter `has_error = true`, no `selectFields` (returns all attributes, resource and events) |
-  | Error logs | same, `signal: logs`, filter `severity_text = 'ERROR'` (or `severity_number >= 17`) |
+  | Error logs | same, `signal: logs`, filter `severity_number >= 17`, or `severity_text` in a list of spellings of error, fatal and critical (SigNoz compares it exactly, case included) |
   | Request counts | same endpoint, `requestType: time_series`, `count()` of `kind_string = 'Server'` spans grouped by `service.name`, `stepInterval: 300`, `formatOptions.fillGaps: true` |
 
 - **Pagination:** wasitus does not follow the raw `nextCursor`. It asks for up
