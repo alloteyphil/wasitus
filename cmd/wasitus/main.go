@@ -13,8 +13,12 @@ import (
 	_ "time/tzdata" // embed zone data so --config timezones work on any OS
 )
 
-// version is set at build time by the release tooling.
-var version = "0.0.0-dev"
+// devVersion is what a build from a local checkout reports.
+const devVersion = "0.0.0-dev"
+
+// version is set at build time by the release tooling. Read it through
+// toolVersion, which also covers `go install`.
+var version = devVersion
 
 // Exit codes. They are part of the public interface: scripts depend on them.
 const (
@@ -54,7 +58,7 @@ func run(args []string, stdout, stderr io.Writer, now func() time.Time) int {
 	}
 	switch args[0] {
 	case "version", "--version":
-		fmt.Fprintln(stdout, "wasitus", version)
+		fmt.Fprintln(stdout, "wasitus", toolVersion())
 		return exitOK
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)

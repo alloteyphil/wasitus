@@ -31,10 +31,10 @@ It is read-only, runs on your own machine, and sends your data nowhere.
 
 ```
 go install github.com/alloteyphil/wasitus/cmd/wasitus@v0.3.0
-wasitus version
+wasitus version   # v0.3.0 itself prints 0.0.0-dev here; fixed in the next release
 ```
 
-Or track tip with `@latest`.
+Or install the newest release with `@latest`.
 
 **GitHub Release binaries** (macOS, Linux, Windows; amd64 and arm64): download
 from [Releases](https://github.com/alloteyphil/wasitus/releases), verify

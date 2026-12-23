@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/alloteyphil/wasitus/internal/bundle"
@@ -89,7 +90,7 @@ type bundleRun struct {
 func newBundle(r bundleRun) *bundle.Bundle {
 	b := &bundle.Bundle{
 		Version:  bundle.Version,
-		Wasitus:  bundle.Tool{Version: version, Commit: buildCommit()},
+		Wasitus:  bundle.Tool{Version: toolVersion(), Commit: buildCommit()},
 		From:     r.win.From,
 		To:       r.win.To,
 		Lookback: r.ac.Lookback.String(),
@@ -272,6 +273,27 @@ func writeFileAtomic(path string, data []byte) (err error) {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// readBuildInfo is a variable so tests can stand in for an installed build.
+var readBuildInfo = debug.ReadBuildInfo
+
+// toolVersion is the version this binary reports and writes into bundles.
+func toolVersion() string {
+	info, _ := readBuildInfo()
+	return resolveVersion(version, info)
+}
+
+// resolveVersion picks the version set by the release tooling, else the module
+// version of a `go install ...@version` build, without its "v" so it reads like
+// a release. A checksum marks a module that was downloaded. A build from a
+// checkout or a vendor directory has none and stays devVersion, even where Go
+// records a version: the code may differ from that release.
+func resolveVersion(set string, info *debug.BuildInfo) string {
+	if set != devVersion || info == nil || info.Main.Sum == "" {
+		return set
+	}
+	return strings.TrimPrefix(info.Main.Version, "v")
 }
 
 // buildCommit is the commit this binary was built from, "+dirty" when the
