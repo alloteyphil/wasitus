@@ -9,8 +9,8 @@ your observability and change data, then tells you where the evidence points:
 
 It is read-only, runs on your own machine, and sends your data nowhere.
 
-> **Status: v0.3.0 shipped.** Install via Homebrew or
-> [GitHub Releases](https://github.com/alloteyphil/wasitus/releases/tag/v0.3.0).
+> **Status: v0.3.1 shipped.** Install via Homebrew or
+> [GitHub Releases](https://github.com/alloteyphil/wasitus/releases/tag/v0.3.1).
 > `wasitus` collects signals from SigNoz (alerts, error spans/logs, request-rate
 > traffic) and/or Prometheus (alert history, traffic), GitHub (merged PRs,
 > deployments, releases), a local changes file, providers' status pages,
@@ -30,8 +30,8 @@ It is read-only, runs on your own machine, and sends your data nowhere.
 **Go (1.22+):**
 
 ```
-go install github.com/alloteyphil/wasitus/cmd/wasitus@v0.3.0
-wasitus version   # v0.3.0 itself prints 0.0.0-dev here; fixed in the next release
+go install github.com/alloteyphil/wasitus/cmd/wasitus@v0.3.1
+wasitus version
 ```
 
 Or install the newest release with `@latest`.
