@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"path/filepath"
@@ -313,6 +314,22 @@ func TestTruncatedLookbackCapsASurge(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestFailedLookbackReadConfirmsNoSurge: errors read before the lookback query
+// failed do not stand for the mix before the window, so they cannot turn our
+// own deploy into a traffic surge.
+func TestFailedLookbackReadConfirmsNoSurge(t *testing.T) {
+	win := event.Window{From: blameT0, To: blameT0.Add(30 * time.Minute)}
+	src := analysisSources{Traffic: surgingTraffic{}, Now: win.To, Errors: reviewErrors{
+		sample: collector.ErrorSample{Message: "boom"}, n: 200, noise: true, baseErr: errors.New("HTTP 500"),
+	}}
+	deploy := blameChange("deploy", "orders-service", "deploy", blameT0.Add(-2*time.Minute))
+	got := analyzeIncident(context.Background(), src, runState{}, analysisConfig{Lookback: time.Hour}, nil, win, []event.Event{deploy})
+	if got.Decision == nil || len(got.Failures) == 0 {
+		t.Fatalf("verdict %+v, failures %v; want both", got.Decision, got.Failures)
+	}
+	wantBlamed(t, *got.Decision, "deploy")
 }
 
 // TestGitHubEnvironmentsReachTheCollector: sources.github.environments
