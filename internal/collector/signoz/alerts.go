@@ -76,8 +76,8 @@ type queryLabel struct {
 // via GET /api/v3/rules and queries GET /api/v2/rules/{id}/history/timeline
 // with bounded concurrency.
 //
-// If one rule's history call fails, events from the other rules are still
-// returned alongside the joined error. Auth failures and context cancellation
+// If one rule's history call fails, events from the pages it already read and
+// from the other rules are still returned alongside the joined error. Auth failures and context cancellation
 // stop immediately.
 func (c *Client) Alerts(ctx context.Context, w event.Window) ([]event.Event, []string, error) {
 	rules, warns, err := c.listRules(ctx)
@@ -122,17 +122,14 @@ func (c *Client) Alerts(ctx context.Context, w event.Window) ([]event.Event, []s
 					return
 				}
 				items, rWarns, err := c.ruleHistory(runCtx, rules[idx], w)
-				if err != nil {
-					results[idx] = ruleResult{warnings: rWarns, err: err}
-					if isFatalAuthOrContext(err) {
-						cancel()
-						return
-					}
-					continue
-				}
 				results[idx] = ruleResult{
 					events:   c.historyToEvents(rules[idx], items, w),
 					warnings: rWarns,
+					err:      err,
+				}
+				if err != nil && isFatalAuthOrContext(err) {
+					cancel()
+					return
 				}
 			}
 		}()

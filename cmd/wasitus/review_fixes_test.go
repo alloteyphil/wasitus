@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"path/filepath"
@@ -312,6 +313,26 @@ func TestTruncatedLookbackCapsASurge(t *testing.T) {
 				t.Errorf("partial mix named: %v, evidence %q", named, got.Evidence)
 			}
 		})
+	}
+}
+
+// TestFailedLookbackReadBlamesNobody: without the error mix before the window,
+// a surge that scaled up steady errors and a deploy that broke something look
+// the same. The errors read before the failure must not settle it.
+func TestFailedLookbackReadBlamesNobody(t *testing.T) {
+	win := event.Window{From: blameT0, To: blameT0.Add(30 * time.Minute)}
+	deploy := blameChange("deploy", "orders-service", "deploy", blameT0.Add(-2*time.Minute))
+	for name, n := range map[string]int{"new errors after the deploy": 200, "only the steady errors": 0} {
+		src := analysisSources{Traffic: surgingTraffic{}, Now: win.To, Errors: reviewErrors{
+			sample: collector.ErrorSample{Message: "boom"}, n: n, noise: true, baseErr: errors.New("HTTP 500"),
+		}}
+		got := analyzeIncident(context.Background(), src, runState{}, analysisConfig{Lookback: time.Hour}, nil, win, []event.Event{deploy})
+		if got.Decision == nil || len(got.Failures) == 0 {
+			t.Fatalf("%s: verdict %+v, failures %v; want both", name, got.Decision, got.Failures)
+		}
+		if got.Decision.Side != verdict.SideUnknown || !strings.Contains(strings.Join(got.Decision.Evidence, "\n"), "cannot be told apart") {
+			t.Errorf("%s: verdict %s, evidence %q; want UNKNOWN that says why", name, got.Decision.Label(), got.Decision.Evidence)
+		}
 	}
 }
 

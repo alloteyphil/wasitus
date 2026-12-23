@@ -130,7 +130,7 @@ func collect(t *testing.T, c *Collector, w event.Window) ([]event.Event, error) 
 	return c.Collect(context.Background(), w)
 }
 
-func later() func() time.Time { return func() time.Time { return t0.Add(24 * time.Hour) } }
+func later() func() time.Time { return func() time.Time { return t0.Add(30 * 24 * time.Hour) } }
 
 func TestCollectHistory(t *testing.T) {
 	win := event.Window{From: t0, To: t0.Add(time.Hour)}
@@ -259,6 +259,34 @@ func TestCollectHistory(t *testing.T) {
 				t.Errorf("unexpected warnings:\n%s", warns)
 			}
 		})
+	}
+}
+
+// A window that ends in the future is read up to now: a probe failing now is
+// still failing, and the minutes to come are not gaps.
+func TestCollectWindowEndsLater(t *testing.T) {
+	now := t0.Add(30*time.Minute + 20*time.Second)
+	for _, tt := range []struct {
+		name string
+		from time.Time
+		runs string
+	}{
+		{"still failing", t0, "5-"},
+		{"window not begun", t0.Add(time.Hour), ""},
+	} {
+		f, client := newFakeProm(t)
+		f.targets[mockpayURL] = []prober{func(ts time.Time) (bool, bool) { return ts.Before(t0.Add(5 * time.Minute)), !ts.After(now) }}
+		f.targets[smsgwURL] = []prober{func(ts time.Time) (bool, bool) { return true, !ts.After(now) }}
+		c := New(Options{Label: "instance", Range: rng, Targets: targets(), History: client}, func() time.Time { return now })
+		if _, err := collect(t, c, event.Window{From: tt.from, To: t0.Add(2 * time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+		if got := describe(c.Histories()[0].Runs); got != tt.runs {
+			t.Errorf("%s: runs = %q, want %q", tt.name, got, tt.runs)
+		}
+		if w := strings.Join(c.Warnings(), "\n"); strings.Contains(w, "gaps") {
+			t.Errorf("%s: warnings blame gaps:\n%s", tt.name, w)
+		}
 	}
 }
 

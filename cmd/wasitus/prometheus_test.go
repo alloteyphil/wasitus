@@ -158,6 +158,44 @@ func TestPrometheusOnlyNoSurgeIsHonestUnknown(t *testing.T) {
 	}
 }
 
+// TestPrometheusAlertsReadUpToNow: with --to in the future, an alert that is
+// firing now is not shown as resolved.
+func TestPrometheusAlertsReadUpToNow(t *testing.T) {
+	f := &fakePrometheus{base: 100, window: 100, winFrom: fixedNow, alertFrom: fixedNow.Add(-10 * time.Minute),
+		alertFor: 10*time.Minute + time.Second} // the last point is now
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	_, got, errOut := runTimelineWindow(t, promConfig(srv.URL),
+		fixedNow.Add(-30*time.Minute).Format(time.RFC3339), fixedNow.Add(time.Hour).Format(time.RFC3339))
+	var alerts []event.Event
+	for _, e := range got.Events {
+		if strings.HasPrefix(e.Title, "Alert ") {
+			alerts = append(alerts, e)
+		}
+	}
+	if len(alerts) != 1 || alerts[0].Title != "Alert FIRED: StorefrontTrafficHigh" || alerts[0].End != nil {
+		t.Errorf("alerts = %+v, want one that is still firing; stderr %q", alerts, errOut)
+	}
+}
+
+// TestTimeoutBeforeAnalysisIsPartial: a deadline that passes between
+// collection and analysis must not look like a complete run. With alerts off
+// the collector makes no request, so nothing else fails.
+func TestTimeoutBeforeAnalysisIsPartial(t *testing.T) {
+	dir := t.TempDir()
+	path, bundled := filepath.Join(dir, "wasitus.yaml"), filepath.Join(dir, "bundle.json")
+	write(t, path, "sources:\n  prometheus:\n    url: http://prometheus.test\n    alerts: false\n")
+	const want = "analysis: no verdict: the run stopped before it could start"
+	code, _, errOut := runCLI("timeline", "--config", path, "--from", "-1h", "--timeout", "0s", "--bundle", bundled)
+	if code != exitPartial || !strings.Contains(errOut, want) {
+		t.Errorf("exit %d, stderr %q; want exit %d and %q", code, errOut, exitPartial, want)
+	}
+	code, _, errOut = runCLI("replay", bundled)
+	if code != exitPartial || !strings.Contains(errOut, want) {
+		t.Errorf("replay: exit %d, stderr %q; want exit %d and %q", code, errOut, exitPartial, want)
+	}
+}
+
 func TestPrometheusBadCredentials(t *testing.T) {
 	fake := &fakePrometheus{status: http.StatusUnauthorized}
 	srv := httptest.NewServer(fake)

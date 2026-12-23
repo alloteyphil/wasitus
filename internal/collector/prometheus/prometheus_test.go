@@ -423,6 +423,29 @@ func TestAlerts(t *testing.T) {
 	}
 }
 
+// TestAlertsWindowEndsLater: an alert firing now stays firing when the window
+// ends in the future, and a window that has not begun asks nothing.
+func TestAlertsWindowEndsLater(t *testing.T) {
+	f, srv := newFake(t)
+	now := t0.Add(30*time.Minute + 20*time.Second)
+	f.results[alertsQuery] = func(_, end time.Time, step time.Duration) string {
+		if want := t0.Add(30 * time.Minute); !end.Equal(want) {
+			t.Errorf("query ends at %v, want %v", end, want)
+		}
+		return matrix(seriesJSON{map[string]string{"alertname": "High5xx"}, every(t0.Add(5*time.Minute), end, step, "1")})
+	}
+	c := newClient(t, srv, func(o *Options) { o.Now = func() time.Time { return now } })
+	events, _, err := c.Alerts(context.Background(), event.Window{From: t0, To: t0.Add(2 * time.Hour)})
+	if err != nil || len(events) != 1 || events[0].Title != "Alert FIRED: High5xx" || events[0].End != nil {
+		t.Errorf("events %+v, err %v; want one alert that is still firing", events, err)
+	}
+	before := len(f.reqs)
+	events, _, err = c.Alerts(context.Background(), event.Window{From: t0.Add(time.Hour), To: t0.Add(2 * time.Hour)})
+	if err != nil || len(events) != 0 || len(f.reqs) != before {
+		t.Errorf("future window: events %v, err %v, %d requests", events, err, len(f.reqs)-before)
+	}
+}
+
 func TestAlertsUnnamedAndQueryError(t *testing.T) {
 	f, srv := newFake(t)
 	f.results[alertsQuery] = func(_, _ time.Time, _ time.Duration) string {

@@ -235,6 +235,7 @@ func TestGroupExamples(t *testing.T) {
 func TestGroupCorroboration(t *testing.T) {
 	ownLimiter := Sample{Time: t0, Service: "storefront", HTTPStatus: 429}
 	ownBilling := Sample{Time: t0, Service: "orders-service", HTTPStatus: 402, Message: "HTTP 402"}
+	ownBillingText := Sample{Time: t0, Service: "orders-service", Message: "402 Payment Required"}
 	ownOverload := Sample{Time: t0, Service: "orders-service", HTTPStatus: 503, Message: "HTTP 503 ServiceUnavailable: too many open requests"}
 	providerLimit := Sample{Time: t0, Service: "wallet-service", Outbound: true, ServerAddress: "mockpay", HTTPStatus: 429}
 	providerDown := Sample{Time: t0, Service: "wallet-service", Outbound: true, ServerAddress: "mockpay", HTTPStatus: 503}
@@ -252,6 +253,8 @@ func TestGroupCorroboration(t *testing.T) {
 	}{
 		{"our own 429 alone is code", []Sample{ownLimiter}, ownLimiter, want{ClassCode, FallbackUncorroborated}},
 		{"our own 402 alone is code", []Sample{ownBilling}, ownBilling, want{ClassCode, FallbackUncorroborated}},
+		{"our own 402 as text alone is code", []Sample{ownBillingText}, ownBillingText, want{ClassCode, FallbackUncorroborated}},
+		{"relayed 402 text next to the provider's 402 is account", []Sample{ownBillingText, providerSuspended}, ownBillingText, want{ClassAccount, "account-status-relayed"}},
 		{"our own ServiceUnavailable alone is code", []Sample{ownOverload}, ownOverload, want{ClassCode, FallbackUncorroborated}},
 		{"relayed 429 next to the provider's 429 is limit", []Sample{ownLimiter, providerLimit}, ownLimiter, want{ClassLimit, "limit-status-relayed"}},
 		{"relayed 402 next to the provider's 402 is account", []Sample{ownBilling, providerSuspended}, ownBilling, want{ClassAccount, "account-status-relayed"}},

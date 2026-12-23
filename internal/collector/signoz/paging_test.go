@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/alloteyphil/wasitus/internal/collector"
+	"github.com/alloteyphil/wasitus/internal/event"
 )
 
 // rawServer answers raw queries with rows(start, end) and everything else
@@ -114,6 +115,66 @@ func TestFailureOutranksTruncation(t *testing.T) {
 		c.rawPageLimit = 2
 		if _, _, err := c.ErrorSamples(context.Background(), testWindow(t)); err == nil || errors.Is(err, collector.ErrTruncated) {
 			t.Errorf("%s broken: err = %v, want the failure and not ErrTruncated", broken, err)
+		}
+	}
+}
+
+// TestFailedPageKeepsSamplesRead: a request that fails after others succeeded
+// does not lose what they read.
+func TestFailedPageKeepsSamplesRead(t *testing.T) {
+	mid := winStart.UnixMilli() + winEnd.Sub(winStart).Milliseconds()/2
+	c := rawServer(t, 0, func(_ string, start, end int64) (int, []map[string]any) {
+		switch {
+		case start == winStart.UnixMilli() && end > mid: // the whole window: full, so it is split
+			return http.StatusOK, []map[string]any{spanRow("a", start), spanRow("b", end-1)}
+		case start < mid:
+			return http.StatusOK, []map[string]any{spanRow("a", start)}
+		}
+		return http.StatusInternalServerError, nil
+	})
+	c.rawPageLimit = 2
+	for name, read := range map[string]func(context.Context, event.Window) ([]ErrorSample, []string, error){
+		"spans": c.ErrorSpans, "logs": c.ErrorLogs,
+	} {
+		samples, _, err := read(context.Background(), testWindow(t))
+		if err == nil || errors.Is(err, collector.ErrTruncated) || len(samples) != 1 {
+			t.Errorf("%s: %d samples, err %v; want the one read and the failure", name, len(samples), err)
+		}
+	}
+}
+
+// TestFailedHistoryPageKeepsAlertsRead: the same for a rule's alert history.
+func TestFailedHistoryPageKeepsAlertsRead(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/v3/rules":
+			fmt.Fprint(w, `{"data":{"rules":[{"id":"r1","alert":"High 5xx"}],"total":1}}`)
+		case r.URL.Query().Get("cursor") != "":
+			w.WriteHeader(http.StatusInternalServerError)
+		default:
+			fmt.Fprintf(w, `{"data":{"items":[{"ruleId":"r1","state":"firing","stateChanged":true,"unixMilli":%d,"fingerprint":1}],"nextCursor":"p2"}}`,
+				winStart.Add(time.Minute).UnixMilli())
+		}
+	}))
+	t.Cleanup(srv.Close)
+	c, err := NewClient(srv.URL, "", srv.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, _, err := c.Alerts(context.Background(), testWindow(t))
+	if err == nil || len(events) != 1 || events[0].Title != "Alert FIRED: High 5xx" {
+		t.Errorf("events %+v, err %v; want the alert from the first page and the failure", events, err)
+	}
+}
+
+// TestErrorLogsFilterSpellings: SigNoz compares severity_text exactly, so the
+// filter names every usual spelling.
+func TestErrorLogsFilterSpellings(t *testing.T) {
+	for _, level := range []string{"ERROR", "FATAL", "CRITICAL"} {
+		for _, s := range []string{level, strings.ToLower(level), level[:1] + strings.ToLower(level[1:])} {
+			if !strings.Contains(errorLogsFilter, "'"+s+"'") {
+				t.Errorf("filter does not match severity_text %q: %s", s, errorLogsFilter)
+			}
 		}
 	}
 }

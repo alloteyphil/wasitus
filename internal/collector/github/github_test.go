@@ -351,8 +351,50 @@ func TestCollectDeployments(t *testing.T) {
 			"not_live": "environment staging",
 		},
 	})
-	if !slices.Contains(f.paths(), repoPath+"/deployments/9002/statuses?per_page=1") {
-		t.Errorf("statuses not requested with per_page=1: %v", f.paths())
+	if !slices.Contains(f.paths(), repoPath+"/deployments/9002/statuses?per_page=100") {
+		t.Errorf("statuses not requested with per_page=100: %v", f.paths())
+	}
+}
+
+// TestDeploymentTimedByItsStart: a deployment that waited for an approval
+// counts from when its rollout began, also when it was created before the
+// window, and not from its success status, which can come after the first errors.
+func TestDeploymentTimedByItsStart(t *testing.T) {
+	statuses := func(started string) reply {
+		return reply{body: `[{"state":"inactive","created_at":"2026-11-26T17:20:00Z"},
+			{"state":"success","created_at":"2026-11-26T17:05:00Z"},
+			{"state":"in_progress","created_at":"` + started + `"},
+			{"state":"waiting","created_at":"2026-11-26T14:00:00Z"}]`}
+	}
+	f, srv := serve(t, with(map[string]reply{
+		repoPath + "/deployments": {body: `[
+			{"id":5,"environment":"production","created_at":"2026-11-26T16:10:00Z","updated_at":"2026-11-26T17:20:00Z"},
+			{"id":4,"environment":"production","created_at":"2026-11-26T14:00:00Z","updated_at":"2026-11-26T17:20:00Z"},
+			{"id":3,"environment":"production","created_at":"2026-11-26T14:00:00Z","updated_at":"2026-11-26T17:20:00Z"},
+			{"id":2,"environment":"production","created_at":"2026-11-26T14:00:00Z","updated_at":"2026-11-26T17:20:00Z"},
+			{"id":1,"environment":"production","created_at":"2026-11-26T14:00:00Z","updated_at":"2026-11-26T14:05:00Z"}]`},
+		repoPath + "/deployments/5/statuses": statuses("2026-11-26T17:00:00Z"),
+		repoPath + "/deployments/4/statuses": statuses("2026-11-26T17:01:00Z"),
+		repoPath + "/deployments/3/statuses": statuses("2026-11-26T14:01:00Z"), // only replaced inside the window
+		repoPath + "/deployments/2/statuses": {body: `[{"state":"waiting","created_at":"2026-11-26T14:00:00Z"}]`},
+	}))
+	events, err := newCollector(t, srv, "").Collect(context.Background(), window)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := ids(events), []string{"github:" + repo + ":deployment:5", "github:" + repo + ":deployment:4"}; !slices.Equal(got, want) {
+		t.Fatalf("ids = %v, want %v", got, want)
+	}
+	for i, want := range []time.Time{
+		time.Date(2026, 11, 26, 17, 0, 0, 0, time.UTC), time.Date(2026, 11, 26, 17, 1, 0, 0, time.UTC),
+	} {
+		if !events[i].Time.Equal(want) {
+			t.Errorf("%s at %v, want %v", events[i].ID, events[i].Time, want)
+		}
+	}
+	// Deployment 1 was last updated before the window: its statuses are not read.
+	if n := len(f.requests()); n != 7 {
+		t.Errorf("made %d requests, want 7: %v", n, f.paths())
 	}
 }
 

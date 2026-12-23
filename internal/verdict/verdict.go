@@ -329,6 +329,17 @@ func outranked(candidates []correlate.Candidate, failed correlate.Candidate) boo
 
 const outrankedLine = "a failed deployment explains the errors at least as well as any other change, and whether it reached production is unknown, so no change is blamed"
 
+const unconfirmedSurgeLine = "traffic surged at a steady error rate, but the error mix before the window could not be read, so the surge and the change cannot be told apart and no change is blamed"
+
+// surgeUnconfirmed reports whether only the unread error mix before the window
+// keeps the traffic surge rule from deciding. Steady background errors that
+// grew with the traffic then look the same as errors a change caused, so no
+// change may be blamed (ADR-0022).
+func surgeUnconfirmed(in Input, cfg Config) bool {
+	return in.Missing.BaselineErrors && in.Traffic != nil && in.Traffic.IsSpike &&
+		errorRatesSteady(in, cfg.SurgeMaxErrorRateIncrease) && surgeCarriesGrowth(in, cfg.SurgeMinAddedShare)
+}
+
 // withIncidents lists each provider incident in r's Evidence (ADR-0013): it
 // never changes a verdict here. When the verdict is EXTERNAL / dependency and
 // the failing dependency's errors name the provider or one of its hosts, the
@@ -510,12 +521,18 @@ func decideExternalClass(
 	// closing our account. With a plausible change, blame it; without one,
 	// stay external but do not claim high confidence.
 	if top.Class == fingerprint.ClassAccount && mostlyAccessDenied(in.Errors.Groups) {
+		notBlamed := ""
 		if failed, ok := likelyFailedDeploy(in, cfg); ok && outranked(candidates, failed) {
+			notBlamed = outrankedLine
+		} else if hasChange && surgeUnconfirmed(in, cfg) {
+			notBlamed = unconfirmedSurgeLine
+		}
+		if notBlamed != "" {
 			return Result{
 				Side:       SideUnknown,
 				Confidence: ConfidenceLow,
 				Evidence: append(ev,
-					"most account errors are AccessDenied, which usually follows a change to our own permissions", outrankedLine),
+					"most account errors are AccessDenied, which usually follows a change to our own permissions", notBlamed),
 				Candidates: topN(candidates, maxCandidates),
 				TopClasses: classes,
 			}
@@ -577,7 +594,9 @@ func decideCodeClass(
 
 	failed, failedLikely := likelyFailedDeploy(in, cfg)
 	blocked := failedLikely && outranked(candidates, failed)
-	if len(candidates) > 0 && candidates[0].Score+shareEpsilon >= cfg.MinChangeScore && !blocked {
+	hasChange := len(candidates) > 0 && candidates[0].Score+shareEpsilon >= cfg.MinChangeScore
+	unconfirmed := hasChange && surgeUnconfirmed(in, cfg)
+	if hasChange && !blocked && !unconfirmed {
 		best := candidates[0]
 		conf := ConfidenceMedium
 		if top.Share+shareEpsilon >= cfg.HighConfidenceShare &&
@@ -611,6 +630,8 @@ func decideCodeClass(
 	switch {
 	case blocked:
 		ev = append(ev, outrankedLine)
+	case unconfirmed:
+		ev = append(ev, unconfirmedSurgeLine)
 	case len(candidates) == 0 && in.Missing.Changes:
 		ev = append(ev, "no readable change to attribute the code errors to")
 	case len(candidates) == 0:
