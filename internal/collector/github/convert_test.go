@@ -212,7 +212,9 @@ func FuzzConvert(f *testing.F) {
 		}
 		var depEvents []event.Event
 		for _, d := range deps {
-			depEvents = append(depEvents, d.event(repo, "orders-service", status, Live{}))
+			if e := d.event(repo, "orders-service", status, Live{}); window.Contains(e.Time) { // as deployments does
+				depEvents = append(depEvents, e)
+			}
 		}
 		check("deployments", depEvents, err)
 
@@ -255,6 +257,7 @@ func TestDeploymentNotLive(t *testing.T) {
 		{"nonprod", "nonprod", "success", false, Live{}, "environment nonprod"},
 		{"a region before prod", "eu-prod", "success", false, Live{}, ""},
 		{"not started", "production", "queued", false, Live{}, "deployment state queued"},
+		{"waiting for approval", "production", "waiting", false, Live{}, "deployment state waiting"},
 		{"listed, ignoring case", "lab", "success", false, listed, ""},
 		{"listed wins over the name", "staging", "success", false, Live{Environments: []string{"staging"}}, ""},
 		{"not listed", "production", "success", false, listed, "environment production"},

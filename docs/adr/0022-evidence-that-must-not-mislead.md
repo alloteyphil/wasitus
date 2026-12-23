@@ -26,12 +26,17 @@ wrong side, or hide the right one, without any warning:
    They stay on the timeline, `correlate.Rank` skips them, and the evidence of
    every verdict says how many made within the lookback, at or before the first
    symptom, were left out.
-   - A deployment is not live when its state is `pending` or `queued`, or when
-     its environment is not production.
+   - A deployment is not live when its state is `pending`, `queued` or
+     `waiting` (for an approval), or when its environment is not production.
      `sources.github.environments` lists the environments that count. Without
      it, every environment counts except those GitHub marks as transient and
      those with a non-production word in the name (staging, dev, test, qa,
      uat, sandbox, preview, review, preprod, non-prod and their other forms).
+   - A deployment counts from its first `in_progress` status, not from when it
+     was created: it may have waited for an approval in between. The `success`
+     status is not used, because errors can start while a rollout is still
+     running. Without an `in_progress` status, the creation time stands. One
+     created up to 24 hours before the lookback is found if it started inside.
    - A merge is not live when its base is not the repository's default branch
      or one of `sources.github.branches`.
    - When GitHub does not say (no status, no base branch), the change counts.
