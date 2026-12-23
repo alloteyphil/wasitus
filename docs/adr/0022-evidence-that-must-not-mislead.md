@@ -105,7 +105,9 @@ wrong side, or hide the right one, without any warning:
 ## Consequences
 
 - **One failed query during a surge can cost a verdict** that would have been
-  right. The evidence says why; running again may read everything.
+  right. The evidence says why; running again may read everything. When a
+  provider's steady errors grew with the traffic, the verdict names that
+  provider or account instead of traffic: still EXTERNAL, at most medium.
 - **A failed deployment that broke production halfway is not blamed.** The
   verdict is then UNKNOWN and names the deployment, for a person to check.
 - **A provider that shares a two-label name with our service** under an ending
