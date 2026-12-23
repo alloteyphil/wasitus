@@ -149,9 +149,11 @@ tail -n +2 "$out/runs.tsv" | while IFS=$'\t' read -r id flag on off; do
   run_changes "$id" "$flag" "$side_expected" "$on" "$off"
   from=$(shift_time "$on" -15)
   to=$(shift_time "$off" 5)
+  # || true: a check that prints nothing makes read fail, and set -e would end
+  # the script; the empty result is reported as "check failed" below.
   read -r has_signal signal_detail < <(signal \
     "$(jq -r --arg id "$base" '.runs[] | select(.id == $id) | .signal.kind' <<<"$expected")" \
-    "$(jq -r --arg id "$base" '.runs[] | select(.id == $id) | .signal.service' <<<"$expected")" "$on" "$off" </dev/null)
+    "$(jq -r --arg id "$base" '.runs[] | select(.id == $id) | .signal.service' <<<"$expected")" "$on" "$off" </dev/null) || true
   started=$(started_in "$from" "$to" </dev/null)
   sig="$has_signal: $signal_detail"
   if [[ $has_signal != yes ]]; then
