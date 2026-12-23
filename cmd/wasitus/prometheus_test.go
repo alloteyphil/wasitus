@@ -158,6 +158,26 @@ func TestPrometheusOnlyNoSurgeIsHonestUnknown(t *testing.T) {
 	}
 }
 
+// TestPrometheusAlertsReadUpToNow: with --to in the future, an alert that is
+// firing now is not shown as resolved.
+func TestPrometheusAlertsReadUpToNow(t *testing.T) {
+	f := &fakePrometheus{base: 100, window: 100, winFrom: fixedNow, alertFrom: fixedNow.Add(-10 * time.Minute),
+		alertFor: 10*time.Minute + time.Second} // the last point is now
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	_, got, errOut := runTimelineWindow(t, promConfig(srv.URL),
+		fixedNow.Add(-30*time.Minute).Format(time.RFC3339), fixedNow.Add(time.Hour).Format(time.RFC3339))
+	var alerts []event.Event
+	for _, e := range got.Events {
+		if strings.HasPrefix(e.Title, "Alert ") {
+			alerts = append(alerts, e)
+		}
+	}
+	if len(alerts) != 1 || alerts[0].Title != "Alert FIRED: StorefrontTrafficHigh" || alerts[0].End != nil {
+		t.Errorf("alerts = %+v, want one that is still firing; stderr %q", alerts, errOut)
+	}
+}
+
 // TestTimeoutBeforeAnalysisIsPartial: a deadline that passes between
 // collection and analysis must not look like a complete run. With alerts off
 // the collector makes no request, so nothing else fails.
