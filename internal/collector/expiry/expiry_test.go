@@ -192,7 +192,16 @@ func TestDefaultPortAndRDAP(t *testing.T) {
 		dialled = addr
 		return nil, net.ErrClosed
 	}
-	if _, err := c.certificate(context.Background(), "api.example", now); err == nil || dialled != "api.example:443" {
-		t.Errorf("dialled %q, err %v; want port 443", dialled, err)
+	for entry, want := range map[string]string{
+		"api.example":        "api.example:443",
+		" api.example ":      "api.example:443",
+		" api.example:8443 ": "api.example:8443",
+		"[2001:db8::1]":      "[2001:db8::1]:443",
+		"2001:db8::1":        "[2001:db8::1]:443",
+		"[2001:db8::1]:8443": "[2001:db8::1]:8443",
+	} {
+		if _, err := c.certificate(context.Background(), entry, now); err == nil || dialled != want {
+			t.Errorf("%q: dialled %q, err %v; want %q", entry, dialled, err, want)
+		}
 	}
 }

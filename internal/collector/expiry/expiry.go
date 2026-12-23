@@ -193,9 +193,13 @@ func (f Finding) events(w event.Window) []event.Event {
 
 // certificate reads the leaf certificate host serves, without verifying it.
 func (c *Collector) certificate(ctx context.Context, hostPort string, now time.Time) (Finding, error) {
+	hostPort = strings.TrimSpace(hostPort)
 	host, port, err := net.SplitHostPort(hostPort)
 	if err != nil {
 		host, port = hostPort, "443"
+		if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+			host = host[1 : len(host)-1] // JoinHostPort adds an IPv6 address's brackets
+		}
 	}
 	addr := net.JoinHostPort(host, port)
 	ctx, cancel := context.WithTimeout(ctx, c.opts.Timeout)
