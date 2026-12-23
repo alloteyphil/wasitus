@@ -55,6 +55,8 @@ jobs:
     # start (sometimes 15 and are cancelled), while the tests take under a
     # minute and wasitus has no macOS-only code. Pushes to main and the weekly
     # run still test on macOS, so a Mac-only break shows up within a day.
+    # Releases look up main's macOS result by this job's name, "test
+    # (macos-latest)", in scripts/macos-passed.sh: rename both together.
     strategy:
       fail-fast: false # let every OS finish, so one failure can't hide another
       matrix:

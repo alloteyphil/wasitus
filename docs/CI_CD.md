@@ -31,7 +31,7 @@ flowchart LR
 
   subgraph REL[release.yml]
     direction TB
-    t2["tests: macOS, then Linux"] --> gr[GoReleaser] --> ghr[GitHub Release]
+    t2["tests: macOS (or main's result), then Linux"] --> gr[GoReleaser] --> ghr[GitHub Release]
     gr --> tap[Homebrew formula in homebrew-wasitus]
   end
 ```
@@ -39,11 +39,12 @@ flowchart LR
 | File | Runs when | Does |
 |---|---|---|
 | `.github/workflows/ci.yml` | every pull request, every push to `main`, Mondays | checks, tests (Linux and Windows; macOS too on `main` and Mondays), coverage floor, lint, lab checks, vulnerability scan, release dry run, then `ci ok` |
-| `.github/workflows/release.yml` | a tag starting with `v` is pushed | tests on macOS and Linux, then publishes a GitHub Release with binaries |
+| `.github/workflows/release.yml` | a tag starting with `v` is pushed | checks that macOS tests passed on `main` or runs them, tests on Linux, then publishes a GitHub Release with binaries |
 | `.goreleaser.yaml` | used by both workflows | how to build, package and describe a release |
 | `.github/dependabot.yml` | weekly | opens PRs that update Actions and Go modules |
 | `Makefile` | `make check`, before every push | the same checks as CI, on your machine |
 | `scripts/pr-green.sh` | before every merge | says whether a PR is safe to merge, strictly |
+| `scripts/macos-passed.sh` | used by `release.yml` | says whether `main`'s CI passed the macOS tests for a commit |
 
 ## The rules that protect `main`
 
@@ -173,7 +174,22 @@ Without macOS a full run takes about 1.5 minutes.
 The cost is small: wasitus has no macOS-only code (no OS build tags or
 `runtime.GOOS` checks), the Windows job still catches path and line-ending
 bugs, and the release builds macOS binaries by cross-compiling. A Mac-only
-break shows on the next push to `main`. A release does not wait for that
-run, so `release.yml` runs the tests on macOS itself and publishes only if
-they pass. If the `main` run fails on macOS, fix it in a pull request as for
-any red `main`.
+break shows on the next push to `main`. If the `main` run fails on macOS, fix
+it in a pull request as for any red `main`.
+
+## How a release gets its macOS tests
+
+A release publishes only a commit that passed the tests on macOS. `release.yml`
+first looks for that result in `main`'s CI for the tagged commit, waiting up to
+20 minutes if the job is still queued or running. If it passed, the release
+goes straight on. Otherwise `release.yml` runs the tests on macOS itself and
+publishes only if they pass ([ADR-0023](adr/0023-release-reuses-macos-tests.md)).
+
+If a release still fails because no macOS runner was free ("The job was not
+acquired by Runner of type hosted"), nothing was published and the tag is fine.
+Either:
+
+- re-run the release's macOS job: `gh run rerun RELEASE_RUN_ID --failed`; or
+- re-run `main`'s failed CI with `gh run rerun CI_RUN_ID --failed`, and once it
+  passes, re-run the whole release with `gh run rerun RELEASE_RUN_ID`. Leave out
+  `--failed` here: with it, GitHub keeps the first answer about `main`.
