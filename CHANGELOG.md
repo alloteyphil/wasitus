@@ -10,7 +10,7 @@ All notable changes to this project are documented here. The format follows
 
 Corrections from a review of the whole codebase: some verdicts could blame the
 wrong change, and some evidence was lost or shown wrongly. A few verdicts
-differ from v0.3.0; "Changed" lists why.
+differ from v0.3.0; the entries below say why.
 
 ### Changed
 - GitHub deployments count from the start of their rollout (the first
@@ -20,7 +20,9 @@ differ from v0.3.0; "Changed" lists why.
   ([ADR-0022](docs/adr/0022-evidence-that-must-not-mislead.md)).
 - When the errors before the window cannot be read and traffic surged at a
   steady error rate, a verdict that would blame a change is `UNKNOWN`: a surge
-  and a bad change cannot be told apart then (ADR-0022).
+  and a bad change cannot be told apart then (ADR-0022). The part read before
+  the failure no longer confirms a surge either, so some `EXTERNAL / traffic`
+  verdicts become `UNKNOWN` or name the failing provider or account instead.
 - "payment required" in an error counts as a provider's account failure only
   when the failed call went to a third party, or next to stronger evidence of
   one. Our own services send that text with a 402 too
