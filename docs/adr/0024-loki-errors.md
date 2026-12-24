@@ -115,24 +115,42 @@ with and without the harmless deploy.
 only logs. Bundles record it as an optional field; older bundles read as false.
 With it:
 
-1. **Do not blame a change on errors that could be a provider's.** When at least
-   half of the `code` errors are there only because nothing corroborated them
-   (`fallback-uncorroborated`), a verdict that would blame a change is
-   `UNKNOWN`. The evidence names the fix: set `peer_field`, or log the host.
-2. **An `EXTERNAL` verdict from error classes is at most medium.** Traffic
+1. **Do not blame a change on errors that could be a provider's.** Those are the
+   `code` errors that nothing corroborated (`fallback-uncorroborated`), and
+   those that name no host and would match a provider rule if the host were
+   known to be a third party (`context deadline exceeded`). When the other
+   `code` errors alone no longer hold the 60% dominance share, a verdict that
+   would blame a change is `UNKNOWN`. The evidence says to log the host that was
+   called; once `peer_field` exists, it names that too.
+2. **A verdict from error classes is at most medium, on either side.** Dropping
+   spans makes the leading class look purer whichever side it is on. Traffic
    surges do not depend on error samples and keep their own rules.
 
-Verdicts with SigNoz do not change. In the replays above, rule 1 stops the
-wrong-side case and costs one accepted verdict: pm20, one of the ambiguous
-cases, where all 18 log errors are uncorroborated.
+The first draft of this ADR was weaker in three ways, and tests for step 1 below
+showed each to be unsafe:
+
+- counting only uncorroborated errors: a timeout with no host still blamed the
+  deploy, with high confidence;
+- abstaining only when half of the `code` errors were unclear: some mixes that
+  are `UNKNOWN` with spans blamed a change without them;
+- capping only `EXTERNAL`: with 60% to 75% of the errors ours, a medium
+  `OUR_SIDE` became high without its spans.
+
+Verdicts with SigNoz do not change. With both rules, on the replays above:
+
+- S2 plus the deploy is `UNKNOWN`, also when its errors are timeouts;
+- S1, pm13, pm15 and pm18 keep `OUR_SIDE / change`, at medium instead of high,
+  and pm16 keeps `EXTERNAL / limit`, at medium instead of high;
+- pm20 becomes `UNKNOWN`. It is one of the ambiguous cases, and all 18 of its
+  log errors are uncorroborated.
 
 ## How it gets built
 
 One pull request each, in this order:
 
 1. The two verdict rules and `NoClientSpans`, with logs-only versions of S1–S8,
-   S2 plus a deploy, and an invariant test: removing the spans never raises
-   confidence and never moves a verdict to the other side.
+   S2 plus a deploy, and an invariant test: reading the same errors from logs
+   never raises confidence and never moves a verdict to the other side.
 2. `internal/collector/loki`: client, paging, decoding, `peer_field`. Tests
    replay responses recorded from a real Loki 3.7.11 through `httptest`, with a
    fuzz test for the decoder. No new dependency.
@@ -175,6 +193,12 @@ Loki 4.0 is still a release candidate, so it is not a target yet.
   verdicts without SigNoz.
 - A provider that fails with only generic words needs `peer_field` or a host in
   the message. Without either, the answer is `UNKNOWN`, and it says why.
+- **Known limit: a bare status still counts as ours.** `HTTP 503` with no other
+  words does not say whose it is, so a recent deploy can still be blamed for a
+  provider's outage, at medium. Treating every bare status as unclear would
+  also hide our own failures, which often log nothing else.
+- Some correct verdicts are lost or weaker with logs only (the list above).
+  Abstaining is the cheaper mistake (`docs/PLAN.md` §5c).
 - Service names must match between Loki and Prometheus for a surge and its
   errors to line up. Prometheus's `job` can hold `namespace/name` where Loki's
   `service_name` holds only the name; the README has to say so.
