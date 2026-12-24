@@ -268,6 +268,7 @@ func analyzeIncident(
 		BaselineScale:     baselineScale(win, cfg.Lookback, src.Now),
 		NoErrorSource:     src.Errors == nil && !st.ErrorsFailed,
 		NoChangeSource:    st.NoChangeSource,
+		NoClientSpans:     st.NoClientSpans,
 		LateChanges:       lateChanges(events, sm),
 		FailedDeploys:     rankFailedDeploys(events, sm, cfg.Lookback),
 		NotLiveChanges:    notLiveChanges(events, sm, cfg.Lookback),

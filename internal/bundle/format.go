@@ -68,6 +68,8 @@ type State struct {
 	ExpiryFailed      bool   `json:"expiry_failed,omitempty"`
 	ProbesFailed      bool   `json:"probes_failed,omitempty"`
 	NoChangeSource    bool   `json:"no_change_source,omitempty"`
+	// NoClientSpans: the error source returned only logs (ADR-0024).
+	NoClientSpans bool `json:"no_client_spans,omitempty"`
 	// Configured, even with nothing found: an expiry source makes the
 	// analysis work out whether the window reaches now.
 	ExpiryConfigured bool `json:"expiry_configured,omitempty"`
@@ -219,6 +221,9 @@ func (b *Bundle) check() error {
 		default:
 			return fmt.Errorf("source state %q: want none, failed or ok", s)
 		}
+	}
+	if b.State.NoClientSpans && b.State.ErrorsSource != SourceOK {
+		return fmt.Errorf("no_client_spans is set, but errors_source is %q, not ok", b.State.ErrorsSource)
 	}
 	for i, q := range b.TrafficQueries {
 		if d, err := time.ParseDuration(q.Step); err != nil || d <= 0 {
