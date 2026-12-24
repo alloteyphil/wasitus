@@ -104,6 +104,10 @@ type genCase struct {
 	expiredNow bool
 	reachesNow bool
 	missing    Missing
+	// logsOnly reads the same errors from logs (Input.NoClientSpans): each
+	// loses its client span's host, and a dependency error reads dependencyLog.
+	logsOnly      bool
+	dependencyLog string
 }
 
 type svcTraffic struct {
@@ -193,6 +197,12 @@ func (c genCase) samples() []fingerprint.Sample {
 	for _, k := range kinds {
 		s := templates[k]
 		s.Time = t0
+		if c.logsOnly {
+			s.Outbound, s.ServerAddress = false, ""
+			if k == kindDependency {
+				s.Message = c.dependencyLog
+			}
+		}
 		out = append(out, repeatSamples(c.counts[k], s)...)
 	}
 	return out
@@ -204,7 +214,8 @@ func (c genCase) build(t *testing.T, rs *fingerprint.RuleSet) Input {
 	if !c.noErrorSource {
 		errs = rs.Group(c.samples())
 	}
-	in := Input{Errors: errs, Missing: c.missing, NoErrorSource: c.noErrorSource, BaselineScale: c.mixScale}
+	in := Input{Errors: errs, Missing: c.missing, NoErrorSource: c.noErrorSource, BaselineScale: c.mixScale,
+		NoClientSpans: c.logsOnly}
 	if len(c.changes) > 0 {
 		svc := ""
 		if len(errs.Groups) > 0 {
