@@ -7,7 +7,6 @@ import (
 	"github.com/alloteyphil/wasitus/internal/collector"
 	"github.com/alloteyphil/wasitus/internal/collector/expiry"
 	"github.com/alloteyphil/wasitus/internal/collector/probe"
-	"github.com/alloteyphil/wasitus/internal/collector/signoz"
 	"github.com/alloteyphil/wasitus/internal/collector/statuspage"
 	"github.com/alloteyphil/wasitus/internal/config"
 	"github.com/alloteyphil/wasitus/internal/verdict"
@@ -50,7 +49,7 @@ func newRunState(cfg *config.Config, b builtSources, failures []collector.Failur
 			Expiry:      sourceFailed(failures, expiry.Source),
 			Probes:      sourceFailed(failures, probe.Source),
 		},
-		ErrorsFailed:   b.signozUnusable(failures),
+		ErrorsFailed:   b.errorsUnusable(failures),
 		TrafficFailed:  b.trafficUnusable(failures),
 		NoChangeSource: cfg.Sources.GitHub == nil && cfg.Sources.ChangesFile == "",
 		NoClientSpans:  collector.LogsOnly(b.analysisSources(failures).Errors),
@@ -93,10 +92,10 @@ func newAnalysisConfig(cfg *config.Config) analysisConfig {
 	return ac
 }
 
-// signozUnusable reports whether SigNoz is configured but its collector
-// already failed fatally (bad credentials).
-func (b builtSources) signozUnusable(failures []collector.Failure) bool {
-	return b.signoz != nil && hasFatalFailure(failures, signoz.Source, signozFatal)
+// errorsUnusable reports whether an error source (SigNoz, Loki) is configured
+// but analysisSources leaves errors out, because it failed fatally.
+func (b builtSources) errorsUnusable(failures []collector.Failure) bool {
+	return (b.signoz != nil || b.loki != nil) && b.analysisSources(failures).Errors == nil
 }
 
 // trafficUnusable reports whether a traffic backend (SigNoz, Prometheus) is

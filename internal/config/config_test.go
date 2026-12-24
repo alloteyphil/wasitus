@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -83,6 +84,34 @@ func TestParsePrometheus(t *testing.T) {
 	}
 	if p := c.Sources.Prometheus; !p.AlertsEnabled() || p.ServiceLabel != "" || p.Requests != "" {
 		t.Errorf("defaults = %+v (empty label and queries mean the collector's defaults)", p)
+	}
+}
+
+func TestParseLoki(t *testing.T) {
+	c, err := Parse([]byte(`sources:
+  loki:
+    url: https://logs-prod.grafana.example
+    tenant: 123456
+    basic_auth: {username: "123456", password_env: LOKI_PASSWORD}
+    service_label: k8s.app
+    query: '{env="prod"} | detected_level="error"'
+    peer_field: peer.service
+  prometheus:
+    url: http://localhost:9090
+`), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Loki{URL: "https://logs-prod.grafana.example", Tenant: "123456", BasicAuth: &BasicAuth{Username: "123456", PasswordEnv: "LOKI_PASSWORD"},
+		ServiceLabel: "k8s.app", Query: `{env="prod"} | detected_level="error"`, PeerField: "peer.service"}
+	if l := c.Sources.Loki; l == nil || !reflect.DeepEqual(*l, want) {
+		t.Errorf("Loki = %+v, want %+v", l, want)
+	}
+
+	// Loki alone is a source; everything but the URL has a default.
+	c, err = Parse([]byte("sources:\n  loki:\n    url: http://localhost:3100\n"), ".")
+	if err != nil || *c.Sources.Loki != (Loki{URL: "http://localhost:3100"}) {
+		t.Errorf("Loki = %+v, %v (empty fields mean the collector's defaults)", c, err)
 	}
 }
 
@@ -205,6 +234,15 @@ func TestParseErrors(t *testing.T) {
 		{"prometheus bad label", "sources:\n  prometheus:\n    url: http://p\n    service_label: service.name\n", []string{"not a Prometheus label name"}},
 		{"prometheus one query", "sources:\n  prometheus:\n    url: http://p\n    requests: sum(increase(x[$bucket]))\n", []string{"both requests and errors"}},
 		{"prometheus no placeholder", "sources:\n  prometheus:\n    url: http://p\n    requests: sum(increase(x[5m]))\n    errors: sum(increase(y[$bucket]))\n", []string{"requests must use $bucket"}},
+		{"loki without url", "sources:\n  loki:\n    tenant: a\n", []string{"sources.loki.url is required"}},
+		{"loki bad scheme", "sources:\n  loki:\n    url: loki:3100\n", []string{"sources.loki.url", "http or https"}},
+		{"loki url with user info", "sources:\n  loki:\n    url: https://123:hunter2@logs.example\n", []string{"sources.loki.url must not contain user info"}},
+		{"loki two auths", "sources:\n  loki:\n    url: http://l\n    bearer_token_env: T\n    basic_auth: {username: u, password_env: P}\n", []string{"sources.loki: set bearer_token_env or basic_auth, not both"}},
+		{"loki basic auth incomplete", "sources:\n  loki:\n    url: http://l\n    basic_auth: {password_env: p-w}\n", []string{"sources.loki.basic_auth.username is required", "sources.loki.basic_auth.password_env"}},
+		{"loki bad token env", "sources:\n  loki:\n    url: http://l\n    bearer_token_env: loki-token\n", []string{"sources.loki.bearer_token_env"}},
+		{"loki tenant control", "sources:\n  loki:\n    url: http://l\n    tenant: \"a\\nb\"\n", []string{"sources.loki.tenant must not contain control"}},
+		{"loki fields that are not names", "sources:\n  loki:\n    url: http://l\n    service_label: \"{app}\"\n    peer_field: \" \"\n", []string{`sources.loki.service_label "{app}"`, `sources.loki.peer_field " "`}},
+		{"loki and signoz", "sources:\n  loki:\n    url: http://l\n  signoz:\n    url: http://s\n", []string{"set signoz or loki, not both"}},
 		{"status page without provider", "sources:\n  status_pages:\n    - url: https://status.x\n", []string{"status_pages[0].provider is required"}},
 		{"status page without url", "sources:\n  status_pages:\n    - provider: x\n", []string{"status_pages[0].url is required"}},
 		{"status page bad url", "sources:\n  status_pages:\n    - {provider: x, url: \"file:///etc\"}\n", []string{"must be an http or https URL"}},

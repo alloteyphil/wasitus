@@ -50,6 +50,7 @@ type Config struct {
 type Sources struct {
 	SigNoz      *SigNoz      `yaml:"signoz"`
 	Prometheus  *Prometheus  `yaml:"prometheus"`
+	Loki        *Loki        `yaml:"loki"`
 	GitHub      *GitHub      `yaml:"github"`
 	ChangesFile string       `yaml:"changes_file"`
 	StatusPages []StatusPage `yaml:"status_pages"`
@@ -66,7 +67,7 @@ type StatusPage struct {
 
 // Prometheus is any server with the Prometheus HTTP API, to read traffic and
 // alert history from (ADR-0012). It gives no error messages, so verdicts that
-// need to classify errors also need sources.signoz.
+// need to classify errors also need sources.signoz or sources.loki.
 type Prometheus struct {
 	URL            string     `yaml:"url"`
 	BearerTokenEnv string     `yaml:"bearer_token_env"` // optional
@@ -77,6 +78,21 @@ type Prometheus struct {
 	Requests string `yaml:"requests"`
 	Errors   string `yaml:"errors"`
 	Alerts   *bool  `yaml:"alerts"` // read the ALERTS series; default true
+}
+
+// Loki is a Grafana Loki to read error logs from (ADR-0024). It gives no
+// traffic, so a surge also needs sources.prometheus.
+type Loki struct {
+	URL            string     `yaml:"url"`
+	Tenant         string     `yaml:"tenant"`           // optional, sent as X-Scope-OrgID
+	BearerTokenEnv string     `yaml:"bearer_token_env"` // optional
+	BasicAuth      *BasicAuth `yaml:"basic_auth"`       // optional; not with bearer_token_env
+	ServiceLabel   string     `yaml:"service_label"`    // default "service_name"
+	Query          string     `yaml:"query"`            // LogQL log query that selects errors
+	// PeerField names the log field that holds the host or provider a failed
+	// call went to. No default: a wrong field would blame a provider for our
+	// failures.
+	PeerField string `yaml:"peer_field"`
 }
 
 // BasicAuth is a user name and the environment variable holding the password.
@@ -166,6 +182,9 @@ var (
 	envNamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	repoPattern    = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 	labelPattern   = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
+	// logFieldPattern is a log field, as Loki or OpenTelemetry writes it
+	// ("peer_service", "peer.service", "app.kubernetes.io/name").
+	logFieldPattern = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_./-]*$`)
 )
 
 // Load reads and validates the config file at path.
@@ -223,8 +242,11 @@ func (c *Config) validate() error {
 	}
 
 	s := c.Sources
-	if s.SigNoz == nil && s.Prometheus == nil && s.GitHub == nil && s.ChangesFile == "" && len(s.StatusPages) == 0 {
-		add("no sources configured: set at least one of sources.signoz, sources.prometheus, sources.github, sources.changes_file or sources.status_pages")
+	if s.SigNoz == nil && s.Prometheus == nil && s.Loki == nil && s.GitHub == nil && s.ChangesFile == "" && len(s.StatusPages) == 0 {
+		add("no sources configured: set at least one of sources.signoz, sources.prometheus, sources.loki, sources.github, sources.changes_file or sources.status_pages")
+	}
+	if s.SigNoz != nil && s.Loki != nil {
+		add("sources: set signoz or loki, not both (a failure read from both would count twice)")
 	}
 	seenProvider := map[string]bool{}
 	for i, p := range s.StatusPages {
@@ -251,30 +273,7 @@ func (c *Config) validate() error {
 		}
 	}
 	if p := s.Prometheus; p != nil {
-		switch {
-		case p.URL == "":
-			add("sources.prometheus.url is required")
-		case strings.Contains(p.URL, "@"):
-			add("sources.prometheus.url must not contain user info (user:password@); use basic_auth or bearer_token_env")
-		default:
-			if u, err := url.Parse(p.URL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-				add("sources.prometheus.url %q must be an http or https URL", p.URL)
-			}
-		}
-		if p.BearerTokenEnv != "" && !envNamePattern.MatchString(p.BearerTokenEnv) {
-			add("sources.prometheus.bearer_token_env %q is not a valid environment variable name", p.BearerTokenEnv)
-		}
-		if b := p.BasicAuth; b != nil {
-			if p.BearerTokenEnv != "" {
-				add("sources.prometheus: set bearer_token_env or basic_auth, not both")
-			}
-			if b.Username == "" {
-				add("sources.prometheus.basic_auth.username is required")
-			}
-			if !envNamePattern.MatchString(b.PasswordEnv) {
-				add("sources.prometheus.basic_auth.password_env %q is not a valid environment variable name", b.PasswordEnv)
-			}
-		}
+		errs = append(errs, checkAPI("sources.prometheus", p.URL, p.BearerTokenEnv, p.BasicAuth)...)
 		if p.ServiceLabel != "" && !labelPattern.MatchString(p.ServiceLabel) {
 			add("sources.prometheus.service_label %q is not a Prometheus label name", p.ServiceLabel)
 		}
@@ -284,6 +283,17 @@ func (c *Config) validate() error {
 		for name, q := range map[string]string{"requests": p.Requests, "errors": p.Errors} {
 			if q != "" && !strings.Contains(q, "$bucket") {
 				add("sources.prometheus.%s must use $bucket for the bucket width, as in increase(x[$bucket])", name)
+			}
+		}
+	}
+	if l := s.Loki; l != nil {
+		errs = append(errs, checkAPI("sources.loki", l.URL, l.BearerTokenEnv, l.BasicAuth)...)
+		if hasControl(l.Tenant) {
+			add("sources.loki.tenant must not contain control characters")
+		}
+		for _, f := range []struct{ name, value string }{{"service_label", l.ServiceLabel}, {"peer_field", l.PeerField}} {
+			if f.value != "" && !logFieldPattern.MatchString(f.value) {
+				add("sources.loki.%s %q is not the name of a log field", f.name, f.value)
 			}
 		}
 	}
@@ -376,6 +386,40 @@ func (c *Config) validate() error {
 		errs = append(errs, p.validate()...)
 	}
 	return errors.Join(errs...)
+}
+
+// checkAPI checks the address and the credentials of an HTTP API. name is the
+// block they are in. A URL with user info is never echoed: it may hold a
+// password, and the message goes to stderr.
+func checkAPI(name, rawURL, bearerTokenEnv string, basic *BasicAuth) []error {
+	var errs []error
+	add := func(format string, args ...any) { errs = append(errs, fmt.Errorf(name+format, args...)) }
+	switch {
+	case rawURL == "":
+		add(".url is required")
+	case strings.Contains(rawURL, "@"):
+		add(".url must not contain user info (user:password@); use basic_auth or bearer_token_env")
+	default:
+		if u, err := url.Parse(rawURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			add(".url %q must be an http or https URL", rawURL)
+		}
+	}
+	if bearerTokenEnv != "" && !envNamePattern.MatchString(bearerTokenEnv) {
+		add(".bearer_token_env %q is not a valid environment variable name", bearerTokenEnv)
+	}
+	if basic == nil {
+		return errs
+	}
+	if bearerTokenEnv != "" {
+		add(": set bearer_token_env or basic_auth, not both")
+	}
+	if basic.Username == "" {
+		add(".basic_auth.username is required")
+	}
+	if !envNamePattern.MatchString(basic.PasswordEnv) {
+		add(".basic_auth.password_env %q is not a valid environment variable name", basic.PasswordEnv)
+	}
+	return errs
 }
 
 // validate applies the probes defaults and checks the block (ADR-0015).

@@ -60,9 +60,9 @@ HTTP (both hold by construction; neither has been run live with probes yet).
 
 ### Through logs only (no client spans, ADR-0024)
 
-An error source that has only logs cannot show which host a failed call went
-to. No such source ships yet; `TestLogsOnlyScenarios` replays the scenario
-bundles with every span removed:
+An error source that has only logs, such as Grafana Loki, cannot show which host
+a failed call went to. `TestLogsOnlyScenarios` replays the scenario bundles with
+every span removed:
 
 | ID | Expected verdict | Why |
 |---|---|---|
@@ -70,6 +70,15 @@ bundles with every span removed:
 | S2, also with S7's harmless deploy | `UNKNOWN` | the logs say `ServiceUnavailable` or "deadline exceeded" but not who was called, so the deploy must **not** be blamed |
 | S3, S4, S5, S7 | the same side and cause, medium | the provider's own words are in the logs |
 | S6, S8 | unchanged | they do not depend on error samples |
+
+`TestScenariosFromLoki` runs S2 and S3 through the CLI from logs recorded from a
+real Loki. S3 is `EXTERNAL / account`, medium. S2 is `EXTERNAL / dependency`,
+medium, when `peer_field` names the log field that holds the provider, and
+otherwise `UNKNOWN`. A harmless deploy just before changes neither.
+
+Loki has no traffic, so S6 also needs Prometheus. With Loki alone, a surge just
+after a deploy is `OUR_SIDE / change`, medium, which is **wrong**; the evidence
+says that no surge was checked (`TestSurgeFromLoki`).
 
 ### Status page and history notes
 

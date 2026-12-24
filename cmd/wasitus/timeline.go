@@ -14,6 +14,7 @@ import (
 	"github.com/alloteyphil/wasitus/internal/collector/changesfile"
 	"github.com/alloteyphil/wasitus/internal/collector/expiry"
 	"github.com/alloteyphil/wasitus/internal/collector/github"
+	"github.com/alloteyphil/wasitus/internal/collector/loki"
 	"github.com/alloteyphil/wasitus/internal/collector/probe"
 	"github.com/alloteyphil/wasitus/internal/collector/prometheus"
 	"github.com/alloteyphil/wasitus/internal/collector/signoz"
@@ -202,7 +203,7 @@ func signozFatal(err error) bool {
 func changeSourceFailed(failures []collector.Failure) bool {
 	for _, f := range failures {
 		switch f.Collector {
-		case signoz.Source, prometheus.Source, statuspage.Source, expiry.Source, probe.Source:
+		case signoz.Source, prometheus.Source, loki.Source, statuspage.Source, expiry.Source, probe.Source:
 		default:
 			return true
 		}
@@ -238,6 +239,7 @@ type builtSources struct {
 	collectors []collector.Collector
 	signoz     *signoz.Collector     // nil when not configured
 	prometheus *prometheus.Collector // nil when not configured
+	loki       *loki.Collector       // nil when not configured; never with signoz
 	expiry     *expiry.Collector     // nil when nothing is listed
 	probe      *probe.Collector      // nil when no probes are listed
 	now        time.Time
@@ -275,6 +277,14 @@ func buildCollectors(cfg *config.Config, lookupEnv func(string) (string, bool), 
 		b.collectors = append(b.collectors, c)
 		b.prometheus = c
 	}
+	if l := cfg.Sources.Loki; l != nil {
+		c, err := newLokiCollector(l, lookupEnv)
+		if err != nil {
+			return builtSources{}, err
+		}
+		b.collectors = append(b.collectors, c)
+		b.loki = c
+	}
 	if gh := cfg.Sources.GitHub; gh != nil {
 		c, err := newGitHubCollector(gh, cfg.ServiceFor, lookupEnv)
 		if err != nil {
@@ -304,10 +314,10 @@ func buildCollectors(cfg *config.Config, lookupEnv func(string) (string, bool), 
 }
 
 // analysisSources picks a backend per capability (ADR-0012): traffic from
-// Prometheus when configured, otherwise SigNoz; error samples from SigNoz
-// only. A backend whose collector already failed fatally (bad credentials)
-// is left out, so the analysis does not repeat doomed requests; its failure
-// is already reported.
+// Prometheus when configured, otherwise SigNoz; error samples from SigNoz or
+// Loki, of which only one can be configured (ADR-0024). A backend whose
+// collector already failed fatally (bad credentials) is left out, so the
+// analysis does not repeat doomed requests; its failure is already reported.
 func (b builtSources) analysisSources(failures []collector.Failure) analysisSources {
 	src := analysisSources{Now: b.now}
 	// Set only when configured: a nil pointer in an interface is not a nil
@@ -318,10 +328,12 @@ func (b builtSources) analysisSources(failures []collector.Failure) analysisSour
 	if b.probe != nil {
 		src.Probes = b.probe
 	}
-	// An unusable SigNoz (runState.ErrorsFailed) is left out.
-	if b.signoz != nil && !b.signozUnusable(failures) {
+	if b.signoz != nil && !hasFatalFailure(failures, signoz.Source, signozFatal) {
 		src.Errors = b.signoz.Client()
 		src.Traffic = b.signoz.Client()
+	}
+	if b.loki != nil && !hasFatalFailure(failures, loki.Source, loki.IsFatal) {
+		src.Errors = b.loki.Client()
 	}
 	if b.prometheus != nil && !hasFatalFailure(failures, prometheus.Source, prometheus.IsFatal) {
 		src.Traffic = b.prometheus.Client()
@@ -339,21 +351,45 @@ func newPrometheusCollector(p *config.Prometheus, lookupEnv func(string) (string
 		Errors:       p.Errors,
 		Now:          func() time.Time { return now },
 	}
-	if p.BearerTokenEnv != "" {
-		t, err := config.Secret(p.BearerTokenEnv, lookupEnv)
-		if err != nil {
-			return nil, fmt.Errorf("sources.prometheus: %w; it must hold a read-only token", err)
-		}
-		opts.BearerToken = t
-	}
-	if a := p.BasicAuth; a != nil {
-		pw, err := config.Secret(a.PasswordEnv, lookupEnv)
-		if err != nil {
-			return nil, fmt.Errorf("sources.prometheus.basic_auth: %w", err)
-		}
-		opts.BasicUser, opts.BasicPassword = a.Username, pw
+	var err error
+	if opts.BearerToken, opts.BasicUser, opts.BasicPassword, err = credentials("sources.prometheus", p.BearerTokenEnv, p.BasicAuth, lookupEnv); err != nil {
+		return nil, err
 	}
 	return prometheus.New(opts, p.AlertsEnabled(), &http.Client{Timeout: httpRequestTimeout})
+}
+
+// newLokiCollector reads the credentials from the environment variables named
+// in the config; a named but missing variable is an error.
+func newLokiCollector(l *config.Loki, lookupEnv func(string) (string, bool)) (*loki.Collector, error) {
+	opts := loki.Options{
+		URL:          l.URL,
+		Tenant:       l.Tenant,
+		ServiceLabel: l.ServiceLabel,
+		Query:        l.Query,
+		PeerField:    l.PeerField,
+	}
+	var err error
+	if opts.BearerToken, opts.BasicUser, opts.BasicPassword, err = credentials("sources.loki", l.BearerTokenEnv, l.BasicAuth, lookupEnv); err != nil {
+		return nil, err
+	}
+	return loki.New(opts, &http.Client{Timeout: httpRequestTimeout})
+}
+
+// credentials reads the secrets the config block called name refers to. The
+// config allows a bearer token or basic auth, not both.
+func credentials(name, bearerTokenEnv string, basic *config.BasicAuth, lookupEnv func(string) (string, bool)) (token, user, password string, err error) {
+	if bearerTokenEnv != "" {
+		if token, err = config.Secret(bearerTokenEnv, lookupEnv); err != nil {
+			return "", "", "", fmt.Errorf("%s: %w; it must hold a read-only token", name, err)
+		}
+	}
+	if basic != nil {
+		user = basic.Username
+		if password, err = config.Secret(basic.PasswordEnv, lookupEnv); err != nil {
+			return "", "", "", fmt.Errorf("%s.basic_auth: %w", name, err)
+		}
+	}
+	return token, user, password, nil
 }
 
 // newProbeCollector reads probe history through the Prometheus source, when

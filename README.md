@@ -12,8 +12,9 @@ It is read-only, runs on your own machine, and sends your data nowhere.
 > **Status: v0.3.1 shipped.** Install via Homebrew or
 > [GitHub Releases](https://github.com/alloteyphil/wasitus/releases/tag/v0.3.1).
 > `wasitus` collects signals from SigNoz (alerts, error spans/logs, request-rate
-> traffic) and/or Prometheus (alert history, traffic), GitHub (merged PRs,
-> deployments, releases), a local changes file, providers' status pages,
+> traffic) and/or Prometheus (alert history, traffic), Grafana Loki (error logs;
+> newer than v0.3.1), GitHub (merged PRs, deployments, releases), a local changes
+> file, providers' status pages,
 > certificate/domain/credential expiry checks and dependency probes, then
 > fingerprints errors, checks for traffic spikes, correlates recent
 > changes, and produces a deterministic verdict in table, Markdown, or JSON
@@ -22,7 +23,7 @@ It is read-only, runs on your own machine, and sends your data nowhere.
 > [docs/SCENARIOS.md](docs/SCENARIOS.md) pass in CI, and the
 > [v0.3 scorecard](docs/SCORECARD.md) reports its verdicts on OpenTelemetry
 > Demo faults and reconstructed public postmortems, with its limits. Roadmap (more
-> backends for reach — Loki/OTLP, Datadog):
+> backends for reach, such as Datadog):
 > [docs/PLAN.md](docs/PLAN.md) §5b · [ADR-0008](docs/adr/0008-multi-backend-observability.md).
 
 ## Install
@@ -195,11 +196,57 @@ The default queries read OpenTelemetry HTTP metrics grouped by `job`; set
 `requests`, `errors` and `service_label` for other metric names (see
 `examples/wasitus.example.yaml`). Prometheus counts errors but does not say what
 they were, so on its own wasitus can call a traffic surge (at most medium
-confidence) and otherwise answers `UNKNOWN` with that reason. With SigNoz as
-well, traffic comes from Prometheus and error samples from SigNoz
+confidence) and otherwise answers `UNKNOWN` with that reason. With SigNoz or
+Loki as well, traffic comes from Prometheus and error samples from the other
 ([ADR-0012](docs/adr/0012-prometheus-source.md)). Credentials come only from
 environment variables (`bearer_token_env`, or `basic_auth.password_env`), and
 only the read-only `query_range` endpoint is called.
+
+### Grafana Loki
+
+*Newer than v0.3.1: until the next release, build from source.*
+
+`sources.loki` reads error logs from Grafana Loki 3, so you can get account,
+rate-limit, expiry, dependency and code verdicts without SigNoz
+([ADR-0024](docs/adr/0024-loki-errors.md)):
+
+```yaml
+sources:
+  loki:
+    url: http://localhost:3100
+    peer_field: peer.service       # your field for who a failed call went to
+  prometheus:                      # request counts, which Loki does not have
+    url: http://localhost:9090
+```
+
+- **Add Prometheus too.** Loki has no request counts. On its own, wasitus cannot
+  see a traffic surge, and may take one for a rise in your own errors. The
+  evidence then says that no surge was checked. Services must have the same name
+  in both: Prometheus's `job` can be `namespace/name` where Loki's
+  `service_name` is only `name`.
+- **Log who you called.** A log line, unlike a trace, does not show which host a
+  failed call went to. If your messages do not name it, set `peer_field` to the
+  log field that holds the provider's host or name. Without either, an outage
+  that reads only as "service unavailable" is `UNKNOWN`. Do not use
+  `server.address`: on an inbound request that is your own address.
+- **Confidence is at most medium** for a verdict that rests on the errors,
+  because logs prove less than traces. A surge that Prometheus shows can still be
+  high.
+- **The default query** takes every log whose level Loki detected as error,
+  critical or fatal. Loki finds no level in a line whose `ERROR` is wrapped in
+  terminal colours, and detection can be turned off. Set `query` in those cases,
+  or to read fewer streams. It must be a log query, not a metric query. If your
+  logs have no `service_name` label, set `service_label` and `query` together.
+- **Access.** Only the read-only `query_range` endpoint is called. Loki has no
+  login of its own. If a gateway in front of it asks for one, use a token that
+  can only read logs (`bearer_token_env`, or `basic_auth` as for Prometheus). Set
+  `tenant` if your Loki has several.
+- **Your own `rules_file`:** Loki turns dots in field names into underscores, so
+  write `exception_type` in a rule, not `exception.type`.
+
+Configure `signoz` or `loki`, not both: the same failure would count twice. This
+was tested with Loki 3.7.11 on one machine, not with Grafana Cloud or a very
+large Loki.
 
 ### Provider status pages
 

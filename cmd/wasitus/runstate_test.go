@@ -9,6 +9,7 @@ import (
 	"github.com/alloteyphil/wasitus/internal/collector"
 	"github.com/alloteyphil/wasitus/internal/collector/changesfile"
 	"github.com/alloteyphil/wasitus/internal/collector/expiry"
+	"github.com/alloteyphil/wasitus/internal/collector/loki"
 	"github.com/alloteyphil/wasitus/internal/collector/probe"
 	"github.com/alloteyphil/wasitus/internal/collector/prometheus"
 	"github.com/alloteyphil/wasitus/internal/collector/signoz"
@@ -29,6 +30,11 @@ func TestNewRunState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	lk, err := loki.New(loki.Options{URL: "http://loki.test"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lokiFatal := collector.Failure{Collector: loki.Source, Err: fmt.Errorf("query: %w", loki.ErrUnauthorized)}
 	promFatal := collector.Failure{Collector: prometheus.Source, Err: fmt.Errorf("alerts: %w", prometheus.ErrUnauthorized)}
 	tests := []struct {
 		name     string
@@ -83,6 +89,37 @@ func TestNewRunState(t *testing.T) {
 			cfg:  withChanges, built: builtSources{signoz: sz},
 			failures: []collector.Failure{{Collector: signoz.Source, Err: errors.New("timeout")}},
 			want:     runState{},
+		},
+		{
+			name: "loki gives logs only",
+			cfg:  withChanges, built: builtSources{loki: lk},
+			want: runState{NoClientSpans: true},
+		},
+		{
+			// Errors are missing, not logs only; traffic was never configured,
+			// and no change source failed.
+			name: "loki unauthorized",
+			cfg:  withChanges, built: builtSources{loki: lk},
+			failures: []collector.Failure{lokiFatal},
+			want:     runState{ErrorsFailed: true},
+		},
+		{
+			name: "loki unauthorized, prometheus serves traffic",
+			cfg:  withChanges, built: builtSources{loki: lk, prometheus: prom},
+			failures: []collector.Failure{lokiFatal},
+			want:     runState{ErrorsFailed: true},
+		},
+		{
+			name: "prometheus unauthorized, loki serves errors",
+			cfg:  withChanges, built: builtSources{loki: lk, prometheus: prom},
+			failures: []collector.Failure{promFatal},
+			want:     runState{TrafficFailed: true, NoClientSpans: true},
+		},
+		{
+			name: "loki failure that is not fatal",
+			cfg:  withChanges, built: builtSources{loki: lk},
+			failures: []collector.Failure{{Collector: loki.Source, Err: errors.New("timeout")}},
+			want:     runState{NoClientSpans: true},
 		},
 		{
 			name: "a fatal-looking failure without signoz configured",

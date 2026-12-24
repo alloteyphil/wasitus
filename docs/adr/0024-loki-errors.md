@@ -1,6 +1,6 @@
 # ADR-0024: Reading errors from Grafana Loki
 
-Date: 24 Dec 2026 · Status: proposed
+Date: 24 Dec 2026 · Status: accepted
 
 ## Context
 
@@ -124,7 +124,7 @@ With it:
    known to be a third party (`context deadline exceeded`). When the other
    `code` errors alone no longer hold the 60% dominance share, a verdict that
    would blame a change is `UNKNOWN`. The evidence says to log the host that was
-   called; once `peer_field` exists, it names that too.
+   called, or to set `peer_field`.
 2. **A verdict from error classes is at most medium, on either side.** Dropping
    spans makes the leading class look purer whichever side it is on. Traffic
    surges do not depend on error samples and keep their own rules.
@@ -207,11 +207,18 @@ release candidate, so it is not a target yet.
   words does not say whose it is, so a recent deploy can still be blamed for a
   provider's outage, at medium. Treating every bare status as unclear would
   also hide our own failures, which often log nothing else.
+- **Known limit: Loki alone cannot see a surge.** It is the first error source
+  with no traffic. Ten times the requests with ten times the usual errors, just
+  after a harmless deploy, is `EXTERNAL / traffic` with Prometheus and
+  `OUR_SIDE / change` at medium without it. The evidence says that no surge was
+  checked, as it does when traffic cannot be read, and the README says to add
+  Prometheus. Abstaining when the errors only grew and their mix did not change
+  would be safer, but needs its own rule and measurements.
 - Some correct verdicts are lost or weaker with logs only (the list above).
   Abstaining is the cheaper mistake (`docs/PLAN.md` §5c).
 - Service names must match between Loki and Prometheus for a surge and its
   errors to line up. Prometheus's `job` can hold `namespace/name` where Loki's
-  `service_name` holds only the name; the README has to say so.
+  `service_name` holds only the name; the README says so.
 - The measurements use synthetic scenarios and reconstructed postmortems, whose
   logs were written for this project. Real logs are less tidy, so expect more
   `UNKNOWN` than the table shows.

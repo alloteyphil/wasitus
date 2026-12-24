@@ -22,9 +22,9 @@ sources:
   # Prometheus, or anything with its HTTP API (Thanos, Mimir, Grafana Cloud,
   # VictoriaMetrics): alert history from the ALERTS series and 5-minute
   # traffic buckets (docs/adr/0012-prometheus-source.md). It counts errors but
-  # does not say what they were, so without signoz wasitus can call a traffic
-  # surge and otherwise says UNKNOWN. With both, traffic comes from Prometheus
-  # and error samples from SigNoz.
+  # does not say what they were, so without signoz or loki wasitus can call a
+  # traffic surge and otherwise says UNKNOWN. With one of them as well, traffic
+  # comes from Prometheus and error samples from the other.
   # prometheus:
   #   url: http://localhost:9090
   #   bearer_token_env: PROM_TOKEN        # optional; or basic_auth below
@@ -35,6 +35,22 @@ sources:
   #   # requests: sum by (job) (increase(http_requests_total[$bucket]))
   #   # errors: sum by (job) (increase(http_requests_total{code=~"5.."}[$bucket]))
   #   alerts: true                        # put ALERTS on the timeline
+
+  # Grafana Loki 3: error logs (docs/adr/0024-loki-errors.md). Use signoz or
+  # loki, not both. Loki has no request counts, so add prometheus as well, or a
+  # traffic surge cannot be told from a rise in errors.
+  # loki:
+  #   url: http://localhost:3100
+  #   tenant: team-a                      # optional; sent as X-Scope-OrgID
+  #   bearer_token_env: LOKI_TOKEN        # optional; or basic_auth, as above
+  #   service_label: service_name         # default
+  #   # A log query that selects errors. This is the default. If you change
+  #   # service_label, set this too.
+  #   query: '{service_name=~".+"} | detected_level=~"error|critical|fatal"'
+  #   # Your log field that holds the host or provider a failed call went to.
+  #   # Without it, or the host in the message, some outages are UNKNOWN. Not
+  #   # server.address: on an inbound request that is your own address.
+  #   peer_field: peer.service            # optional; no default
 
   # Providers' Atlassian Statuspage pages (docs/adr/0013-status-pages.md).
   # Declared incidents go on the timeline and into the verdict's evidence;
