@@ -82,6 +82,13 @@ type Input struct {
 	// otherwise returns UNKNOWN saying why (ADR-0012).
 	NoErrorSource bool
 
+	// NoClientSpans means the error source returns only logs, so nothing
+	// shows which host a failed call went to unless its message says so
+	// (ADR-0024). Errors that could be a provider's (Errors.MaybeProvider)
+	// then do not count towards blaming a change, and a verdict from error
+	// classes is at most medium.
+	NoClientSpans bool
+
 	// NoChangeSource means no change source (GitHub, changes file) is
 	// configured, so "no change before the incident" is unknown rather than
 	// read. It keeps the probe rule (ADR-0015 rule 4) at low.
@@ -284,7 +291,7 @@ func Decide(in Input, cfg Config) Result {
 		// error classes" can be trusted, so no rule below may decide.
 		r = decideMissingErrors(in, candidates, classes)
 	default:
-		r = withMissing(decide(in, candidates, classes, cfg), in)
+		r = withMissing(withLogsOnly(decide(in, candidates, classes, cfg), in), in)
 	}
 	return withStart(withProbes(withIncidents(withOmittedChanges(r, in), in), in), in)
 }
@@ -422,6 +429,32 @@ func withMissing(r Result, in Input) Result {
 		r.Confidence = ConfidenceMedium
 	}
 	return r
+}
+
+// withLogsOnly caps a verdict from error classes at medium when the errors
+// come from logs only (ADR-0024). Client spans are what shows that a call to
+// someone else failed, or that none did; without them the shares look purer
+// than they are. A traffic surge does not rest on the errors, so it keeps its
+// own confidence.
+func withLogsOnly(r Result, in Input) Result {
+	if !in.NoClientSpans || r.Cause == CauseTraffic || r.Confidence != ConfidenceHigh {
+		return r
+	}
+	r.Confidence = ConfidenceMedium
+	r.Evidence = append(r.Evidence,
+		"the errors were read from logs only, with no client spans to show who was called, so confidence is at most medium")
+	return r
+}
+
+// providerNotRuledOut reports whether too many of the code errors could be a
+// provider's to blame a change for them: without client spans (ADR-0024), the
+// others alone must still hold the dominance share.
+func providerNotRuledOut(in Input, code ClassShare, cfg Config) bool {
+	if !in.NoClientSpans || in.Errors.MaybeProvider == 0 {
+		return false
+	}
+	ours := code.Count - in.Errors.MaybeProvider
+	return ours < cfg.MinErrorSamples || float64(ours)/float64(in.Errors.Total)+shareEpsilon < cfg.DominanceShare
 }
 
 func decide(in Input, candidates []correlate.Candidate, classes []ClassShare, cfg Config) Result {
@@ -596,7 +629,8 @@ func decideCodeClass(
 	blocked := failedLikely && outranked(candidates, failed)
 	hasChange := len(candidates) > 0 && candidates[0].Score+shareEpsilon >= cfg.MinChangeScore
 	unconfirmed := hasChange && surgeUnconfirmed(in, cfg)
-	if hasChange && !blocked && !unconfirmed {
+	notRuledOut := providerNotRuledOut(in, top, cfg)
+	if hasChange && !blocked && !unconfirmed && !notRuledOut {
 		best := candidates[0]
 		conf := ConfidenceMedium
 		if top.Share+shareEpsilon >= cfg.HighConfidenceShare &&
@@ -636,9 +670,13 @@ func decideCodeClass(
 		ev = append(ev, "no readable change to attribute the code errors to")
 	case len(candidates) == 0:
 		ev = append(ev, noCandidateLine(in, "no changes in the lookback window to attribute the code errors to"))
-	default:
+	case !hasChange:
 		ev = append(ev, fmt.Sprintf("best change candidate %q scored %.2f, below the %.2f threshold",
 			candidates[0].Change.Title, candidates[0].Score, cfg.MinChangeScore))
+	}
+	if notRuledOut {
+		ev = append(ev, fmt.Sprintf("%d of %d errors could be a provider's: they come from logs that do not say who was called, "+
+			"so no change is blamed (log the host of each failed call to settle it)", in.Errors.MaybeProvider, in.Errors.Total))
 	}
 	return Result{
 		Side:       SideUnknown,

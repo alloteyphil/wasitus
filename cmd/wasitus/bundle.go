@@ -104,6 +104,7 @@ func newBundle(r bundleRun) *bundle.Bundle {
 			ExpiryFailed:      r.st.Collected.Expiry,
 			ProbesFailed:      r.st.Collected.Probes,
 			NoChangeSource:    r.st.NoChangeSource,
+			NoClientSpans:     r.st.NoClientSpans,
 			ExpiryConfigured:  r.src.Expiry != nil,
 			ProbesConfigured:  r.src.Probes != nil,
 		},
@@ -184,6 +185,7 @@ func replayBundle(b *bundle.Bundle) (analysisResult, error) {
 		ErrorsFailed:   b.State.ErrorsSource == bundle.SourceFailed,
 		TrafficFailed:  b.State.TrafficSource == bundle.SourceFailed,
 		NoChangeSource: b.State.NoChangeSource,
+		NoClientSpans:  b.State.NoClientSpans,
 	}
 	ac := analysisConfig{Lookback: lookback, InternalHosts: b.InternalHosts}
 	win := event.Window{From: b.From, To: b.To}

@@ -126,6 +126,11 @@
 //     truncated before the host, or name it some other way, those errors
 //     fall back to the outbound rule: dependency when the sample is a
 //     client call, code otherwise.
+//   - Errors that may be a provider's. Report.MaybeProvider counts the code
+//     samples that a known third-party host would have made another class.
+//     With client spans it needs no action; a caller whose samples are only
+//     logs must not blame our side for them (ADR-0024). A bare status
+//     ("HTTP 503") is not counted: it does not say whose it is.
 //   - Host names. Our hosts are the InternalHosts entries (plus .domain
 //     suffixes), any private name whose first DNS label is one of them
 //     (Kubernetes names like "wallet-service.payments.svc.cluster.local" or

@@ -91,6 +91,7 @@ func TestDecodeRefuses(t *testing.T) {
 		{"huge lookback", edit(`"lookback":"1h0m0s"`, `"lookback":"2562047h"`), "want 0 to 24h0m0s"},
 		{"invalid event", edit(`"kind":"change"`, `"kind":"rumour"`), "invalid kind"},
 		{"bad source state", edit(`"errors_source":"ok"`, `"errors_source":"maybe"`), "source state"},
+		{"logs only without an error source", edit(`"errors_source":"ok"`, `"errors_source":"failed","no_client_spans":true`), "no_client_spans"},
 		{"bad step", edit(`"step":"5m0s"`, `"step":"0s"`), "not a positive duration"},
 	}
 	for _, tt := range tests {
