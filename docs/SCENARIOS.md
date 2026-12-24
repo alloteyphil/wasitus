@@ -58,6 +58,21 @@ only in `outage` and `slow`. So S1 should show that a healthy probe adds
 nothing, and S5 should stay `EXTERNAL / expiry`, because the probe is plain
 HTTP (both hold by construction; neither has been run live with probes yet).
 
+### Through logs only (no client spans, ADR-0024)
+
+An error source that has only logs cannot show which host a failed call went
+to. No such source ships yet; `TestLogsOnlyScenarios` replays the scenario
+bundles with every span removed:
+
+| ID | Expected verdict | Why |
+|---|---|---|
+| S1 | `OUR_SIDE / change`, medium | the panic is in the logs; medium is the most logs can give |
+| S2, also with S7's harmless deploy | `UNKNOWN` | the logs say `ServiceUnavailable` or "deadline exceeded" but not who was called, so the deploy must **not** be blamed |
+| S3, S4, S5, S7 | the same side and cause, medium | the provider's own words are in the logs |
+| S6, S8 | unchanged | they do not depend on error samples |
+
+### Status page and history notes
+
 mockpay's status page (`/status/api/v2/incidents.json`) opens an incident for
 `outage` (major), `slow` (minor) and `badcert` (major), and resolves it when
 the mode changes. In the SigNoz runs it only adds an evidence line; it never
