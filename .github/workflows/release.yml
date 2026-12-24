@@ -16,10 +16,38 @@ on:
 permissions: {}
 
 jobs:
-  # Pull requests skip macOS (docs/CI_CD.md, "Why pull requests skip macOS"),
-  # so a release tests on macOS itself before anything is published, whether
-  # or not main's run for the tagged commit has finished.
+  # Nothing is published until this commit has passed the tests on macOS. Pull
+  # requests skip macOS (docs/CI_CD.md), but main's CI runs it, so first ask
+  # whether that passed for the tagged commit, waiting if it is still going...
+  macos-on-main:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read # to read the results of main's CI
+    # An output is a value that later jobs can read.
+    outputs:
+      passed: ${{ steps.check.outputs.passed }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The script stops waiting after 20 minutes; timeout also ends a
+          # request to GitHub that hangs.
+          if timeout 25m scripts/macos-passed.sh "$(git rev-parse HEAD)"; then
+            echo "passed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "passed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # ...and run the tests on macOS here only if it did not. GitHub's macOS
+  # runners are sometimes unavailable for hours (docs/adr/0023). !cancelled()
+  # makes this run even when the job above broke: no answer is not a pass.
   test-macos:
+    needs: macos-on-main
+    if: ${{ !cancelled() && needs.macos-on-main.outputs.passed != 'true' }}
     runs-on: macos-latest
     permissions:
       contents: read
@@ -31,7 +59,12 @@ jobs:
       - run: go test -race -count=1 ./...
 
   release:
-    needs: test-macos
+    needs: [macos-on-main, test-macos]
+    # A job is normally skipped when one it needs was skipped, so !cancelled()
+    # lifts that rule and the rest says exactly what must have passed.
+    if: >-
+      !cancelled() && (needs.macos-on-main.outputs.passed == 'true' ||
+      needs.test-macos.result == 'success')
     runs-on: ubuntu-latest
     # ...and only this job may write, because creating a release and
     # uploading files to it is a write to the repo.
