@@ -15,10 +15,11 @@ const (
 	FormatTable    Format = "table"
 	FormatMarkdown Format = "markdown"
 	FormatJSON     Format = "json"
+	FormatSlack    Format = "slack"
 )
 
-// ParseFormat converts a CLI flag value ("table", "markdown", "md", "json")
-// into a Format.
+// ParseFormat converts a CLI flag value ("table", "markdown", "md", "json",
+// "slack") into a Format.
 func ParseFormat(s string) (Format, error) {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "", "table":
@@ -27,8 +28,10 @@ func ParseFormat(s string) (Format, error) {
 		return FormatMarkdown, nil
 	case "json":
 		return FormatJSON, nil
+	case "slack":
+		return FormatSlack, nil
 	default:
-		return "", fmt.Errorf("unknown format %q (valid: table, markdown, json)", s)
+		return "", fmt.Errorf("unknown format %q (valid: table, markdown, json, slack)", s)
 	}
 }
 
@@ -41,6 +44,8 @@ func Render(w io.Writer, format Format, t Timeline) error {
 		return Markdown(w, t)
 	case FormatJSON:
 		return JSON(w, t)
+	case FormatSlack:
+		return Slack(w, t)
 	default:
 		return fmt.Errorf("unknown format %q", format)
 	}
