@@ -39,6 +39,13 @@ type Report struct {
 	Total  int               `json:"total"`  // number of samples
 	Groups []Group           `json:"groups"` // largest first
 	Shares map[Class]float64 `json:"shares"` // fraction of all samples per class, 0..1; only classes seen
+	// MaybeProvider counts the ClassCode samples that could be a provider's
+	// failure, had the sample said who was called: those no other sample
+	// corroborated (FallbackUncorroborated), and those that name no host and
+	// match a rule of another class once their host is taken to be a third
+	// party ("context deadline exceeded"). With client spans the spans settle
+	// it; without them (ADR-0024) these must not be read as our own fault.
+	MaybeProvider int `json:"maybe_provider,omitempty"`
 }
 
 type groupKey struct {
@@ -86,6 +93,7 @@ func (rs *RuleSet) Group(samples []Sample) Report {
 
 	builders := map[groupKey]*groupBuilder{}
 	classCounts := map[Class]int{}
+	maybeProvider := 0
 	for i := range samples {
 		s := &samples[i]
 		class, id := decisions[i].class, decisions[i].id
@@ -93,6 +101,9 @@ func (rs *RuleSet) Group(samples []Sample) Report {
 			// Only weak evidence for this class in the whole set: a status
 			// or word our own service produced, not a provider's.
 			class, id = ClassCode, FallbackUncorroborated
+		}
+		if id == FallbackUncorroborated || id == FallbackOurs && rs.maybeProvider(s) {
+			maybeProvider++
 		}
 		classCounts[class]++
 
@@ -128,7 +139,8 @@ func (rs *RuleSet) Group(samples []Sample) Report {
 	}
 
 	total := len(samples)
-	report := Report{Total: total, Groups: make([]Group, 0, len(builders)), Shares: make(map[Class]float64, len(classCounts))}
+	report := Report{Total: total, Groups: make([]Group, 0, len(builders)), Shares: make(map[Class]float64, len(classCounts)),
+		MaybeProvider: maybeProvider}
 	for class, n := range classCounts {
 		report.Shares[class] = float64(n) / float64(total)
 	}

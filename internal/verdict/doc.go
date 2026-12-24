@@ -35,6 +35,12 @@
 // the rules run on what was read, each gap is named in Evidence, and
 // confidence is capped at medium.
 //
+// Without client spans (Input.NoClientSpans, an error source with only logs)
+// nothing shows who a failed call went to (ADR-0024). Rule 3 then blames a
+// change only when the code errors still hold DominanceShare once those that
+// could be a provider's (fingerprint.Report.MaybeProvider) are left out, and
+// a verdict from error classes is at most medium. Rule 1 is unchanged.
+//
 // Without an error source (Input.NoErrorSource, Prometheus only) the order
 // is: traffic surge, then a certificate or credential expired now
 // (ADR-0014), then a provider's probe that started failing at the rise

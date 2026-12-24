@@ -56,3 +56,18 @@ type ErrorSource interface {
 	Name() string
 	ErrorSamples(ctx context.Context, w event.Window) ([]ErrorSample, []string, error)
 }
+
+// LogsOnlySource is an ErrorSource whose samples are all log records. No
+// client span then shows which host a failed call went to, so the verdict
+// claims less (ADR-0024).
+type LogsOnlySource interface {
+	ErrorSource
+	ErrorsAreLogsOnly()
+}
+
+// LogsOnly reports whether s returns only log records. A nil source returns
+// nothing, so it is not logs only.
+func LogsOnly(s ErrorSource) bool {
+	_, ok := s.(LogsOnlySource)
+	return ok
+}

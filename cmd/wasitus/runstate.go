@@ -35,6 +35,9 @@ type runState struct {
 	// NoChangeSource means no change source (GitHub, changes file) is
 	// configured, so "no change before the incident" is unknown.
 	NoChangeSource bool
+	// NoClientSpans means the error source returns only logs, so nothing
+	// shows which host a failed call went to (ADR-0024).
+	NoClientSpans bool
 }
 
 // newRunState works out the run state from the config, the built collectors
@@ -50,6 +53,7 @@ func newRunState(cfg *config.Config, b builtSources, failures []collector.Failur
 		ErrorsFailed:   b.signozUnusable(failures),
 		TrafficFailed:  b.trafficUnusable(failures),
 		NoChangeSource: cfg.Sources.GitHub == nil && cfg.Sources.ChangesFile == "",
+		NoClientSpans:  collector.LogsOnly(b.analysisSources(failures).Errors),
 	}
 }
 

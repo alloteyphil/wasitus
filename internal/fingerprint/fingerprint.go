@@ -146,6 +146,24 @@ func (rs *RuleSet) classify(s Sample) (class Class, ruleID string, weak bool) {
 	return ClassCode, FallbackOurs, false
 }
 
+// maybeProvider reports whether s, which no rule matched, names no host and
+// would match a rule of another class if the host it called were a third
+// party: "context deadline exceeded" with no address. The outbound fallback
+// does not count, or every error without a host would.
+func (rs *RuleSet) maybeProvider(s *Sample) bool {
+	in := rs.prepare(s)
+	if in.peer != "" {
+		return false
+	}
+	in.thirdParty = true
+	for i := range rs.rules {
+		if r := &rs.rules[i]; r.matches(&in) {
+			return r.class != ClassCode
+		}
+	}
+	return false
+}
+
 // input is a sample prepared for matching: lower-cased text and its peer.
 type input struct {
 	s             *Sample
