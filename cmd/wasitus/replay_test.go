@@ -113,6 +113,7 @@ func TestReplayCommand(t *testing.T) {
 	}{
 		{"table", []string{fixture}, exitOK, "OUR_SIDE", ""},
 		{"markdown", []string{"--format", "markdown", fixture}, exitOK, "OUR_SIDE", ""},
+		{"slack", []string{"--format", "slack", fixture}, exitOK, "*OUR_SIDE / change* (confidence: ", ""},
 		{"no file", nil, exitUsage, "", "want one bundle file"},
 		{"two files", []string{fixture, fixture}, exitUsage, "", "want one bundle file"},
 		{"bad format", []string{"--format", "xml", fixture}, exitUsage, "", "--format"},
@@ -230,7 +231,7 @@ func TestReplayHostileBundle(t *testing.T) {
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, format := range []string{"table", "markdown"} {
+	for _, format := range []string{"table", "markdown", "slack"} {
 		code, out, errOut := runCLI("replay", "--format", format, path)
 		if code != exitPartial {
 			t.Errorf("%s: exit %d, want %d (a recorded failure)", format, code, exitPartial)
