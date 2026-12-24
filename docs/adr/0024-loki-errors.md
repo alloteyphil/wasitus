@@ -65,8 +65,9 @@ sources:
 
 - `query` must be a log query, not a metric query. The default relies on Loki
   3's level detection (`discover_log_levels`, on by default), which reads the
-  OTLP severity, a level field or the line itself. Where that is off, or a
-  narrower stream selector is needed, the user sets `query`.
+  OTLP severity, a level field or the line itself. It can miss one: an `ERROR`
+  wrapped in terminal colours gets no level. Where that happens, detection is
+  off, or a narrower stream selector is needed, the user sets `query`.
 - Configuring both `signoz` and `loki` is a config error in v0.4. Reading the
   same failure from both would count it twice.
 - Secrets come only from environment variables (ADR-0003).
@@ -88,7 +89,9 @@ sources:
   object is parsed by wasitus, so users do not need `| json`. Any other line is
   the message as it stands.
 - **Message.** The line (or `msg` / `message` from JSON), followed by the first
-  of `exception_message`, `error` and `err` that it does not already contain.
+  of `exception_message`, `error`, `error_message`, `err` and `err_message` that
+  it does not already contain. The last two are how loggers such as pino write
+  an error object.
 - **Timeline.** One symptom per service with its first and last error, as for
   SigNoz's error spans.
 
@@ -159,19 +162,26 @@ One pull request each, in this order:
 
 An optional Loki in the lab comes later (ADR-0008, point 4).
 
-## Not verified yet
+## Checked against a real server
 
-The API facts come from Loki's documentation and its 3.7.11 source, not from a
-running server. PR 2 starts by checking these against one, and corrects this
-ADR where it is wrong:
+On 24 Dec 2026 the collector ran against Loki 3.7.11 on one machine, fed by the
+lab's services over OTLP:
 
-- the lab's OTLP logs arrive with `service_name`, `detected_level` and the
-  error text in the fields named above;
-- the default query is fast enough on a busy Loki. It selects every stream, and
-  `detected_level` is not indexed;
-- Grafana Cloud accepts the same requests and limits.
+- The logs arrive with `service_name`, `detected_level`, `exception_type`,
+  `exception_message` and `trace_id` as named above, and in the same number as
+  in the services' own output.
+- `start` is inclusive and `end` exclusive. A limit of 5,001 is a 400 that names
+  the limit, and so is a range longer than 30 days and 1 hour. A server with
+  tenants answers `401 no org id` when none is sent.
+- 5,341 errors were read in 5 requests, with none missing or repeated.
+- The default query took 0.2 s over 1.3 million lines (0.3 GB).
+- With `peer_field: payment.provider`, 30 of 33 recorded S2 logs are classed
+  `dependency`; without it, all 33 are `code`. (The other 3 name mockpay by a
+  loopback address, which counts as ours.)
 
-Loki 4.0 is still a release candidate, so it is not a target yet.
+Not checked: Grafana Cloud's limits and login, and a large Loki, where a query
+that selects every stream can cost much more than here. Loki 4.0 is still a
+release candidate, so it is not a target yet.
 
 ## Alternatives considered
 
