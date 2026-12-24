@@ -1,0 +1,19 @@
+*EXTERNAL / account* (confidence: high)
+2026-11-14 03:00 to 2026-11-14 04:00 UTC, plus 60m lookback
+
+• 93% of errors (28/30) classified as account
+• top error group in wallet-service: mockpay rejected the charge: HTTP &lt;n&gt; AccountSuspended (28 occurrences, rule account-suspended)
+• recent change "Deploy orders-service v1.4.0" (score 0.82) was not blamed because 93% of errors are account failures
+
+*Timeline*
+`02:31` change, orders-service: <https://github.com/alloteyphil/wasitus/pull/12|Merged PR #12: refactor order validation>
+`02:47` change, orders-service: Deploy orders-service v1.4.0
+`03:05` external, changes-file: mockpay status page: degraded payments
+`03:09` symptom, wallet-service: <http://localhost:8080/traces-explorer?rule=1%28a%29|Alert FIRED: High 5xx rate>
+
+*Error groups*
+• 93% account (28) in wallet-service: `mockpay rejected the charge: HTTP &lt;n&gt; AccountSuspended`
+• 7% code (2): `unexpected nil | empty body`
+
+*Warnings*
+• signoz: SigNoz version v0.151.0 differs from tested version v0.149.0; API behavior may vary

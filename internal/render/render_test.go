@@ -67,6 +67,7 @@ func TestParseFormatAndRender(t *testing.T) {
 		{"markdown", FormatMarkdown, false},
 		{"md", FormatMarkdown, false},
 		{"json", FormatJSON, false},
+		{" Slack ", FormatSlack, false},
 		{"yaml", "", true},
 	}
 	for _, tt := range tests {
@@ -93,6 +94,7 @@ func TestGoldenReports(t *testing.T) {
 		{"table", FormatTable, "testdata/table_verdict.golden"},
 		{"markdown", FormatMarkdown, "testdata/markdown_report.golden"},
 		{"json", FormatJSON, "testdata/json_report.golden"},
+		{"slack", FormatSlack, "testdata/slack_report.golden"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -250,7 +252,7 @@ func TestRedactionAcrossFormatsAndNoMutation(t *testing.T) {
 		Redactor: redact.New(),
 	}
 
-	for _, format := range []Format{FormatTable, FormatMarkdown, FormatJSON} {
+	for _, format := range []Format{FormatTable, FormatMarkdown, FormatJSON, FormatSlack} {
 		t.Run(string(format), func(t *testing.T) {
 			var buf bytes.Buffer
 			if err := Render(&buf, format, tl); err != nil {

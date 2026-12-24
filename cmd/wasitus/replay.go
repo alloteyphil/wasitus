@@ -26,7 +26,7 @@ const maxBundleSize = 256 << 20
 func runReplay(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("wasitus replay", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	formatFlag := fs.String("format", string(render.FormatTable), "output format: table, markdown, or json")
+	formatFlag := fs.String("format", string(render.FormatTable), "output format: table, markdown, json, or slack")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return exitOK
