@@ -102,6 +102,10 @@ v0.1 collectors:
 | `github` | change | merged PRs, deployments, releases |
 | `changesfile` | change / external | YAML file of manual notes ("02:30 restarted Redis") |
 
+`internal/collector/loki` reads error logs from Grafana Loki: samples for
+fingerprinting and one symptom per service. No config selects it yet
+([ADR-0024](adr/0024-loki-errors.md)).
+
 **Later backends** (Prometheus, Loki/OTLP, Datadog, …) implement the same
 `Collector` interface and declare which of `alerts` / `errors` / `traffic` they
 provide. See [ADR-0008](adr/0008-multi-backend-observability.md) and

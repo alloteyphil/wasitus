@@ -37,6 +37,7 @@ func (b *Bundle) Redact(r *redact.Redactor, sampleAttrKeys []string) {
 			s := &q.Samples[j]
 			s.Message = r.String(s.Message)
 			s.ExceptionType = r.String(s.ExceptionType)
+			s.Peer = fingerprint.PeerHost(s.Peer) // all the analysis reads of it
 			s.Attrs = sampleAttrs(s.Attrs, sampleAttrKeys, r)
 		}
 		q.Warnings = redactAll(q.Warnings, r)
@@ -196,6 +197,7 @@ func (b *Bundle) header() Header {
 		for _, s := range q.Samples {
 			add("service", s.Service)
 			add("host", s.ServerAddress)
+			add("host", s.Peer)
 			ips(s.Message, s.ServerAddress)
 			for _, v := range s.Attrs {
 				ips(v)

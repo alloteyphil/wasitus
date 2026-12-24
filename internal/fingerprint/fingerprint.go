@@ -54,6 +54,7 @@ type Sample struct {
 	Outbound      bool              `json:"outbound,omitempty"`       // a client span: Service called someone
 	HTTPStatus    int               `json:"http_status,omitempty"`    // 0 when unknown
 	ServerAddress string            `json:"server_address,omitempty"` // who Service called (outbound only)
+	Peer          string            `json:"peer,omitempty"`           // who a log says it called; used only when nothing else names a host
 	ExceptionType string            `json:"exception_type,omitempty"`
 	Message       string            `json:"message,omitempty"`
 	Attrs         map[string]string `json:"attrs,omitempty"`
@@ -190,14 +191,30 @@ func (rs *RuleSet) prepare(s *Sample) input {
 // outbound sample, or else the last host named in the message. Error
 // messages wrap from the outside in (Go's client writes
 // `Post "http://mockpay:8090/v1/charges": context deadline exceeded`), so the
-// last host is the innermost call, the one that failed first.
+// last host is the innermost call, the one that failed first. Peer is used
+// only when neither names a host. It does not make the sample outbound: the
+// status in a log is often the one we answered with (ADR-0024).
 func peerOf(s *Sample) string {
 	if s.Outbound {
 		if h := hostOf(s.ServerAddress); h != "" {
 			return h
 		}
 	}
-	return lastMessageHost(s.Message)
+	if h := lastMessageHost(s.Message); h != "" {
+		return h
+	}
+	return PeerHost(s.Peer)
+}
+
+// PeerHost reduces a Sample.Peer to the lower-case name peers are compared
+// by. It is a host as in an address, or a provider's name with its spaces
+// turned into hyphens ("Acme Payments" is "acme-payments"). Anything else in
+// a URL, such as a password or a query, is dropped.
+func PeerHost(peer string) string {
+	if h := hostOf(peer); h != "" {
+		return h
+	}
+	return hostOf(strings.Join(strings.Fields(peer), "-"))
 }
 
 // urlAuthority finds the host[:port] part of URLs in free text. Quotes and

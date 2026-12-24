@@ -131,6 +131,10 @@
 //     With client spans it needs no action; a caller whose samples are only
 //     logs must not blame our side for them (ADR-0024). A bare status
 //     ("HTTP 503") is not counted: it does not say whose it is.
+//   - Who a log says it called. Sample.Peer is used for third_party when the
+//     message names no host. The sample is still not a client call: the status
+//     in a log is often the one we answered with, so rules that need outbound
+//     do not match it (ADR-0024).
 //   - Host names. Our hosts are the InternalHosts entries (plus .domain
 //     suffixes), any private name whose first DNS label is one of them
 //     (Kubernetes names like "wallet-service.payments.svc.cluster.local" or
