@@ -23,7 +23,7 @@ type Timeline struct {
 	Events      []event.Event    // sorted
 	ErrorGroups []ErrorGroup     // optional grouped error signatures
 	Verdict     *Verdict         // optional verdict summary
-	Warnings    []string         // optional non-fatal warnings (rendered in Markdown and JSON)
+	Warnings    []string         // optional non-fatal warnings (rendered in Markdown, JSON and Slack)
 	Redactor    *redact.Redactor // optional PII/secret redactor; nil disables redaction
 }
 
