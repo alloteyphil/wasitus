@@ -373,8 +373,8 @@ func runScenarioCheck(t *testing.T, sc scenarioFixture) {
 		}
 	}
 
-	// 2. Verify table and markdown formats also render cleanly and carry the verdict label.
-	for _, format := range []string{"table", "markdown"} {
+	// 2. Verify the table, markdown and slack formats also render cleanly and carry the verdict label.
+	for _, format := range []string{"table", "markdown", "slack"} {
 		c2, o2, e2 := runCLI("timeline",
 			"--config", cfgPath,
 			"--from", sc.WindowFrom,

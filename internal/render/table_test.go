@@ -119,7 +119,7 @@ func TestSafeText(t *testing.T) {
 }
 
 // Text from a source or a bundle cannot drive the terminal through the
-// table or Markdown output.
+// table, Markdown or Slack output.
 func TestRenderEscapesControlCharacters(t *testing.T) {
 	evil := "\x1b]0;PWNED\x07\x1b[2J\u009b31m" + rlo
 	tl := Timeline{
@@ -130,7 +130,7 @@ func TestRenderEscapesControlCharacters(t *testing.T) {
 		Verdict:     &Verdict{Label: "OUR_SIDE" + evil, Confidence: "high" + evil, Evidence: []string{"ev" + evil}},
 		Warnings:    []string{"warn" + evil},
 	}
-	for _, f := range []Format{FormatTable, FormatMarkdown} {
+	for _, f := range []Format{FormatTable, FormatMarkdown, FormatSlack} {
 		var buf bytes.Buffer
 		if err := Render(&buf, f, tl); err != nil {
 			t.Fatal(err)
