@@ -21,8 +21,10 @@ permissions:
   contents: read
 
 # A new push to a pull request cancels its run that is still in progress.
-# Runs on main are never cancelled, so every commit on main gets a result
-# (and the weekly run cannot cancel a push run, or the other way round).
+# A run on main that has started is never cancelled (and the weekly run cannot
+# cancel a push run, or the other way round). But only one run can wait behind
+# it: when merges come quickly, GitHub drops the waiting run for the newer one,
+# so a commit in between can end up without a result.
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -55,6 +57,8 @@ jobs:
     # start (sometimes 15 and are cancelled), while the tests take under a
     # minute and wasitus has no macOS-only code. Pushes to main and the weekly
     # run still test on macOS, so a Mac-only break shows up within a day.
+    # Releases look up main's macOS result by this job's name, "test
+    # (macos-latest)", in scripts/macos-passed.sh: rename both together.
     strategy:
       fail-fast: false # let every OS finish, so one failure can't hide another
       matrix:
