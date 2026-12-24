@@ -37,7 +37,7 @@ func sample() *Bundle {
 				Attrs: map[string]string{"provider": "mockpay", "provider_hosts": "mockpay,api.mockpay.test", "relevant": "true", "impact": "major", "incident": "Payments down", "components": "API"}},
 		},
 		ErrorQueries: []ErrorQuery{{From: t0, To: t0.Add(30 * time.Minute), Samples: []collector.ErrorSample{
-			{Time: t0.Add(3 * time.Minute), Service: "orders-service", ServerAddress: "10.0.0.7", Message: "card 4111 1111 1111 1111 declined from 10.1.2.3 via [2001:db8::1]",
+			{Time: t0.Add(3 * time.Minute), Service: "orders-service", ServerAddress: "10.0.0.7", Peer: "https://acme:s3cretpw@ledger.test/v1?api_key=abcdef123456", Message: "card 4111 1111 1111 1111 declined from 10.1.2.3 via [2001:db8::1]",
 				ExceptionType: "PaymentError", Attrs: map[string]string{"code": "x", "user.email": "jane@example.com"}},
 		}, Warnings: []string{"note for jane@example.com"}}},
 		TrafficQueries: []TrafficQuery{{From: t0, To: t0.Add(30 * time.Minute), Step: "5m0s",
@@ -174,7 +174,7 @@ func TestRedact(t *testing.T) {
 	if strings.Contains(s.Message, "4111") || !strings.Contains(s.Message, "10.1.2.3") {
 		t.Errorf("message %q: want the card redacted and the IP kept", s.Message)
 	}
-	if s.ServerAddress != "10.0.0.7" || s.Service != "orders-service" {
+	if s.ServerAddress != "10.0.0.7" || s.Service != "orders-service" || s.Peer != "ledger.test" {
 		t.Errorf("structural sample fields changed: %+v", s)
 	}
 	if strings.Contains(s.Attrs["user.email"], "jane@") || s.Attrs["code"] != "x" {
@@ -187,7 +187,7 @@ func TestRedact(t *testing.T) {
 	h := b.Header
 	checks := map[string]struct{ got, want []string }{
 		"services":     {h.Services, []string{"orders-service", "storefront"}},
-		"hosts":        {h.Hosts, []string{"10.0.0.7", "api.mockpay.test", "localhost", "mockpay", "orders-service", "wiki.acme.test"}},
+		"hosts":        {h.Hosts, []string{"10.0.0.7", "api.mockpay.test", "ledger.test", "localhost", "mockpay", "orders-service", "wiki.acme.test"}},
 		"ips":          {h.IPAddresses, []string{"10.0.0.7", "10.1.2.3", "2001:db8::1"}},
 		"repositories": {h.Repositories, []string{"acme/shop"}},
 		"providers":    {h.Providers, []string{"mockpay"}},

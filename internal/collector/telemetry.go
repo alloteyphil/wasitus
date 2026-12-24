@@ -35,6 +35,7 @@ type ErrorSample struct {
 	Outbound      bool              `json:"outbound,omitempty"`
 	HTTPStatus    int               `json:"http_status,omitempty"`
 	ServerAddress string            `json:"server_address,omitempty"`
+	Peer          string            `json:"peer,omitempty"` // host or provider a log says it called (ADR-0024)
 	ExceptionType string            `json:"exception_type,omitempty"`
 	Message       string            `json:"message,omitempty"`
 	Attrs         map[string]string `json:"attrs,omitempty"`

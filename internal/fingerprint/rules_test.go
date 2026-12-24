@@ -421,6 +421,9 @@ func TestPeerOf(t *testing.T) {
 		},
 		{"ghost= is not a host argument", Sample{Message: `ghost='agent' failed`}, ""},
 		{"empty host argument", Sample{Message: `HTTPConnectionPool(host='', port=80)`}, ""},
+		{"a log's peer", Sample{Message: "HTTP 503", Peer: "MockPay:8090"}, "mockpay"},
+		{"the message names the host better", Sample{Message: `Post "http://orders-service:8081/x": EOF`, Peer: "mockpay"}, "orders-service"},
+		{"the server address of a call comes first", Sample{Outbound: true, ServerAddress: "mockpay", Peer: "other"}, "mockpay"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -428,6 +431,43 @@ func TestPeerOf(t *testing.T) {
 				t.Errorf("peerOf() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestPeerHost(t *testing.T) {
+	for in, want := range map[string]string{
+		"": "", "  ": "", "mockpay": "mockpay", "Acme Payments": "acme-payments", "10.0.0.7:443": "10.0.0.7",
+		"https://user:pw@API.mockpay.test:443/v1?key=abc": "api.mockpay.test", "jane@example.com": "example.com",
+	} {
+		got := PeerHost(in)
+		if got != want || PeerHost(got) != got {
+			t.Errorf("PeerHost(%q) = %q, want %q, and the same when read again (%q)", in, got, want, PeerHost(got))
+		}
+	}
+}
+
+// TestPeerIsNotAClientSpan: a log that names who was called may be a
+// provider's failure, but its status can be the one we answered with, so the
+// status alone never makes it one (ADR-0024).
+func TestPeerIsNotAClientSpan(t *testing.T) {
+	rs, err := LoadRules(nil, Options{InternalHosts: []string{"wallet-service"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name string
+		s    Sample
+		want Class
+	}{
+		{"generic words from a provider", Sample{Message: "HTTP 503 ServiceUnavailable", Peer: "mockpay"}, ClassDependency},
+		{"a timeout calling a provider", Sample{Message: "context deadline exceeded", Peer: "Acme Payments"}, ClassDependency},
+		{"a timeout calling our service", Sample{Message: "context deadline exceeded", Peer: "wallet-service"}, ClassCode},
+		{"our 502 after the provider refused our request", Sample{HTTPStatus: 502, Message: "charge refused: invalid amount", Peer: "mockpay"}, ClassCode},
+		{"no words, only our status", Sample{HTTPStatus: 503, Message: "request failed", Peer: "mockpay"}, ClassCode},
+	} {
+		if got, rule := rs.Classify(tt.s); got != tt.want {
+			t.Errorf("%s: %s by %s, want %s", tt.name, got, rule, tt.want)
+		}
 	}
 }
 

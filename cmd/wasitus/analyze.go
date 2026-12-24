@@ -481,6 +481,7 @@ func toFingerprintSamples(in []collector.ErrorSample) []fingerprint.Sample {
 			Outbound:      s.Outbound,
 			HTTPStatus:    s.HTTPStatus,
 			ServerAddress: s.ServerAddress,
+			Peer:          s.Peer,
 			ExceptionType: s.ExceptionType,
 			Message:       s.Message,
 			Attrs:         s.Attrs,
