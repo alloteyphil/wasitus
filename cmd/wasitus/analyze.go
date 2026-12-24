@@ -218,9 +218,12 @@ func analyzeIncident(
 	// errors, for the incident start's ongoing test (ADR-0016 rule 1), and on
 	// a traffic spike also for the error mix before the window (S6).
 	spike := trafficRes != nil && trafficRes.IsSpike
+	// With no traffic to compare, the errors before the window also show
+	// which kinds are older than a change (ADR-0026).
+	unchecked := missing.Traffic || !trafficCompared(serviceTraffic)
 	var baselineErrors map[fingerprint.Class]int
 	var base *baselineSamples
-	if src.Errors != nil && fpReport.Total > 0 && cfg.Lookback > 0 && (spike || cfg.Lookback >= minOngoingLookback) {
+	if src.Errors != nil && fpReport.Total > 0 && cfg.Lookback > 0 && (spike || unchecked || cfg.Lookback >= minOngoingLookback) {
 		lbFrom := win.From.Add(-cfg.Lookback)
 		lbTo := win.From.Add(-time.Millisecond)
 		if lbTo.After(lbFrom) {
@@ -230,10 +233,11 @@ func analyzeIncident(
 			// Part of the samples, spread over the lookback, is enough for the
 			// ongoing test. The error mix can come out wrong either way: with
 			// the most common class undercounted, a real shift can look stable
-			// and confirm a surge. So on a spike the evidence says the mix is
-			// partial, and confidence is at most medium.
+			// and confirm a surge; and without traffic, an older kind of error
+			// can look new. So then the evidence says the errors are partial,
+			// and confidence is at most medium.
 			truncated := errors.Is(err, collector.ErrTruncated)
-			missing.BaselineErrorsTruncated = truncated && spike
+			missing.BaselineErrorsTruncated = truncated && (spike || unchecked)
 			if err != nil && !truncated {
 				out.Failures = append(out.Failures, fmt.Errorf("%s: baseline errors: %w", src.Errors.Name(), err))
 				// Only the surge check reads the error mix, so only then is
@@ -269,6 +273,7 @@ func analyzeIncident(
 		NoErrorSource:     src.Errors == nil && !st.ErrorsFailed,
 		NoTrafficSource:   src.Traffic == nil && !st.TrafficFailed,
 		NoChangeSource:    st.NoChangeSource,
+		SurgeUnchecked:    errorHistory(unchecked, base, win),
 		NoClientSpans:     st.NoClientSpans,
 		LateChanges:       lateChanges(events, sm),
 		FailedDeploys:     rankFailedDeploys(events, sm, cfg.Lookback),
@@ -505,6 +510,37 @@ func classCounts(rs *fingerprint.RuleSet, samples []collector.ErrorSample) map[f
 // minSpikeExpectedPerBucket is the least baseline traffic, in requests per
 // bucket, a service needs before its spike can count as a surge.
 const minSpikeExpectedPerBucket = 10
+
+// trafficCompared reports whether some service's requests were compared with
+// earlier ones, so that a surge could have been seen.
+func trafficCompared(services map[string]traffic.Result) bool {
+	for _, r := range services {
+		if r.WindowBuckets > 0 && r.BaselineBuckets > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// errorHistory is verdict.Input.SurgeUnchecked: nil when a surge was checked.
+// base is nil when the lookback was not read, because there is none or the
+// window has no errors.
+func errorHistory(unchecked bool, base *baselineSamples, win event.Window) *verdict.ErrorHistory {
+	switch {
+	case !unchecked:
+		return nil
+	case base == nil:
+		return &verdict.ErrorHistory{From: win.From}
+	}
+	h := &verdict.ErrorHistory{From: base.From, First: make(map[verdict.ErrorKind]time.Time), Unread: base.Missing}
+	for _, s := range base.Samples {
+		k := verdict.ErrorKind{Service: s.Service, Signature: fingerprint.Signature(s)}
+		if first, ok := h.First[k]; !ok || s.Time.Before(first) {
+			h.First[k] = s.Time
+		}
+	}
+	return h
+}
 
 // analyzeTraffic runs traffic.Analyze per service (so a spike on one entry
 // service is not diluted by quiet services) and returns the strongest spike,

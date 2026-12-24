@@ -41,6 +41,10 @@
 // could be a provider's (fingerprint.Report.MaybeProvider) are left out, and
 // a verdict from error classes is at most medium. Rule 1 is unchanged.
 //
+// When nothing compared the traffic (Input.SurgeUnchecked), a change is blamed
+// only when the errors of a kind that was not logged before it still hold
+// DominanceShare: a surge makes older errors grow (ADR-0026).
+//
 // Without an error source (Input.NoErrorSource, Prometheus only) the order
 // is: traffic surge, then a certificate or credential expired now
 // (ADR-0014), then a provider's probe that started failing at the rise

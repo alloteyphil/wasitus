@@ -37,8 +37,9 @@ sources:
   #   alerts: true                        # put ALERTS on the timeline
 
   # Grafana Loki 3: error logs (docs/adr/0024-loki-errors.md). Use signoz or
-  # loki, not both. Loki has no request counts, so add prometheus as well, or a
-  # traffic surge cannot be told from a rise in errors.
+  # loki, not both. Loki has no request counts, so add prometheus as well.
+  # Without it no traffic surge is seen, and a deploy that makes an old error
+  # more common is UNKNOWN (docs/adr/0026-older-errors-without-traffic.md).
   # loki:
   #   url: http://localhost:3100
   #   tenant: team-a                      # optional; sent as X-Scope-OrgID
