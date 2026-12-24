@@ -107,8 +107,8 @@ go run ./cmd/wasitus timeline \
 make lab-down
 ```
 
-Try `--format markdown` for a post-incident review or `--format json` for
-scripts.
+Try `--format markdown` for a post-incident review, `--format slack` for a
+message to your incident channel, or `--format json` for scripts.
 
 ### Flags, exit codes, and rules
 
@@ -116,8 +116,9 @@ Exit codes: `0` success, `1` error, `2` bad command line, `3` result produced
 but some sources failed.
 
 Output formats: `--format table` (default), `--format markdown` (for
-post-incident reviews), and `--format json` (for scripts and other tools).
-Table and Markdown output show control characters from sources as visible
+post-incident reviews), `--format slack` (one short Slack message, below), and
+`--format json` (for scripts and other tools). Table, Markdown and Slack output
+show control characters from sources as visible
 escapes (`\x1b`), so text from an API or a shared bundle cannot drive your
 terminal. JSON keeps the text as it was, escaped only as JSON requires: read
 it with a tool such as `jq` rather than printing it raw.
@@ -125,6 +126,22 @@ Email addresses, phone numbers, card numbers, and tokens and other secrets with
 a known shape are redacted by default; pass `--no-redact` to disable redaction
 locally. People's names and other personal details in free text are **not**
 recognised, so they stay.
+
+`--format slack` prints the verdict, its reasons, the timeline, the main error
+groups and any warnings in Slack's message format, in at most 4,000 characters.
+What does not fit is left out, and the message says how much. wasitus never posts
+it: read it, then send it yourself, for example through an
+[incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks):
+
+```
+wasitus timeline --from -1h --format slack > message.txt
+jq -Rs '{text: .}' message.txt |
+  curl -H 'Content-type: application/json' --data @- "$SLACK_WEBHOOK_URL"
+```
+
+It is written for Slack's API. Pasted into Slack's message box, links and
+escaped characters may show as raw text
+([ADR-0025](docs/adr/0025-slack-output.md)).
 
 `--bundle FILE` also writes an **evidence bundle**: what the run's analysis
 read and the verdict it gave, as one JSON file, so the verdict can be checked
@@ -149,7 +166,7 @@ Writing a bundle replays it at once; if redaction changed the verdict, wasitus
 warns and the bundle records `replay_matches: false`. If the file cannot be
 written, wasitus exits `1` after printing the timeline.
 
-`wasitus replay [--format table|markdown|json] FILE` renders the timeline and
+`wasitus replay [--format table|markdown|json|slack] FILE` renders the timeline and
 verdict from a bundle, offline and with no config file. Times are shown in
 UTC (a bundle does not record the timezone), events have no links, and text
 stays redacted. When this build's verdict differs from the one the bundle

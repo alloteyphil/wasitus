@@ -35,7 +35,7 @@
                └─────────┬─────────┘
                          ▼
                ┌───────────────────┐
-               │ 6. REDACT+RENDER  │  table / Markdown / JSON
+               │ 6. REDACT+RENDER  │  table / Markdown / JSON / Slack
                └───────────────────┘
 ```
 
@@ -254,7 +254,9 @@ tunes them.
 - Before rendering, free-text fields pass through a redactor (phone numbers, emails,
   card-like numbers, tokens; not names). On by default; `--no-redact` to disable locally.
 - Renderers: `table` (default, terminal), `markdown` (post-incident review), `json`
-  (for other tools). Renderers are tested with golden files.
+  (for other tools), `slack` (one message of at most 4,000 characters, printed and
+  never posted; [ADR-0025](adr/0025-slack-output.md)). Renderers are tested with
+  golden files.
 - Exit codes: `0` verdict produced, `1` error, `2` bad command line, `3` ran
   but some collectors failed.
 - Evidence bundles (`timeline --bundle`, ADR-0017): the error and traffic
@@ -336,7 +338,7 @@ wasitus/
 │   ├── verdict/          # verdict engine
 │   ├── redact/           # redaction of known patterns
 │   ├── bundle/           # evidence bundles (ADR-0017): format, redaction, replay sources
-│   ├── render/           # table, markdown, json
+│   ├── render/           # table, markdown, json, slack
 │   └── golden/           # golden-file test helper
 ├── demo/                 # the lab: compose file, services, mockpay, scenarios
 ├── testdata/             # synthetic scenario fixtures (S1-S8)
