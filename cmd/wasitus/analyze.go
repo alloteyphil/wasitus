@@ -267,6 +267,7 @@ func analyzeIncident(
 		BaselineErrors:    baselineErrors,
 		BaselineScale:     baselineScale(win, cfg.Lookback, src.Now),
 		NoErrorSource:     src.Errors == nil && !st.ErrorsFailed,
+		NoTrafficSource:   src.Traffic == nil && !st.TrafficFailed,
 		NoChangeSource:    st.NoChangeSource,
 		NoClientSpans:     st.NoClientSpans,
 		LateChanges:       lateChanges(events, sm),
@@ -366,9 +367,9 @@ func rankChangesAgainstRise(events []event.Event, in verdict.Input, lookback tim
 // collectInternalHosts gathers the names of our own services so outbound calls
 // between internal services stay classified as ClassCode rather than third-party
 // dependencies. External dependencies (like mockpay) never emit telemetry to our
-// SigNoz instance or appear in cfg.Services. configured are the hosts the
-// config names as ours (analysisConfig.InternalHosts), already checked, so
-// unlike event data they may name a whole domain (".corp.example").
+// own backends or appear in cfg.Services. configured are the hosts the config
+// names as ours (analysisConfig.InternalHosts), already checked, so unlike
+// event data they may name a whole domain (".corp.example").
 func collectInternalHosts(
 	configured []string,
 	events []event.Event,

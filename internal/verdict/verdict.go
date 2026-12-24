@@ -82,6 +82,12 @@ type Input struct {
 	// otherwise returns UNKNOWN saying why (ADR-0012).
 	NoErrorSource bool
 
+	// NoTrafficSource means no configured source counts requests (for example
+	// Loki only), so a surge with steady errors looks like a rise in them, and
+	// the evidence says that nobody checked (ADR-0024). It differs from
+	// Missing.Traffic, where a source exists but failed.
+	NoTrafficSource bool
+
 	// NoClientSpans means the error source returns only logs, so nothing
 	// shows which host a failed call went to unless its message says so
 	// (ADR-0024). Errors that could be a provider's (Errors.MaybeProvider)
@@ -291,7 +297,7 @@ func Decide(in Input, cfg Config) Result {
 		// error classes" can be trusted, so no rule below may decide.
 		r = decideMissingErrors(in, candidates, classes)
 	default:
-		r = withMissing(withLogsOnly(decide(in, candidates, classes, cfg), in), in)
+		r = withMissing(withoutTraffic(withLogsOnly(decide(in, candidates, classes, cfg), in), in), in)
 	}
 	return withStart(withProbes(withIncidents(withOmittedChanges(r, in), in), in), in)
 }
@@ -427,6 +433,16 @@ func withMissing(r Result, in Input) Result {
 	r.Evidence = append(r.Evidence, m.evidence(in.NoErrorSource)...)
 	if r.Confidence == ConfidenceHigh {
 		r.Confidence = ConfidenceMedium
+	}
+	return r
+}
+
+// withoutTraffic says that a surge was not checked when no source counts
+// requests. It leaves confidence alone: the one error source without traffic
+// has only logs, so withLogsOnly already caps it at medium.
+func withoutTraffic(r Result, in Input) Result {
+	if in.NoTrafficSource {
+		r.Evidence = append(r.Evidence, "no traffic source is configured, so a traffic surge was not checked (add sources.prometheus to check it)")
 	}
 	return r
 }
@@ -676,7 +692,8 @@ func decideCodeClass(
 	}
 	if notRuledOut {
 		ev = append(ev, fmt.Sprintf("%d of %d errors could be a provider's: they come from logs that do not say who was called, "+
-			"so no change is blamed (log the host of each failed call to settle it)", in.Errors.MaybeProvider, in.Errors.Total))
+			"so no change is blamed (to settle it, log the host of each failed call, or name the field that holds it in sources.loki.peer_field)",
+			in.Errors.MaybeProvider, in.Errors.Total))
 	}
 	return Result{
 		Side:       SideUnknown,
@@ -750,7 +767,7 @@ func decideMissingErrors(in Input, candidates []correlate.Candidate, classes []C
 // tell our bug from a provider failure our code reports as 5xx.
 func decideWithoutErrorSource(in Input, candidates []correlate.Candidate, cfg Config) Result {
 	const noSource = "no error source is configured: the traffic source counts errors but does not say what they were, " +
-		"so wasitus cannot tell our failures from a provider's (add sources.signoz to classify errors)"
+		"so wasitus cannot tell our failures from a provider's (add sources.signoz or sources.loki to classify errors)"
 	t := in.Traffic
 	// The surge share applies here as in rule 1 (ADR-0019): it reads only
 	// traffic.

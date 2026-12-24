@@ -63,6 +63,15 @@ func TestMissingInputs(t *testing.T) {
 			notWant:   []string{"rise in errors"}, // the samples say what the errors were
 		},
 		{
+			name:      "no traffic source is named",
+			in:        Input{Errors: account(30), NoTrafficSource: true, NoClientSpans: true},
+			wantSide:  SideExternal,
+			wantCause: CauseAccount,
+			wantConf:  ConfidenceMedium,
+			want:      []string{"no traffic source is configured, so a traffic surge was not checked"},
+			notWant:   []string{"traffic could not be read"},
+		},
+		{
 			name:     "missing traffic without an error source hides a rise in errors too",
 			in:       Input{NoErrorSource: true, Missing: Missing{Traffic: true}},
 			wantSide: SideUnknown,
