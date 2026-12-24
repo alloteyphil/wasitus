@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/alloteyphil/wasitus/internal/correlate"
+	"github.com/alloteyphil/wasitus/internal/event"
 	"github.com/alloteyphil/wasitus/internal/fingerprint"
 	"github.com/alloteyphil/wasitus/internal/traffic"
 )
@@ -85,8 +86,16 @@ type Input struct {
 	// NoTrafficSource means no configured source counts requests (for example
 	// Loki only), so a surge with steady errors looks like a rise in them, and
 	// the evidence says that nobody checked (ADR-0024). It differs from
-	// Missing.Traffic, where a source exists but failed.
+	// Missing.Traffic, where a source exists but failed. It changes only the
+	// evidence; SurgeUnchecked is what changes the verdict.
 	NoTrafficSource bool
+
+	// SurgeUnchecked is set when nothing compared the window's requests with
+	// earlier ones: there is no traffic source, or it failed or had no data.
+	// It holds what is known of the errors before the window, so that a change
+	// is not blamed for errors that were there before it and may only have
+	// grown with the traffic (ADR-0026). nil when traffic was compared.
+	SurgeUnchecked *ErrorHistory
 
 	// NoClientSpans means the error source returns only logs, so nothing
 	// shows which host a failed call went to unless its message says so
@@ -161,6 +170,18 @@ type Input struct {
 	// error samples are missing, and otherwise names each gap in Evidence and
 	// caps confidence at medium.
 	Missing Missing
+}
+
+// ErrorKind is "the same error from the same service": a service and a
+// signature (fingerprint.Signature). The class is left out, because the same
+// error can get another class in another set of samples.
+type ErrorKind struct{ Service, Signature string }
+
+// ErrorHistory is what was logged before the window.
+type ErrorHistory struct {
+	From   time.Time               // the start of the lookback
+	First  map[ErrorKind]time.Time // when each kind was first seen since From
+	Unread bool                    // the lookback could not be read
 }
 
 // Missing flags inputs that could not be read, so their zero values mean
@@ -271,6 +292,10 @@ const (
 	// (absolute) before a provider's major incident can decide a verdict
 	// without an error source (ADR-0013).
 	statusPageErrorRise = 0.05
+
+	// minErrorHistory is how long before a change the errors must have been
+	// read to say that a kind of error is new since it (ADR-0026).
+	minErrorHistory = 30 * time.Minute
 )
 
 // Decide evaluates in against cfg and returns a deterministic verdict. It
@@ -351,6 +376,45 @@ const unconfirmedSurgeLine = "traffic surged at a steady error rate, but the err
 func surgeUnconfirmed(in Input, cfg Config) bool {
 	return in.Missing.BaselineErrors && in.Traffic != nil && in.Traffic.IsSpike &&
 		errorRatesSteady(in, cfg.SurgeMaxErrorRateIncrease) && surgeCarriesGrowth(in, cfg.SurgeMinAddedShare)
+}
+
+// surgeNotRuledOut returns why change may not be blamed for the errors of top's
+// class when nothing compared the traffic (Input.SurgeUnchecked), or "". Errors
+// of a kind that was there before the change may only have grown with the
+// traffic, so the others must still hold the dominance share (ADR-0026).
+// Without client spans, those others must not be a provider's either.
+func surgeNotRuledOut(in Input, top ClassShare, change event.Event, cfg Config) string {
+	h := in.SurgeUnchecked
+	if h == nil {
+		return ""
+	}
+	const notBlamed = "without request counts to rule out a traffic surge, no change is blamed"
+	if h.Unread {
+		return fmt.Sprintf("the errors before the window could not be read, so these may be older than %q; %s", change.Title, notBlamed)
+	}
+	if read := change.Time.Sub(h.From); read < minErrorHistory {
+		return fmt.Sprintf("errors were read from only %d minutes before %q, too few to say that these are new since it; %s",
+			int(max(read, 0)/time.Minute), change.Title, notBlamed)
+	}
+	older, newer := 0, 0
+	for _, g := range in.Errors.Groups {
+		if g.Class != top.Class {
+			continue
+		}
+		first, seen := h.First[ErrorKind{g.Service, g.Signature}]
+		if g.First.Before(change.Time) || seen && first.Before(change.Time) {
+			older += g.Count
+			continue
+		}
+		newer += g.Count
+		if in.NoClientSpans {
+			newer -= g.MaybeProvider
+		}
+	}
+	if older == 0 || newer >= cfg.MinErrorSamples && float64(newer)/float64(in.Errors.Total)+shareEpsilon >= cfg.DominanceShare {
+		return ""
+	}
+	return fmt.Sprintf("%d of %d errors are of a kind already logged before %q; %s", older, in.Errors.Total, change.Title, notBlamed)
 }
 
 // withIncidents lists each provider incident in r's Evidence (ADR-0013): it
@@ -575,6 +639,8 @@ func decideExternalClass(
 			notBlamed = outrankedLine
 		} else if hasChange && surgeUnconfirmed(in, cfg) {
 			notBlamed = unconfirmedSurgeLine
+		} else if hasChange {
+			notBlamed = surgeNotRuledOut(in, top, candidates[0].Change, cfg)
 		}
 		if notBlamed != "" {
 			return Result{
@@ -646,7 +712,11 @@ func decideCodeClass(
 	hasChange := len(candidates) > 0 && candidates[0].Score+shareEpsilon >= cfg.MinChangeScore
 	unconfirmed := hasChange && surgeUnconfirmed(in, cfg)
 	notRuledOut := providerNotRuledOut(in, top, cfg)
-	if hasChange && !blocked && !unconfirmed && !notRuledOut {
+	surgeLine := ""
+	if hasChange {
+		surgeLine = surgeNotRuledOut(in, top, candidates[0].Change, cfg)
+	}
+	if hasChange && !blocked && !unconfirmed && !notRuledOut && surgeLine == "" {
 		best := candidates[0]
 		conf := ConfidenceMedium
 		if top.Share+shareEpsilon >= cfg.HighConfidenceShare &&
@@ -682,6 +752,8 @@ func decideCodeClass(
 		ev = append(ev, outrankedLine)
 	case unconfirmed:
 		ev = append(ev, unconfirmedSurgeLine)
+	case surgeLine != "":
+		ev = append(ev, surgeLine)
 	case len(candidates) == 0 && in.Missing.Changes:
 		ev = append(ev, "no readable change to attribute the code errors to")
 	case len(candidates) == 0:
@@ -690,7 +762,8 @@ func decideCodeClass(
 		ev = append(ev, fmt.Sprintf("best change candidate %q scored %.2f, below the %.2f threshold",
 			candidates[0].Change.Title, candidates[0].Score, cfg.MinChangeScore))
 	}
-	if notRuledOut {
+	// The surge rule leaves these errors out too, so its line needs this one.
+	if notRuledOut || surgeLine != "" && in.NoClientSpans && in.Errors.MaybeProvider > 0 {
 		ev = append(ev, fmt.Sprintf("%d of %d errors could be a provider's: they come from logs that do not say who was called, "+
 			"so no change is blamed (to settle it, log the host of each failed call, or name the field that holds it in sources.loki.peer_field)",
 			in.Errors.MaybeProvider, in.Errors.Total))

@@ -76,9 +76,10 @@ real Loki. S3 is `EXTERNAL / account`, medium. S2 is `EXTERNAL / dependency`,
 medium, when `peer_field` names the log field that holds the provider, and
 otherwise `UNKNOWN`. A harmless deploy just before changes neither.
 
-Loki has no traffic, so S6 also needs Prometheus. With Loki alone, a surge just
-after a deploy is `OUR_SIDE / change`, medium, which is **wrong**; the evidence
-says that no surge was checked (`TestSurgeFromLoki`).
+Loki has no traffic, so S6 also needs Prometheus. With Loki alone, a surge of the
+usual errors just after a harmless deploy is `UNKNOWN`: the deploy must **not**
+be blamed for errors that were there before it (ADR-0026). A deploy that brings a
+new error is still `OUR_SIDE / change`, medium (`TestSurgeFromLoki`).
 
 ### Status page and history notes
 
