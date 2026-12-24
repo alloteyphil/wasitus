@@ -54,8 +54,10 @@ while true; do
   case "$state" in
     passed) exit 0 ;;
     not-passed) exit 1 ;;
+    waiting) misses=0 ;;
     none | no-answer)
-      # The run may not be listed yet, or GitHub had a hiccup: try a few times.
+      # The run may not be listed yet, or GitHub had a hiccup: give up only
+      # after four of these in a row.
       misses=$((misses + 1))
       if ((misses >= 4)); then exit 1; fi
       ;;

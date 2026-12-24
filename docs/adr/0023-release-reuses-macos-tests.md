@@ -17,12 +17,13 @@ tag. Meanwhile the same commit had already passed the same tests on macOS in
    the tagged commit (`scripts/macos-passed.sh`). If so, the release does not
    run those tests again.
 2. Only runs on `main` count, from a push or the weekly schedule. A pull
-   request's run never does.
+   request's run never does. One pass is enough, even if another run on `main`
+   failed for the same commit.
 3. If that job is still queued or running, the release waits for it, up to 20
    minutes. Tags are often pushed seconds after a merge.
-4. Any other answer (failed, cancelled, no run, no reply from GitHub, waited too
-   long) means "not passed": the release runs the tests on macOS itself, as
-   before, and publishes only if they pass.
+4. Anything else (failed, cancelled, no run, no reply from GitHub, waited too
+   long, or the lookup job itself broke) means "not passed": the release runs
+   the tests on macOS itself, as before, and publishes only if they pass.
 5. The Linux tests still run in the release job every time.
 
 ## Consequences
@@ -33,5 +34,7 @@ tag. Meanwhile the same commit had already passed the same tests on macOS in
 - `main`'s run may be older than the tag, so a change in GitHub's macOS image
   since then is not covered. The binaries are cross-compiled on Linux, so that
   image does not affect what is published.
+- When merges come quickly, GitHub can drop `main`'s waiting CI run for a newer
+  one. Such a commit has no result to reuse, so its release runs the tests.
 - The lookup depends on the job's name. If it is renamed in `ci.yml` only, the
   release falls back to running the tests itself.
