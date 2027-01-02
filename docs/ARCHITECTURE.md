@@ -241,7 +241,7 @@ The verdict combines two kinds of evidence:
 | the errors before the window could not be read, traffic surged at a steady error rate, and a change would be blamed | `UNKNOWN`: a surge and a bad change cannot be told apart (ADR-0022) |
 | nothing compared the traffic (no source, it failed, or it had no data), and the errors of a kind not logged before the change are fewer than 3 or under 60%, or that is not known | `UNKNOWN` instead of blaming a change (ADR-0026) |
 | more errors in the window than the source may read | decided from the part read, at most `medium`, and the evidence says so (ADR-0022) |
-| the error source returns only logs, and the `code` errors no longer reach 60% once those that could be a provider's are left out (they name no host and say, for example, `ServiceUnavailable` or "timed out") | `UNKNOWN` instead of blaming a change (ADR-0024) |
+| the error source returns only logs, and the `code` errors no longer reach 60% once those that could be a provider's are left out (they name no host and say, for example, `ServiceUnavailable` or "timed out", or name a third party and only a 5xx, or say "Service Unavailable") | `UNKNOWN` instead of blaming a change (ADR-0024) |
 | the error source returns only logs, any verdict from error classes | at most `medium`: no client span shows who was called (ADR-0024) |
 | the window's error samples could not be read (query failed or timed out) | `UNKNOWN`, low confidence; partial counts are shown, not decided on |
 

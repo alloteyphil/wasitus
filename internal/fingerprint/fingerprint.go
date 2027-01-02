@@ -7,6 +7,7 @@ import (
 	"net"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -147,14 +148,28 @@ func (rs *RuleSet) classify(s Sample) (class Class, ruleID string, weak bool) {
 	return ClassCode, FallbackOurs, false
 }
 
-// maybeProvider reports whether s, which no rule matched, names no host and
-// would match a rule of another class if the host it called were a third
-// party: "context deadline exceeded" with no address. The outbound fallback
-// does not count, or every error without a host would.
+// maybeProvider reports whether s, which no rule matched, could be a
+// provider's failure:
+//   - it names a third-party host, and a 5xx or "Service Unavailable"
+//     (`Post "https://api.stripe.com/v1/charges": 502 Bad Gateway`);
+//   - it names no host and says "Service Unavailable", HTTP's text for a 503; or
+//   - it names no host, and would match a rule of another class if the host it
+//     called were a third party: "context deadline exceeded" with no address.
+//     The outbound fallback does not count, or every error without a host would.
+//
+// "Service Unavailable" is not a rule, because our own services say it too: it
+// is a reason to doubt, not evidence against a provider. When the last status
+// in the message is a 4xx, the call was rejected for what we sent, whatever
+// the wrapper around it says.
 func (rs *RuleSet) maybeProvider(s *Sample) bool {
 	in := rs.prepare(s)
+	status := lastMessageStatus(s.Message)
+	unavailable := strings.Contains(in.message, "service unavailable") && (status == 0 || status >= 500)
 	if in.peer != "" {
-		return false
+		return in.thirdParty && (status >= 500 || unavailable)
+	}
+	if unavailable {
+		return true
 	}
 	in.thirdParty = true
 	for i := range rs.rules {
@@ -257,6 +272,29 @@ func lastMessageHost(msg string) string {
 		return ""
 	}
 	return hostOf(host)
+}
+
+// messageStatus finds an HTTP status in free text, in the forms common clients
+// write: "HTTP 503", "HTTP/1.1 503", "status code: 503", "StatusCode=503", "HTTP
+// Error 503" (Python's urllib), "response code: 503" (Java, Node's got), "502 Bad
+// Gateway" (Go), "503 Server Error" (Python's requests), "protocol=h2, code=503"
+// (OkHttp) and "returned 503".
+var messageStatus = regexp.MustCompile(`(?i)\b(?:http(?:/[0-9.]+)?(?: error)?|status(?:[ _-]?code)?|response code|protocol=[^\s,]+, code)\\?["']?\s*[:=]?\s*([1-5][0-9]{2})\b|` +
+	`\b(?:returned|answered|responded with) ([45][0-9]{2})\b|` +
+	`\b([45][0-9]{2}) (?:(?:server|client|internal server) error|bad gateway|service unavailable|gateway time-?out|` +
+	`bad request|unauthorized|forbidden|not found|conflict|unprocessable (?:entity|content)|too many requests)\b`)
+
+// lastMessageStatus returns the last HTTP status named in msg, or 0. As for
+// hosts, the last one is the innermost call's: in "HTTP 502: mockpay rejected
+// the charge: HTTP 400" the provider answered 400, and the 502 is ours.
+func lastMessageStatus(msg string) int {
+	all := messageStatus.FindAllStringSubmatch(msg, -1)
+	if len(all) == 0 {
+		return 0
+	}
+	m := all[len(all)-1]
+	n, _ := strconv.Atoi(m[1] + m[2] + m[3]) // three digits: only one of them is not empty
+	return n
 }
 
 // hostOf reduces an address ("mockpay", "mockpay:8090", "[::1]:8080",
