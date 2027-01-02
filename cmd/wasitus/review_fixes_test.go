@@ -15,6 +15,7 @@ import (
 	"github.com/alloteyphil/wasitus/internal/config"
 	"github.com/alloteyphil/wasitus/internal/correlate"
 	"github.com/alloteyphil/wasitus/internal/event"
+	"github.com/alloteyphil/wasitus/internal/fingerprint"
 	"github.com/alloteyphil/wasitus/internal/traffic"
 	"github.com/alloteyphil/wasitus/internal/verdict"
 )
@@ -368,5 +369,108 @@ func TestGitHubEnvironmentsReachTheCollector(t *testing.T) {
 		if got := events[0].Attrs[correlate.AttrNotLive]; got != tt.notLive {
 			t.Errorf("environments %v: not live %q, want %q", tt.environments, got, tt.notLive)
 		}
+	}
+}
+
+// TestErrorHistoryKeepsTheFirstTime: an error seen before and after a change is
+// older than it, in whatever order the samples come.
+func TestErrorHistoryKeepsTheFirstTime(t *testing.T) {
+	early, late := blameT0.Add(-50*time.Minute), blameT0.Add(-time.Minute)
+	for _, times := range [][]time.Time{{early, late}, {late, early}} {
+		base := &baselineSamples{From: blameT0.Add(-time.Hour)}
+		for _, at := range times {
+			base.Samples = append(base.Samples, fingerprint.Sample{Time: at, Service: "orders-service", Message: "boom"})
+		}
+		h := errorHistory(true, base, event.Window{From: blameT0})
+		if got := h.First[verdict.ErrorKind{Service: "orders-service", Signature: "boom"}]; len(h.First) != 1 || !got.Equal(early) {
+			t.Errorf("samples at %v: first = %v, want only %v", times, h.First, early)
+		}
+	}
+}
+
+// halfReadTraffic is steady traffic whose baseline read fails after part of it.
+type halfReadTraffic struct{ err error }
+
+func (halfReadTraffic) Name() string { return "signoz" }
+
+func (h halfReadTraffic) TrafficBuckets(_ context.Context, w event.Window, step time.Duration) (map[string][]collector.TrafficBucket, []string, error) {
+	var out []collector.TrafficBucket
+	for at := w.From; at.Before(w.To); at = at.Add(step) {
+		out = append(out, collector.TrafficBucket{Start: at, Requests: 100, Errors: 1})
+	}
+	var err error
+	if w.From.Before(blameT0.Add(-time.Hour)) {
+		err = h.err
+	}
+	return map[string][]collector.TrafficBucket{"orders-service": out}, nil, err
+}
+
+// TestPartOfTheBaselineTrafficRulesOutNoSurge: traffic read before a failure
+// does not count as compared, so errors older than the deploy do not blame it
+// (ADR-0026).
+func TestPartOfTheBaselineTrafficRulesOutNoSurge(t *testing.T) {
+	win := event.Window{From: blameT0, To: blameT0.Add(30 * time.Minute)}
+	deploy := blameChange("deploy", "orders-service", "deploy", blameT0.Add(-2*time.Minute))
+	for _, tt := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"all read", nil, "OUR_SIDE / change"},
+		{"part read", errors.New("HTTP 500"), "UNKNOWN"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			src := analysisSources{Traffic: halfReadTraffic{tt.err}, Now: win.To, Errors: olderErrors{}}
+			got := analyzeIncident(context.Background(), src, runState{}, analysisConfig{Lookback: time.Hour}, nil, win, []event.Event{deploy})
+			if got.Decision == nil || got.Decision.Label() != tt.want {
+				t.Fatalf("verdict %+v, want %s", got.Decision, tt.want)
+			}
+		})
+	}
+}
+
+// olderErrors is one kind of error, every ten minutes before the deploy of the
+// tests above and every ten seconds after it. baseErr is returned with the
+// errors before the window.
+type olderErrors struct{ baseErr error }
+
+func (olderErrors) Name() string { return "signoz" }
+
+func (o olderErrors) ErrorSamples(_ context.Context, w event.Window) ([]collector.ErrorSample, []string, error) {
+	step, err := 10*time.Second, error(nil)
+	if w.From.Before(blameT0) {
+		step, err = 10*time.Minute, o.baseErr
+	}
+	var out []collector.ErrorSample
+	for at := w.From.Add(time.Second); at.Before(w.To); at = at.Add(step) {
+		out = append(out, collector.ErrorSample{ID: at.String(), Time: at, Service: "orders-service", Message: "boom"})
+	}
+	return out, nil, err
+}
+
+// TestTruncatedLookbackIsNamedWithoutTraffic: without traffic, the errors
+// before the window show which kinds are new, so the evidence says when only
+// part of them was read, and confidence is at most medium (ADR-0026).
+func TestTruncatedLookbackIsNamedWithoutTraffic(t *testing.T) {
+	win := event.Window{From: blameT0, To: blameT0.Add(30 * time.Minute)}
+	deploy := blameChange("deploy", "orders-service", "deploy", blameT0.Add(8*time.Minute))
+	for _, tt := range []struct {
+		name string
+		err  error
+		conf verdict.Confidence
+	}{
+		{"all read", nil, verdict.ConfidenceHigh},
+		{"part read", collector.ErrTruncated, verdict.ConfidenceMedium},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			src := analysisSources{Now: win.To, Errors: reviewErrors{sample: collector.ErrorSample{Message: "boom"}, n: 200, baseErr: tt.err}}
+			got := analyzeIncident(context.Background(), src, runState{}, analysisConfig{Lookback: time.Hour}, nil, win, []event.Event{deploy}).Decision
+			if got == nil || got.Label() != "OUR_SIDE / change" || got.Confidence != tt.conf {
+				t.Fatalf("verdict %+v, want OUR_SIDE / change at %s", got, tt.conf)
+			}
+			if named := strings.Contains(strings.Join(got.Evidence, "\n"), "too many errors before the window"); named != (tt.err != nil) {
+				t.Errorf("partial read named: %v, evidence %q", named, got.Evidence)
+			}
+		})
 	}
 }
