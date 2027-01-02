@@ -128,7 +128,8 @@
 //     client call, code otherwise.
 //   - Errors that may be a provider's. Report.MaybeProvider counts the code
 //     samples that a known third-party host would have made another class,
-//     and those that name a third party and a 5xx but no words a rule knows.
+//     those that name a third party and a 5xx but no words a rule knows, and
+//     those that say "Service Unavailable", which our own services say too.
 //     With client spans it needs no action; a caller whose samples are only
 //     logs must not blame our side for them (ADR-0024). A bare status
 //     with no host ("HTTP 503") is not counted: it does not say whose it is.

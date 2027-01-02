@@ -474,3 +474,38 @@ func TestTruncatedLookbackIsNamedWithoutTraffic(t *testing.T) {
 		})
 	}
 }
+
+// mixedErrors is 60 samples of ours from 10 minutes into the window, and one
+// timeout of a call to a provider.
+type mixedErrors struct{ ours collector.ErrorSample }
+
+func (mixedErrors) Name() string { return "signoz" }
+
+func (m mixedErrors) ErrorSamples(_ context.Context, w event.Window) ([]collector.ErrorSample, []string, error) {
+	if w.From.Before(blameT0) {
+		return nil, nil, nil
+	}
+	out := []collector.ErrorSample{{ID: "provider", Service: "orders-service", Time: blameT0.Add(11 * time.Minute), Outbound: true,
+		ServerAddress: "api.acme.com", Message: "context deadline exceeded"}}
+	for i := range 60 {
+		s := m.ours
+		s.ID, s.Service, s.Time = fmt.Sprint(i), "orders-service", blameT0.Add(10*time.Minute+time.Duration(i)*time.Second)
+		out = append(out, s)
+	}
+	return out, nil, nil
+}
+
+// TestOwnServiceUnavailableIsNotAProviders: our own services say "Service
+// Unavailable" too, so one provider error next to it does not make it theirs.
+func TestOwnServiceUnavailableIsNotAProviders(t *testing.T) {
+	deploy := blameChange("deploy", "orders-service", "deploy", blameT0.Add(8*time.Minute))
+	for name, ours := range map[string]collector.ErrorSample{
+		"our own answer":          {HTTPStatus: 503, Message: "503 Service Unavailable"},
+		"a call to our own host":  {HTTPStatus: 503, Message: `Get "http://wallet-service:8080/pay": 503 Service Unavailable`},
+		"around a provider's 400": {HTTPStatus: 503, Message: `503 Service Unavailable: Post "https://api.acme.com/v1/charges": 400 Bad Request`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wantBlamed(t, *reviewRun(t, mixedErrors{ours}, deploy).Decision, "deploy")
+		})
+	}
+}

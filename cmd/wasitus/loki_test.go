@@ -359,8 +359,11 @@ func TestProviderStatusFromLoki(t *testing.T) {
 		{"Go's status text and peer_field", "charge failed: 502 Bad Gateway", "api.acme.com", "UNKNOWN low", unclear},
 		{"a gateway timeout and a URL", `Post "https://api.acme.com/v1/charges": 504 Gateway Timeout`, "", "UNKNOWN low", unclear},
 		{"words, no host", "charge failed: HTTP 503 Service Unavailable", "", "UNKNOWN low", unclear},
-		{"words and peer_field", "charge failed: HTTP 503 Service Unavailable", "api.acme.com", "EXTERNAL / dependency medium", "was not blamed"},
-		{"words and a URL", "503 Server Error: Service Unavailable for url: https://api.acme.com/v1/charges", "", "EXTERNAL / dependency medium", "was not blamed"},
+		{"words and peer_field", "charge failed: HTTP 503 Service Unavailable", "api.acme.com", "UNKNOWN low", unclear},
+		{"words and a URL", "503 Server Error: Service Unavailable for url: https://api.acme.com/v1/charges", "", "UNKNOWN low", unclear},
+		{"Python's urllib and peer_field", "charge failed: HTTP Error 502: Bad Gateway", "api.acme.com", "UNKNOWN low", unclear},
+		{"Java's URL connection", "Server returned HTTP response code: 503 for URL: https://api.acme.com/v1/charges", "", "UNKNOWN low", unclear},
+		{"our 503 around a request the provider rejected", "HTTP 503 Service Unavailable: charge rejected: HTTP 400", "api.acme.com", "OUR_SIDE / change medium", "Deployed"},
 		{"the provider rejected our request", "HTTP 502: charge rejected: HTTP 400", "api.acme.com", "OUR_SIDE / change medium", "Deployed"},
 		// The known limit: nothing says that anyone else was involved.
 		{"a bare status alone", "charge failed: HTTP 503", "", "OUR_SIDE / change medium", "Deployed"},

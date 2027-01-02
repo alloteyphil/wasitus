@@ -227,28 +227,37 @@ release candidate, so it is not a target yet.
 ## Amendment, 2 Jan 2027: a 5xx that names a provider
 
 The review of the v0.4.0 release found that a provider's outage could be blamed
-on a deploy also when the log named the provider. Two causes, two changes:
+on a deploy also when the log named the provider. Two more kinds of `code` error
+now count as errors that could be a provider's (verdict rule 1 above):
 
-1. **"Service Unavailable" with a space matched no rule.** It is HTTP's own text
-   for a 503, and what Go and Python write. It now counts the same as
-   `ServiceUnavailable`, in both rules: `dependency` next to a third party's
-   host, otherwise only with corroboration (ADR-0010). This applies to SigNoz
-   too.
-2. **A 5xx in a message that names a third party, with no words a rule knows, is
-   now an error that could be a provider's** (verdict rule 1 above). The result
-   is `UNKNOWN`, not `EXTERNAL`: the status may still be the one we answered
-   with. Only a status in the message counts, and the last one decides, as for
-   hosts: in `HTTP 502: charge rejected: HTTP 400` the provider rejected what we
-   sent, so it stays ours. This changes verdicts from logs only.
+1. **A 5xx in a message that names a third party**, in the message or through
+   `peer_field`, with no words a rule knows.
+2. **"Service Unavailable" with a space**, unless it names one of our own hosts.
+   It is HTTP's own text for a 503, and only `ServiceUnavailable` was known.
+
+Only a status in the message counts, and the last one decides, as for hosts: in
+`HTTP 503 Service Unavailable: charge rejected: HTTP 400` the provider rejected
+what we sent, so it stays ours.
 
 | Logged just after a harmless deploy | Before | Now |
 |---|---|---|
-| `Post "https://<provider>/...": HTTP 503` | `OUR_SIDE / change` | `UNKNOWN` |
-| `HTTP 503` or `502 Bad Gateway`, with `peer_field` | `OUR_SIDE / change` | `UNKNOWN` |
-| `HTTP 503 Service Unavailable`, no host | `OUR_SIDE / change` | `UNKNOWN` |
-| `HTTP 503 Service Unavailable`, with a host or `peer_field` | `OUR_SIDE / change` | `EXTERNAL / dependency` |
+| `HTTP 503` or `502 Bad Gateway`, with a host or `peer_field` | `OUR_SIDE / change` | `UNKNOWN` |
+| `503 Service Unavailable`, with or without a host | `OUR_SIDE / change` | `UNKNOWN` |
 | `HTTP 503` or `502 Bad Gateway`, no host | `OUR_SIDE / change` | the same: the known limit |
 
-The cost: when our own deploy makes calls to a provider fail with a 5xx, and
-only logs say so, the verdict is now `UNKNOWN`. So is our own service saying
-only "Service Unavailable". Abstaining is the cheaper mistake.
+Classes do not change, so verdicts with SigNoz do not either.
+
+**Rejected: make "Service Unavailable" a `dependency` rule**, as
+`ServiceUnavailable` is. That would give `EXTERNAL` when the host is named. But
+our own services write the same words. In the review, 60 of our own
+`503 Service Unavailable` after a bad deploy, next to one timeout of a provider,
+became `EXTERNAL / dependency` at high, also with SigNoz.
+
+The costs and limits:
+
+- When our own deploy makes calls to a provider fail with a 5xx, or our own
+  service says only "Service Unavailable", logs alone now give `UNKNOWN`.
+- A status is found only in the forms `messageStatus` lists. In any other form,
+  the error still counts as ours.
+- The inner call is not always written last: `HTTP 503; answered HTTP 400` reads
+  our 400 as the provider's, so it counts as ours.
