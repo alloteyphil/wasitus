@@ -7,6 +7,7 @@ import (
 	"net"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -147,14 +148,17 @@ func (rs *RuleSet) classify(s Sample) (class Class, ruleID string, weak bool) {
 	return ClassCode, FallbackOurs, false
 }
 
-// maybeProvider reports whether s, which no rule matched, names no host and
-// would match a rule of another class if the host it called were a third
-// party: "context deadline exceeded" with no address. The outbound fallback
-// does not count, or every error without a host would.
+// maybeProvider reports whether s, which no rule matched, could be a
+// provider's failure:
+//   - it names a third-party host and a 5xx, but no words that say who failed
+//     (`Post "https://api.stripe.com/v1/charges": HTTP 503`); or
+//   - it names no host, and would match a rule of another class if the host it
+//     called were a third party: "context deadline exceeded" with no address.
+//     The outbound fallback does not count, or every error without a host would.
 func (rs *RuleSet) maybeProvider(s *Sample) bool {
 	in := rs.prepare(s)
 	if in.peer != "" {
-		return false
+		return in.thirdParty && lastMessageStatus(s.Message) >= 500
 	}
 	in.thirdParty = true
 	for i := range rs.rules {
@@ -257,6 +261,25 @@ func lastMessageHost(msg string) string {
 		return ""
 	}
 	return hostOf(host)
+}
+
+// messageStatus finds an HTTP status in free text: "HTTP 503",
+// "HTTP/1.1 503", "status code: 503", "StatusCode=503", and "503 Server
+// Error", as Python's requests writes it.
+var messageStatus = regexp.MustCompile(`(?i)\b(?:http(?:/[0-9.]+)?|status(?:[ _-]?code)?)\\?["']?\s*[:=]?\s*([1-5][0-9]{2})\b|` +
+	`\b([45][0-9]{2}) (?:server|client) error\b`)
+
+// lastMessageStatus returns the last HTTP status named in msg, or 0. As for
+// hosts, the last one is the innermost call's: in "HTTP 502: mockpay rejected
+// the charge: HTTP 400" the provider answered 400, and the 502 is ours.
+func lastMessageStatus(msg string) int {
+	all := messageStatus.FindAllStringSubmatch(msg, -1)
+	if len(all) == 0 {
+		return 0
+	}
+	m := all[len(all)-1]
+	n, _ := strconv.Atoi(m[1] + m[2]) // three digits, and one of the two is empty
+	return n
 }
 
 // hostOf reduces an address ("mockpay", "mockpay:8090", "[::1]:8080",

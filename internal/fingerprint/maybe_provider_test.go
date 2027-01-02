@@ -30,6 +30,15 @@ func TestMaybeProvider(t *testing.T) {
 		{"a panic is ours", []Sample{{Message: "runtime error: index out of range [3]"}}, 0},
 		{"a plain failure is ours", []Sample{{HTTPStatus: 500, Message: "could not save the order"}}, 0},
 		{"a bare status says nothing", []Sample{{HTTPStatus: 503, Message: "HTTP 503"}}, 0},
+		{"a bare status from a provider's URL", []Sample{{Message: `Post "https://api.acme.com/v1/charges": HTTP 503`}}, 1},
+		{"a bare status with a peer", []Sample{{Message: "charge failed: status code: 500", Peer: "Acme Payments"}}, 1},
+		{"a bare status from our host", []Sample{{Message: `Get "http://wallet-service:8080": HTTP 503`}}, 0},
+		{"a bare status with our peer", []Sample{{Message: "charge failed: HTTP 503", Peer: "wallet-service"}}, 0},
+		{"a provider that rejected our request", []Sample{{Message: "HTTP 502: charge rejected: HTTP 400", Peer: "api.acme.com"}}, 0},
+		{"only the status we answered with", []Sample{{HTTPStatus: 502, Message: "could not save the order", Peer: "api.acme.com"}}, 0},
+		{"the words of a 503 with no host", []Sample{{Message: "HTTP 503 Service Unavailable"}}, 1},
+		{"the words of a 503 from a provider are not code", []Sample{
+			{Message: "503 Server Error: Service Unavailable for url: https://api.acme.com/v1/charges"}}, 0},
 		{"a timeout with no host", []Sample{{Message: "charge: context deadline exceeded"}}, 1},
 		{"a refused connection with no host", []Sample{{Message: "dial tcp: connection refused"}}, 1},
 		{"a timeout calling our host", []Sample{{Message: `Get "http://wallet-service:8080": context deadline exceeded`}}, 0},
@@ -58,5 +67,28 @@ func TestMaybeProvider(t *testing.T) {
 				t.Errorf("MaybeProvider = %d (%d over the groups), want %d", got, perGroup, tt.want)
 			}
 		})
+	}
+}
+
+// TestLastMessageStatus: the last status in a message is the innermost call's.
+func TestLastMessageStatus(t *testing.T) {
+	for msg, want := range map[string]int{
+		"":                             0,
+		"could not save 503 orders":    0,
+		"HTTP 503":                     503,
+		"http/1.1 502 Bad Gateway":     502,
+		"HTTP 5030":                    0,
+		"unexpected status 504":        504,
+		"status code: 500":             500,
+		"StatusCode=503, RequestID: 1": 503,
+		`{"status":503}`:               503,
+		`{\"status_code\": 503}`:       503,
+		"500 Server Error: for url: https://api.acme.com": 500,
+		"HTTP 502: charge rejected: HTTP 400":             400,
+		"http://api.acme.com:500/x":                       0,
+	} {
+		if got := lastMessageStatus(msg); got != want {
+			t.Errorf("lastMessageStatus(%q) = %d, want %d", msg, got, want)
+		}
 	}
 }

@@ -127,10 +127,11 @@
 //     fall back to the outbound rule: dependency when the sample is a
 //     client call, code otherwise.
 //   - Errors that may be a provider's. Report.MaybeProvider counts the code
-//     samples that a known third-party host would have made another class.
+//     samples that a known third-party host would have made another class,
+//     and those that name a third party and a 5xx but no words a rule knows.
 //     With client spans it needs no action; a caller whose samples are only
 //     logs must not blame our side for them (ADR-0024). A bare status
-//     ("HTTP 503") is not counted: it does not say whose it is.
+//     with no host ("HTTP 503") is not counted: it does not say whose it is.
 //   - Who a log says it called. Sample.Peer is used for third_party when the
 //     message names no host. The sample is still not a client call: the status
 //     in a log is often the one we answered with, so rules that need outbound

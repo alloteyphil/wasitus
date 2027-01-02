@@ -166,6 +166,7 @@
       - {outbound: true, third_party: true, http_status: 504}
       # The provider's word with the provider's address in the message.
       - {third_party: true, message_contains: "ServiceUnavailable"}
+      - {third_party: true, message_contains: "Service Unavailable"}   # HTTP's own text for a 503
 
 - id: dependency-timeout
   class: dependency
@@ -250,3 +251,4 @@
   match:
     any:
       - message_contains: "ServiceUnavailable"
+      - message_contains: "Service Unavailable"

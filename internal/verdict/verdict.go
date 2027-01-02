@@ -764,8 +764,8 @@ func decideCodeClass(
 	}
 	// The surge rule leaves these errors out too, so its line needs this one.
 	if notRuledOut || surgeLine != "" && in.NoClientSpans && in.Errors.MaybeProvider > 0 {
-		ev = append(ev, fmt.Sprintf("%d of %d errors could be a provider's: they come from logs that do not say who was called, "+
-			"so no change is blamed (to settle it, log the host of each failed call, or name the field that holds it in sources.loki.peer_field)",
+		ev = append(ev, fmt.Sprintf("%d of %d errors could be a provider's: they come from logs that do not say whose failure it was, "+
+			"so no change is blamed (to settle it, log the error's words and the host of each failed call, or name the field that holds the host in sources.loki.peer_field)",
 			in.Errors.MaybeProvider, in.Errors.Total))
 	}
 	return Result{

@@ -341,3 +341,43 @@ func TestLokiCredentials(t *testing.T) {
 		})
 	}
 }
+
+// TestProviderStatusFromLoki: a provider's outage just after a harmless deploy
+// is not blamed on the deploy when the logs name the provider, or say "Service
+// Unavailable", however little else they say (ADR-0024).
+func TestProviderStatusFromLoki(t *testing.T) {
+	from := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
+	changes := filepath.Join(t.TempDir(), "changes.yaml")
+	write(t, changes, "- {time: \"2026-11-26T08:59:30Z\", kind: change, service: wallet-service, title: Deployed wallet-service v1.4.1}\n")
+	const unclear = "150 of 150 errors could be a provider's"
+	for _, tt := range []struct {
+		name, line, peer string
+		want, evidence   string
+	}{
+		{"a bare status and a URL", `Post "https://api.acme.com/v1/charges": HTTP 503`, "", "UNKNOWN low", unclear},
+		{"a bare status and peer_field", "charge failed: HTTP 503", "api.acme.com", "UNKNOWN low", unclear},
+		{"words, no host", "charge failed: HTTP 503 Service Unavailable", "", "UNKNOWN low", unclear},
+		{"words and peer_field", "charge failed: HTTP 503 Service Unavailable", "api.acme.com", "EXTERNAL / dependency medium", "was not blamed"},
+		{"words and a URL", "503 Server Error: Service Unavailable for url: https://api.acme.com/v1/charges", "", "EXTERNAL / dependency medium", "was not blamed"},
+		{"the provider rejected our request", "HTTP 502: charge rejected: HTTP 400", "api.acme.com", "OUR_SIDE / change medium", "Deployed"},
+		// The known limit: nothing says that anyone else was involved.
+		{"a bare status alone", "charge failed: HTTP 503", "", "OUR_SIDE / change medium", "Deployed"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			labels := map[string]string{"service_name": "wallet-service", "detected_level": "error"}
+			if tt.peer != "" {
+				labels["peer_service"] = tt.peer
+			}
+			f := &fakeLoki{streams: []lokiStream{errorLogs(labels, tt.line, from.Add(3*time.Second), from.Add(15*time.Minute), 6*time.Second)}}
+			cfg := lokiConfig(t, f, "    peer_field: peer_service\n") + "  changes_file: " + strconv.Quote(changes) + "\n"
+			code, got, errOut := runPrometheusTimeline(t, cfg)
+			if code != exitOK || got.Verdict == nil {
+				t.Fatalf("exit %d, stderr %q", code, errOut)
+			}
+			evidence := strings.Join(got.Verdict.Evidence, "\n")
+			if v := got.Verdict.Label + " " + got.Verdict.Confidence; v != tt.want || !strings.Contains(evidence, tt.evidence) {
+				t.Errorf("got %s, want %s with %q in:\n%s", v, tt.want, tt.evidence, evidence)
+			}
+		})
+	}
+}
