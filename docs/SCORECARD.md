@@ -12,7 +12,7 @@
   (commit `80d557d`) and on 23 Dec for v0.3.1 (commit `227ad80`), and after those
   of [ADR-0024](adr/0024-loki-errors.md) and
   [ADR-0026](adr/0026-older-errors-without-traffic.md), on 2 Jan for v0.4.0
-  (commit `0728470`). Every verdict and confidence is the same
+  (commit `280398e`). Every verdict and confidence is the same
   ([scorecard](../bench/postmortems/results/scorecard.md)).
 - **OpenTelemetry Demo 3.1.0, pass 2:** 12 flag attempts, each re-scored with
   and without its flag flips in the change log after
@@ -108,7 +108,7 @@ kept separate and are not in the combined totals.
   verdicts come from commit `bce2269` (5 Dec), before ADR-0022 changed which
   evidence may decide a verdict. Re-scoring them needs the bench's stored
   SigNoz data, not only the files in this repository. The exception is
-  `homepage-flood.r1`, kept as an evidence bundle: replayed with `0728470` it
+  `homepage-flood.r1`, kept as an evidence bundle: replayed with `280398e` it
   still gives `EXTERNAL/traffic` (medium). The combined row therefore mixes
   two builds.
 - **Six postmortem bundles were edited after they were first scored**, when

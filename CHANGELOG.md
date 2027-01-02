@@ -41,10 +41,13 @@ prints a report as one Slack message.
 ### Known limits
 - Without request counts, a traffic surge that causes a new kind of error just
   after a harmless deploy is still blamed on the deploy, at medium.
-- With Loki, a provider's outage that is logged only as a bare status
-  (`HTTP 503`, with no words such as "Service Unavailable") counts as our own
-  error, even when the host is named or `peer_field` is set. A deploy just before
-  it can be blamed, at medium (ADR-0024).
+- With Loki, a provider's outage that is logged only as a status (`HTTP 503`,
+  `502 Bad Gateway`) counts as our own error when neither the message nor
+  `peer_field` names the host, or when the status is in a form wasitus does not
+  read. A deploy just before it can be blamed, at medium. With the host named,
+  the verdict is `UNKNOWN` (ADR-0024).
+- From logs alone, some failures of our own are `UNKNOWN` too, such as a service
+  that logs only "Service Unavailable" after a bad deploy (ADR-0024).
 - v0.3.1 and older cannot read an evidence bundle recorded from Loki.
 
 ## [0.3.1] - 2026-12-23
