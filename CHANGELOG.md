@@ -41,6 +41,10 @@ prints a report as one Slack message.
 ### Known limits
 - Without request counts, a traffic surge that causes a new kind of error just
   after a harmless deploy is still blamed on the deploy, at medium.
+- With Loki, a provider's outage that is logged only as a bare status
+  (`HTTP 503`, with no words such as "Service Unavailable") counts as our own
+  error, even when the host is named or `peer_field` is set. A deploy just before
+  it can be blamed, at medium (ADR-0024).
 - v0.3.1 and older cannot read an evidence bundle recorded from Loki.
 
 ## [0.3.1] - 2026-12-23
