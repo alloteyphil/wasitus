@@ -9,16 +9,16 @@ your observability and change data, then tells you where the evidence points:
 
 It is read-only, runs on your own machine, and sends your data nowhere.
 
-> **Status: v0.3.1 shipped.** Install via Homebrew or
-> [GitHub Releases](https://github.com/alloteyphil/wasitus/releases/tag/v0.3.1).
+> **Status: v0.4.0 shipped.** Install via Homebrew or
+> [GitHub Releases](https://github.com/alloteyphil/wasitus/releases/tag/v0.4.0).
 > `wasitus` collects signals from SigNoz (alerts, error spans/logs, request-rate
-> traffic) and/or Prometheus (alert history, traffic), Grafana Loki (error logs;
-> newer than v0.3.1), GitHub (merged PRs, deployments, releases), a local changes
+> traffic) and/or Prometheus (alert history, traffic), Grafana Loki (error logs),
+> GitHub (merged PRs, deployments, releases), a local changes
 > file, providers' status pages,
 > certificate/domain/credential expiry checks and dependency probes, then
 > fingerprints errors, checks for traffic spikes, correlates recent
-> changes, and produces a deterministic verdict in table, Markdown, or JSON
-> format, with emails, phone and card numbers and tokens redacted by default. All
+> changes, and produces a deterministic verdict in table, Markdown, JSON or
+> Slack format, with emails, phone and card numbers and tokens redacted by default. All
 > 8/8 synthetic staged scenarios in
 > [docs/SCENARIOS.md](docs/SCENARIOS.md) pass in CI, and the
 > [v0.3 scorecard](docs/SCORECARD.md) reports its verdicts on OpenTelemetry
@@ -31,7 +31,7 @@ It is read-only, runs on your own machine, and sends your data nowhere.
 **Go (1.22+):**
 
 ```
-go install github.com/alloteyphil/wasitus/cmd/wasitus@v0.3.1
+go install github.com/alloteyphil/wasitus/cmd/wasitus@v0.4.0
 wasitus version
 ```
 
@@ -203,8 +203,6 @@ environment variables (`bearer_token_env`, or `basic_auth.password_env`), and
 only the read-only `query_range` endpoint is called.
 
 ### Grafana Loki
-
-*Newer than v0.3.1: until the next release, build from source.*
 
 `sources.loki` reads error logs from Grafana Loki 3, so you can get account,
 rate-limit, expiry, dependency and code verdicts without SigNoz
