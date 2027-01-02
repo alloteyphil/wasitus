@@ -189,7 +189,7 @@ flowchart LR
 | **v0.1** (shipped) | Prove the thesis | SigNoz (alerts+errors+traffic) + GitHub + changes file | Stranger installs and reproduces a verdict |
 | **v0.2** | Reach Prometheus shops + cheap externals | **Prometheus** (traffic + alert history from the `ALERTS` series; [ADR-0012](adr/0012-prometheus-source.md)); status-page JSON; cert/domain/token expiry checks; synthetic dependency probes | Non-SigNoz config documented; ≥1 traffic/alert scenario + ≥2 EXTERNAL scenarios green in CI |
 | **v0.3** (scored Dec 2026) | Prove it on incidents we did not stage | No new backend. Score verdicts against incidents whose cause was settled without wasitus (see §5c) | Published scorecard: ≥20 scored incidents from at least two of the §5c sources; wrong-side rate and UNKNOWN rate reported; every wrong-side verdict has a write-up and a regression fixture |
-| **v0.4** | Fingerprints without SigNoz | **Grafana Loki** and/or **OTLP/HTTP** error logs/spans (errors capability); Slack Markdown output | S2/S3-style EXTERNAL class from non-SigNoz errors in CI |
+| **v0.4** (done Jan 2027) | Fingerprints without SigNoz | **Grafana Loki** and/or **OTLP/HTTP** error logs/spans (errors capability); Slack Markdown output | S2/S3-style EXTERNAL class from non-SigNoz errors in CI |
 | **v0.5** | Commercial / cloud reach | **Datadog** collector (subset OK); AWS Health + CloudTrail | Datadog quickstart; S7-style red herring still passes with cloud noise |
 | **v1.0** | Agent- and team-ready | Optional third backend (e.g. New Relic or Elastic) only if demanded; opt-in AI summary (cannot change verdict); MCP server | All prior scenario contracts still pass; summary cites evidence only |
 
@@ -326,8 +326,8 @@ above.
 | Certificate, domain and token expiry checks | v0.2 | Common EXTERNAL cause; backend-agnostic |
 | Synthetic dependency probes | v0.2 | Provider outages with no status page |
 | Real-incident scorecard (shadow mode, OpenTelemetry Demo, public postmortems; §5c) | v0.3 | Shows whether verdicts are right outside our own lab |
-| Grafana Loki and/or OTLP errors collector | v0.4 | Fingerprinting without SigNoz |
-| Slack (or chat) Markdown output | v0.4 | Teams live there during incidents |
+| Grafana Loki errors collector (done; no OTLP receiver, [ADR-0024](adr/0024-loki-errors.md)) | v0.4 | Fingerprinting without SigNoz |
+| Slack output (done; [ADR-0025](adr/0025-slack-output.md)) | v0.4 | Teams live there during incidents |
 | Datadog collector | v0.5 | Commercial reach |
 | AWS Health + CloudTrail collectors | v0.5 | Cloud outages and config changes |
 | New Relic / Elastic (if demand) | v1.0 | Extra backend only when justified |

@@ -9,16 +9,16 @@ your observability and change data, then tells you where the evidence points:
 
 It is read-only, runs on your own machine, and sends your data nowhere.
 
-> **Status: v0.3.1 shipped.** Install via Homebrew or
-> [GitHub Releases](https://github.com/alloteyphil/wasitus/releases/tag/v0.3.1).
+> **Status: v0.4.0 shipped.** Install via Homebrew or
+> [GitHub Releases](https://github.com/alloteyphil/wasitus/releases/tag/v0.4.0).
 > `wasitus` collects signals from SigNoz (alerts, error spans/logs, request-rate
-> traffic) and/or Prometheus (alert history, traffic), Grafana Loki (error logs;
-> newer than v0.3.1), GitHub (merged PRs, deployments, releases), a local changes
+> traffic) and/or Prometheus (alert history, traffic), Grafana Loki (error logs),
+> GitHub (merged PRs, deployments, releases), a local changes
 > file, providers' status pages,
 > certificate/domain/credential expiry checks and dependency probes, then
 > fingerprints errors, checks for traffic spikes, correlates recent
-> changes, and produces a deterministic verdict in table, Markdown, or JSON
-> format, with emails, phone and card numbers and tokens redacted by default. All
+> changes, and produces a deterministic verdict in table, Markdown, JSON or
+> Slack format, with emails, phone and card numbers and tokens redacted by default. All
 > 8/8 synthetic staged scenarios in
 > [docs/SCENARIOS.md](docs/SCENARIOS.md) pass in CI, and the
 > [v0.3 scorecard](docs/SCORECARD.md) reports its verdicts on OpenTelemetry
@@ -31,7 +31,7 @@ It is read-only, runs on your own machine, and sends your data nowhere.
 **Go (1.22+):**
 
 ```
-go install github.com/alloteyphil/wasitus/cmd/wasitus@v0.3.1
+go install github.com/alloteyphil/wasitus/cmd/wasitus@v0.4.0
 wasitus version
 ```
 
@@ -204,8 +204,6 @@ only the read-only `query_range` endpoint is called.
 
 ### Grafana Loki
 
-*Newer than v0.3.1: until the next release, build from source.*
-
 `sources.loki` reads error logs from Grafana Loki 3, so you can get account,
 rate-limit, expiry, dependency and code verdicts without SigNoz
 ([ADR-0024](docs/adr/0024-loki-errors.md)):
@@ -230,7 +228,9 @@ sources:
 - **Log who you called.** A log line, unlike a trace, does not show which host a
   failed call went to. If your messages do not name it, set `peer_field` to the
   log field that holds the provider's host or name. Without either, an outage
-  that reads only as "service unavailable" is `UNKNOWN`. Do not use
+  that reads only as "service unavailable" is `UNKNOWN`. With one, the code
+  `ServiceUnavailable` is the provider's, but HTTP's own words "Service
+  Unavailable" stay `UNKNOWN`, because your services write them too. Do not use
   `server.address`: on an inbound request that is your own address.
   An outage logged only as `HTTP 503` or `502 Bad Gateway` is worse: without the
   host it counts as your own error, and a deploy just before it can be blamed.

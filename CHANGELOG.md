@@ -6,6 +6,50 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-02
+
+Verdicts without SigNoz: wasitus can read error logs from Grafana Loki. It also
+prints a report as one Slack message.
+
+### Added
+- Grafana Loki 3 as a source of errors, `sources.loki`
+  ([ADR-0024](docs/adr/0024-loki-errors.md)). It gives account, rate-limit,
+  expiry, dependency and code verdicts from logs. It is read-only, needs no
+  SigNoz, and cannot be configured together with it. Add Prometheus too if you
+  can: Loki has no request counts. Tested with Loki 3.7.11 on one machine, not
+  with Grafana Cloud or a very large Loki.
+- `sources.loki.peer_field` names the log field that holds the host or provider
+  a failed call went to. Without it, or the host in the message, a provider's
+  outage is often `UNKNOWN`.
+- `--format slack` for `timeline` and `replay`: the verdict, its reasons, the
+  timeline and the main error groups as one message of at most 4,000
+  characters. wasitus prints it and never posts it
+  ([ADR-0025](docs/adr/0025-slack-output.md)). Not yet tried in a real Slack
+  workspace.
+
+### Changed
+- When nothing compared the traffic (no traffic source, it failed, or it had no
+  data), a change is blamed only for errors that are new since it. Otherwise the
+  verdict is `UNKNOWN`, because a traffic surge makes older errors grow too
+  ([ADR-0026](docs/adr/0026-older-errors-without-traffic.md)). This can also
+  change a verdict with SigNoz, when its traffic cannot be read or is empty.
+- The evidence says so when no traffic source is configured and a surge was
+  therefore not checked.
+- Verdicts from logs alone claim less: at most medium confidence, and no change
+  is blamed when too many of the errors could be a provider's (ADR-0024).
+
+### Known limits
+- Without request counts, a traffic surge that causes a new kind of error just
+  after a harmless deploy is still blamed on the deploy, at medium.
+- With Loki, a provider's outage that is logged only as a status (`HTTP 503`,
+  `502 Bad Gateway`) counts as our own error when neither the message nor
+  `peer_field` names the host, or when the status is in a form wasitus does not
+  read. A deploy just before it can be blamed, at medium. With the host named,
+  the verdict is `UNKNOWN` (ADR-0024).
+- From logs alone, some failures of our own are `UNKNOWN` too, such as a service
+  that logs only "Service Unavailable" after a bad deploy (ADR-0024).
+- v0.3.1 and older cannot read an evidence bundle recorded from Loki.
+
 ## [0.3.1] - 2026-12-23
 
 Corrections from a review of the whole codebase: some verdicts could blame the
@@ -427,7 +471,8 @@ wasitus can now reach an `EXTERNAL` verdict without SigNoz.
   scenario test suite (`testdata/scenarios/S1`–`S8`) verifying 8/8 staged
   incidents in CI.
 
-[Unreleased]: https://github.com/alloteyphil/wasitus/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/alloteyphil/wasitus/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/alloteyphil/wasitus/releases/tag/v0.4.0
 [0.3.1]: https://github.com/alloteyphil/wasitus/releases/tag/v0.3.1
 [0.3.0]: https://github.com/alloteyphil/wasitus/releases/tag/v0.3.0
 [0.2.0]: https://github.com/alloteyphil/wasitus/releases/tag/v0.2.0
