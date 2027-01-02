@@ -232,10 +232,9 @@ sources:
   log field that holds the provider's host or name. Without either, an outage
   that reads only as "service unavailable" is `UNKNOWN`. Do not use
   `server.address`: on an inbound request that is your own address.
-- **Log the error's words, not only its status.** A bare `HTTP 503` that names
-  neither a host nor a provider counts as your own error, and a deploy just
-  before it can be blamed. With the provider named it is `UNKNOWN`; with "Service
-  Unavailable" too, it is the provider's.
+  An outage logged only as `HTTP 503` or `502 Bad Gateway` is worse: without the
+  host it counts as your own error, and a deploy just before it can be blamed.
+  With the host it is `UNKNOWN`.
 - **Confidence is at most medium** for a verdict that rests on the errors,
   because logs prove less than traces. A surge that Prometheus shows can still be
   high.

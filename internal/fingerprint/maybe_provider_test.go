@@ -31,6 +31,8 @@ func TestMaybeProvider(t *testing.T) {
 		{"a plain failure is ours", []Sample{{HTTPStatus: 500, Message: "could not save the order"}}, 0},
 		{"a bare status says nothing", []Sample{{HTTPStatus: 503, Message: "HTTP 503"}}, 0},
 		{"a bare status from a provider's URL", []Sample{{Message: `Post "https://api.acme.com/v1/charges": HTTP 503`}}, 1},
+		{"a status and its words from a provider's URL", []Sample{{Message: `Post "https://api.acme.com/v1/charges": 502 Bad Gateway`}}, 1},
+		{"a status and its words with no host", []Sample{{Message: "charge failed: 502 Bad Gateway"}}, 0},
 		{"a bare status with a peer", []Sample{{Message: "charge failed: status code: 500", Peer: "Acme Payments"}}, 1},
 		{"a bare status from our host", []Sample{{Message: `Get "http://wallet-service:8080": HTTP 503`}}, 0},
 		{"a bare status with our peer", []Sample{{Message: "charge failed: HTTP 503", Peer: "wallet-service"}}, 0},
@@ -83,9 +85,13 @@ func TestLastMessageStatus(t *testing.T) {
 		"StatusCode=503, RequestID: 1": 503,
 		`{"status":503}`:               503,
 		`{\"status_code\": 503}`:       503,
-		"500 Server Error: for url: https://api.acme.com": 500,
-		"HTTP 502: charge rejected: HTTP 400":             400,
-		"http://api.acme.com:500/x":                       0,
+		"500 Server Error: for url: https://api.acme.com":   500,
+		"HTTP 502: charge rejected: HTTP 400":               400,
+		"charge failed: 504 Gateway Timeout":                504,
+		"500 internal server error":                         500,
+		"502 Bad Gateway: charge rejected: 400 Bad Request": 400,
+		"502 orders failed":                                 0,
+		"http://api.acme.com:500/x":                         0,
 	} {
 		if got := lastMessageStatus(msg); got != want {
 			t.Errorf("lastMessageStatus(%q) = %d, want %d", msg, got, want)

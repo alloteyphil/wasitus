@@ -204,7 +204,7 @@ release candidate, so it is not a target yet.
 - A provider that fails with only generic words needs `peer_field` or a host in
   the message. Without either, the answer is `UNKNOWN`, and it says why.
 - **Known limit: a bare status with no host still counts as ours.** `HTTP 503`
-  with no other words and no `peer_field` does not say whose it is, so a recent
+  or `502 Bad Gateway`, with no host and no `peer_field`, does not say whose it is, so a recent
   deploy can still be blamed for a provider's outage, at medium. Treating every
   bare status as unclear would also hide our own failures, which often log
   nothing else. (Until the amendment below, this also held when the log named
@@ -244,10 +244,10 @@ on a deploy also when the log named the provider. Two causes, two changes:
 | Logged just after a harmless deploy | Before | Now |
 |---|---|---|
 | `Post "https://<provider>/...": HTTP 503` | `OUR_SIDE / change` | `UNKNOWN` |
-| `charge failed: HTTP 503`, with `peer_field` | `OUR_SIDE / change` | `UNKNOWN` |
+| `HTTP 503` or `502 Bad Gateway`, with `peer_field` | `OUR_SIDE / change` | `UNKNOWN` |
 | `HTTP 503 Service Unavailable`, no host | `OUR_SIDE / change` | `UNKNOWN` |
 | `HTTP 503 Service Unavailable`, with a host or `peer_field` | `OUR_SIDE / change` | `EXTERNAL / dependency` |
-| `charge failed: HTTP 503`, no host | `OUR_SIDE / change` | the same: the known limit |
+| `HTTP 503` or `502 Bad Gateway`, no host | `OUR_SIDE / change` | the same: the known limit |
 
 The cost: when our own deploy makes calls to a provider fail with a 5xx, and
 only logs say so, the verdict is now `UNKNOWN`. So is our own service saying

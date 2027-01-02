@@ -264,10 +264,12 @@ func lastMessageHost(msg string) string {
 }
 
 // messageStatus finds an HTTP status in free text: "HTTP 503",
-// "HTTP/1.1 503", "status code: 503", "StatusCode=503", and "503 Server
-// Error", as Python's requests writes it.
+// "HTTP/1.1 503", "status code: 503", "StatusCode=503", a number before its
+// standard words ("502 Bad Gateway", as Go writes it), and "503 Server Error",
+// as Python's requests writes it.
 var messageStatus = regexp.MustCompile(`(?i)\b(?:http(?:/[0-9.]+)?|status(?:[ _-]?code)?)\\?["']?\s*[:=]?\s*([1-5][0-9]{2})\b|` +
-	`\b([45][0-9]{2}) (?:server|client) error\b`)
+	`\b([45][0-9]{2}) (?:(?:server|client|internal server) error|bad gateway|service unavailable|gateway time-?out|` +
+	`bad request|unauthorized|forbidden|not found|conflict|unprocessable (?:entity|content)|too many requests)\b`)
 
 // lastMessageStatus returns the last HTTP status named in msg, or 0. As for
 // hosts, the last one is the innermost call's: in "HTTP 502: mockpay rejected

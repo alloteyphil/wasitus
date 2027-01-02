@@ -356,6 +356,8 @@ func TestProviderStatusFromLoki(t *testing.T) {
 	}{
 		{"a bare status and a URL", `Post "https://api.acme.com/v1/charges": HTTP 503`, "", "UNKNOWN low", unclear},
 		{"a bare status and peer_field", "charge failed: HTTP 503", "api.acme.com", "UNKNOWN low", unclear},
+		{"Go's status text and peer_field", "charge failed: 502 Bad Gateway", "api.acme.com", "UNKNOWN low", unclear},
+		{"a gateway timeout and a URL", `Post "https://api.acme.com/v1/charges": 504 Gateway Timeout`, "", "UNKNOWN low", unclear},
 		{"words, no host", "charge failed: HTTP 503 Service Unavailable", "", "UNKNOWN low", unclear},
 		{"words and peer_field", "charge failed: HTTP 503 Service Unavailable", "api.acme.com", "EXTERNAL / dependency medium", "was not blamed"},
 		{"words and a URL", "503 Server Error: Service Unavailable for url: https://api.acme.com/v1/charges", "", "EXTERNAL / dependency medium", "was not blamed"},
