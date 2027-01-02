@@ -107,8 +107,9 @@ Added since: `prometheus` (alerts, traffic;
 fingerprinting and one symptom per service;
 [ADR-0024](adr/0024-loki-errors.md)). One run reads errors from SigNoz or Loki,
 never both, and traffic from Prometheus when it is configured, otherwise SigNoz.
-With Loki alone there is no traffic, and the evidence says that a surge was not
-checked.
+With Loki alone there is no traffic: the evidence says that a surge was not
+checked, and a change is blamed only for errors that are new since it
+([ADR-0026](adr/0026-older-errors-without-traffic.md)).
 
 **Later backends** (Datadog, …) implement the same
 `Collector` interface and declare which of `alerts` / `errors` / `traffic` they
@@ -236,8 +237,9 @@ The verdict combines two kinds of evidence:
 | traffic far above baseline, no error class rose above its pre-window rate while gaining more than 15 points of the mix, error rate up by at most 2 points, and the services that spiked carry at least half of the window's added requests | `EXTERNAL / traffic` (ADR-0019) |
 | no class dominates, or evidence conflicts | `UNKNOWN` + the top candidates |
 | `code` or `AccessDenied` errors, and a failed production deployment scores ≥ 0.6 and at least as high as any other change | `UNKNOWN`; if another change scores higher, that one is blamed, at most `medium` (ADR-0022) |
-| more errors before the window than the source may read | the part read is used; when traffic spiked, at most `medium`, and the evidence says so (ADR-0022) |
+| more errors before the window than the source may read | the part read is used; when traffic spiked or was not compared, at most `medium`, and the evidence says so (ADR-0022) |
 | the errors before the window could not be read, traffic surged at a steady error rate, and a change would be blamed | `UNKNOWN`: a surge and a bad change cannot be told apart (ADR-0022) |
+| nothing compared the traffic (no source, it failed, or it had no data), and the errors of a kind not logged before the change are fewer than 3 or under 60%, or that is not known | `UNKNOWN` instead of blaming a change (ADR-0026) |
 | more errors in the window than the source may read | decided from the part read, at most `medium`, and the evidence says so (ADR-0022) |
 | the error source returns only logs, and the `code` errors no longer reach 60% once those that could be a provider's are left out (they name no host and say, for example, `ServiceUnavailable` or "timed out") | `UNKNOWN` instead of blaming a change (ADR-0024) |
 | the error source returns only logs, any verdict from error classes | at most `medium`: no client span shows who was called (ADR-0024) |

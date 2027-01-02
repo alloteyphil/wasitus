@@ -209,11 +209,10 @@ release candidate, so it is not a target yet.
   also hide our own failures, which often log nothing else.
 - **Known limit: Loki alone cannot see a surge.** It is the first error source
   with no traffic. Ten times the requests with ten times the usual errors, just
-  after a harmless deploy, is `EXTERNAL / traffic` with Prometheus and
-  `OUR_SIDE / change` at medium without it. The evidence says that no surge was
-  checked, as it does when traffic cannot be read, and the README says to add
-  Prometheus. Abstaining when the errors only grew and their mix did not change
-  would be safer, but needs its own rule and measurements.
+  after a harmless deploy, is `EXTERNAL / traffic` with Prometheus and `UNKNOWN`
+  without it: a change is not blamed for errors that were there before it
+  ([ADR-0026](0026-older-errors-without-traffic.md)). The evidence says that no
+  surge was checked, and the README says to add Prometheus.
 - Some correct verdicts are lost or weaker with logs only (the list above).
   Abstaining is the cheaper mistake (`docs/PLAN.md` §5c).
 - Service names must match between Loki and Prometheus for a surge and its

@@ -32,6 +32,8 @@ type Group struct {
 	// them). Not rendered: the incident start reads them to find where the
 	// group's errors come in a burst (ADR-0018).
 	Times []time.Time `json:"-"`
+	// MaybeProvider is this group's part of Report.MaybeProvider.
+	MaybeProvider int `json:"-"`
 }
 
 // Report is what Group returns: every sample classified and grouped.
@@ -102,9 +104,7 @@ func (rs *RuleSet) Group(samples []Sample) Report {
 			// or word our own service produced, not a provider's.
 			class, id = ClassCode, FallbackUncorroborated
 		}
-		if id == FallbackUncorroborated || id == FallbackOurs && rs.maybeProvider(s) {
-			maybeProvider++
-		}
+		maybe := id == FallbackUncorroborated || id == FallbackOurs && rs.maybeProvider(s)
 		classCounts[class]++
 
 		key := groupKey{class: class, service: s.Service, signature: Signature(*s)}
@@ -120,6 +120,10 @@ func (rs *RuleSet) Group(samples []Sample) Report {
 			builders[key] = b
 		}
 		b.g.Count++
+		if maybe {
+			b.g.MaybeProvider++
+			maybeProvider++
+		}
 		b.g.Times = append(b.g.Times, t)
 		if t.Before(b.g.First) {
 			b.g.First = t

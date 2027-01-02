@@ -219,11 +219,14 @@ sources:
     url: http://localhost:9090
 ```
 
-- **Add Prometheus too.** Loki has no request counts. On its own, wasitus cannot
-  see a traffic surge, and may take one for a rise in your own errors. The
-  evidence then says that no surge was checked. Services must have the same name
-  in both: Prometheus's `job` can be `namespace/name` where Loki's
-  `service_name` is only `name`.
+- **Add Prometheus too.** Loki has no request counts, so without Prometheus
+  wasitus cannot see a traffic surge. It then blames a change only for errors
+  that are new since that change
+  ([ADR-0026](docs/adr/0026-older-errors-without-traffic.md)): a deploy that
+  makes an old error more common is `UNKNOWN`. A surge that brings a new kind of
+  error can still be blamed on a deploy just before it. The evidence says that no
+  surge was checked. Services must have the same name in both: Prometheus's `job`
+  can be `namespace/name` where Loki's `service_name` is only `name`.
 - **Log who you called.** A log line, unlike a trace, does not show which host a
   failed call went to. If your messages do not name it, set `peer_field` to the
   log field that holds the provider's host or name. Without either, an outage

@@ -49,8 +49,13 @@ func TestMaybeProvider(t *testing.T) {
 		}, 2},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := rs.Group(tt.samples).MaybeProvider; got != tt.want {
-				t.Errorf("MaybeProvider = %d, want %d", got, tt.want)
+			rep := rs.Group(tt.samples)
+			perGroup := 0
+			for _, g := range rep.Groups {
+				perGroup += g.MaybeProvider
+			}
+			if got := rep.MaybeProvider; got != tt.want || perGroup != got {
+				t.Errorf("MaybeProvider = %d (%d over the groups), want %d", got, perGroup, tt.want)
 			}
 		})
 	}

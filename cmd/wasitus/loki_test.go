@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -30,6 +31,8 @@ type fakeLoki struct {
 	status   int
 	body     string
 	requests int
+	// unreadBefore, when set, fails every request for an earlier time.
+	unreadBefore time.Time
 }
 
 // noTrafficSource is in the evidence when nothing could have shown a surge.
@@ -75,6 +78,10 @@ func (f *fakeLoki) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	num := func(s string) int64 { n, _ := strconv.ParseInt(s, 10, 64); return n }
+	if !f.unreadBefore.IsZero() && num(q.Get("start")) < f.unreadBefore.UnixNano() {
+		http.Error(w, "ring empty", http.StatusInternalServerError)
+		return
+	}
 	result := []lokiStream{}
 	for _, s := range recorded.Data.Result {
 		var in [][2]string
@@ -195,47 +202,69 @@ func TestScenariosFromLoki(t *testing.T) {
 	}
 }
 
-// TestSurgeFromLoki is ten times the requests with ten times the errors just
-// after a harmless deploy (S6, S7). Prometheus brings the traffic Loki does
-// not have, and Loki the error mix Prometheus cannot check. With Loki alone
-// it looks like a rise in our own errors, so the verdict must say that nobody
-// looked for a surge.
+// TestSurgeFromLoki: Loki has no request counts. Ten times the traffic with ten
+// times the usual errors, just after a harmless deploy, must not be blamed on
+// the deploy when nothing shows the surge (ADR-0026). A deploy that brings a new
+// error is still blamed.
 func TestSurgeFromLoki(t *testing.T) {
 	from := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
-	labels := map[string]string{"service_name": "wallet-service", "detected_level": "error"}
-	const line = "nil pointer dereference in the charge handler"
-	logs := []lokiStream{
-		errorLogs(labels, line, from.Add(-time.Hour), from, time.Minute),
-		errorLogs(labels, line, from.Add(3*time.Second), from.Add(15*time.Minute), 6*time.Second),
+	const oldLine = "nil pointer dereference in the charge handler"
+	logs := func(line string, from, to time.Time, step time.Duration) lokiStream {
+		return errorLogs(map[string]string{"service_name": "wallet-service", "detected_level": "error"}, line, from, to, step)
 	}
-	prom := httptest.NewServer(&fakePrometheus{base: 600, window: 6000, errBase: 2, errWindow: 20, winFrom: from})
-	defer prom.Close()
+	usual := logs(oldLine, from.Add(-time.Hour), from, time.Minute)
+	surge := []lokiStream{usual, logs(oldLine, from.Add(3*time.Second), from.Add(15*time.Minute), 6*time.Second)}
+	newBug := []lokiStream{usual, logs(oldLine, from, from.Add(15*time.Minute), time.Minute),
+		logs("index out of range in the refund handler", from.Add(3*time.Second), from.Add(15*time.Minute), 6*time.Second)}
 	changes := filepath.Join(t.TempDir(), "changes.yaml")
 	write(t, changes, "- {time: \"2026-11-26T08:59:30Z\", kind: change, service: wallet-service, title: Deployed wallet-service v1.4.1}\n")
+	surged := &fakePrometheus{base: 600, window: 6000, errBase: 2, errWindow: 20, winFrom: from}
+	const older = "150 of 150 errors are of a kind already logged before"
 
 	for _, tt := range []struct {
-		name, prometheus, want string
-		checked                bool
+		name     string
+		loki     *fakeLoki
+		prom     http.Handler // nil when not configured
+		lookback string
+		exit     int
+		want     string
+		evidence string
 	}{
-		{"with prometheus", "  prometheus:\n    url: " + prom.URL + "\n", "EXTERNAL / traffic high", true},
-		{"loki alone", "", "OUR_SIDE / change medium", false},
+		{"prometheus shows the surge", &fakeLoki{streams: surge}, surged, "60m", exitOK, "EXTERNAL / traffic high", "traffic"},
+		{"loki alone", &fakeLoki{streams: surge}, nil, "60m", exitOK, "UNKNOWN low", older},
+		{"prometheus fails", &fakeLoki{streams: surge}, &fakePrometheus{status: http.StatusInternalServerError}, "60m", exitPartial, "UNKNOWN low", older},
+		{"prometheus has no such metric", &fakeLoki{streams: surge}, noSeries, "60m", exitOK, "UNKNOWN low", older},
+		{"the lookback cannot be read", &fakeLoki{streams: surge, unreadBefore: from}, nil, "60m", exitPartial, "UNKNOWN low", "these may be older than"},
+		{"a short lookback", &fakeLoki{streams: newBug}, nil, "20m", exitOK, "UNKNOWN low", "read from only 19 minutes before"},
+		{"the deploy brought a new error, loki alone", &fakeLoki{streams: newBug}, nil, "60m", exitOK, "OUR_SIDE / change medium", noTrafficSource},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			cfg := lokiConfig(t, &fakeLoki{streams: logs}, "") + "  changes_file: " + strconv.Quote(changes) + "\n" + tt.prometheus
+			cfg := lokiConfig(t, tt.loki, "") + "  changes_file: " + strconv.Quote(changes) + "\n"
+			cfg = strings.Replace(cfg, "lookback: 60m", "lookback: "+tt.lookback, 1)
+			if tt.prom != nil {
+				srv := httptest.NewServer(tt.prom)
+				defer srv.Close()
+				cfg += "  prometheus:\n    url: " + srv.URL + "\n"
+			}
 			code, got, errOut := runPrometheusTimeline(t, cfg)
-			if code != exitOK || got.Verdict == nil {
-				t.Fatalf("exit %d, stderr %q", code, errOut)
+			if code != tt.exit || got.Verdict == nil {
+				t.Fatalf("exit %d, want %d, stderr %q", code, tt.exit, errOut)
 			}
 			evidence := strings.Join(got.Verdict.Evidence, "\n")
 			if v := got.Verdict.Label + " " + got.Verdict.Confidence; v != tt.want {
 				t.Errorf("got %s, want %s\n%s", v, tt.want, evidence)
 			}
-			if strings.Contains(evidence, noTrafficSource) == tt.checked {
-				t.Errorf("surge checked: %v, but the evidence is:\n%s", tt.checked, evidence)
+			if !strings.Contains(evidence, tt.evidence) || strings.Contains(evidence, noTrafficSource) != (tt.prom == nil) {
+				t.Errorf("want %q, and no traffic source: %v, in:\n%s", tt.evidence, tt.prom == nil, evidence)
 			}
 		})
 	}
 }
+
+// noSeries is a Prometheus whose queries match nothing.
+var noSeries = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	_, _ = io.WriteString(w, `{"status":"success","data":{"resultType":"matrix","result":[]}}`)
+})
 
 // TestLokiQueryAndServiceLabel: a Loki without service_name or level
 // detection needs both set.
